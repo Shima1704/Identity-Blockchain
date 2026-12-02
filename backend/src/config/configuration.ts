@@ -57,5 +57,7 @@ export default () => ({
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
     from: process.env.MAIL_FROM || '',
+    /** Brevo transactional email API key: used instead of SMTP when set (hosts that block SMTP). */
+    brevoApiKey: process.env.BREVO_API_KEY || '',
   },
 });

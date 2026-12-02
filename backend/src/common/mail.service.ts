@@ -2,17 +2,42 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
+interface Message {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  /** What the development log prints instead of the body (e.g. the link). */
+  devNote: string;
+}
+
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+
+/**
+ * Sends the application's emails through one of:
+ *  - Brevo's HTTP API (BREVO_API_KEY) — for hosts that block outgoing SMTP, such as Railway's
+ *    free/hobby plans; it only needs HTTPS;
+ *  - SMTP (SMTP_HOST + SMTP_USER), e.g. Gmail with an app password;
+ *  - neither: the message is written to the log (development).
+ */
 @Injectable()
 export class MailService implements OnModuleInit {
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: nodemailer.Transporter | null;
-  private readonly from: string;
+  private readonly brevoKey: string;
+  private readonly fromName: string;
+  private readonly fromEmail: string;
 
   constructor(config: ConfigService) {
     const host = config.get<string>('mail.host');
     const user = config.get<string>('mail.user');
-    this.from = config.get<string>('mail.from') || (user ? `VNChain <${user}>` : 'VNChain');
-    this.transporter = host && user
+    this.brevoKey = config.get<string>('mail.brevoApiKey') ?? '';
+    const from = config.get<string>('mail.from') || (user ? `VNChain <${user}>` : 'VNChain');
+    const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+    this.fromName = (m ? m[1] : '') || 'VNChain';
+    this.fromEmail = m ? m[2] : from.includes('@') ? from.trim() : user ?? '';
+
+    this.transporter = !this.brevoKey && host && user
       ? nodemailer.createTransport({
           // Keep authenticated connections open so a send does not pay for TCP + TLS + login each time.
           pool: true,
@@ -21,134 +46,157 @@ export class MailService implements OnModuleInit {
           port: config.get<number>('mail.port'),
           secure: config.get<boolean>('mail.secure'),
           auth: { user, pass: config.get<string>('mail.pass') },
+          // Fail in seconds, not minutes, when the host blocks SMTP.
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 20_000,
         })
       : null;
-    if (!this.transporter) {
-      this.logger.warn('SMTP not configured (SMTP_HOST/SMTP_USER) — emails are written to this log instead of being sent');
+    if (this.brevoKey && !this.fromEmail) {
+      this.logger.error('BREVO_API_KEY is set but MAIL_FROM has no sender address (e.g. "VNChain <you@gmail.com>")');
+    } else if (this.brevoKey) {
+      this.logger.log(`Emails are sent through the Brevo API as ${this.fromEmail}`);
+    } else if (!this.transporter) {
+      this.logger.warn('No mail service configured (BREVO_API_KEY or SMTP_HOST/SMTP_USER) — emails are written to this log instead of being sent');
     }
   }
 
-  /** Logs in once at startup: surfaces bad credentials immediately and warms the connection. */
+  /** Logs in once at startup: surfaces bad SMTP credentials (or a blocked port) immediately. */
   async onModuleInit() {
     if (!this.transporter) return;
     try {
       await this.transporter.verify();
       this.logger.log('SMTP ready');
     } catch (err) {
-      this.logger.error(`SMTP login failed: ${(err as Error).message}`);
+      this.logger.error(`SMTP login failed: ${(err as Error).message}. If the host blocks SMTP (e.g. Railway), set BREVO_API_KEY.`);
     }
+  }
+
+  private async deliver(msg: Message): Promise<void> {
+    if (this.brevoKey) {
+      const res = await fetch(BREVO_URL, {
+        method: 'POST',
+        headers: { 'api-key': this.brevoKey, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          sender: { name: this.fromName, email: this.fromEmail },
+          to: [{ email: msg.to }],
+          subject: msg.subject,
+          textContent: msg.text,
+          ...(msg.html ? { htmlContent: msg.html } : {}),
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        const detail = (await res.text().catch(() => '')).slice(0, 200);
+        throw new Error(`Brevo answered ${res.status}: ${detail}`);
+      }
+      this.logger.log(`"${msg.subject}" accepted by Brevo`);
+      return;
+    }
+    if (this.transporter) {
+      const info = await this.transporter.sendMail({ from: `${this.fromName} <${this.fromEmail}>`, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html });
+      this.logger.log(`"${msg.subject}" accepted by SMTP: ${info.response}`);
+      return;
+    }
+    this.logger.log(`[DEV MAIL] To: ${msg.to} | ${msg.subject} | ${msg.devNote}`);
   }
 
   /** Warns the previous address, so a hijacked session cannot silently move the account to another email. */
-  async sendEmailChanged(oldEmail: string, name: string, newEmail: string): Promise<void> {
-    const subject = 'VNChain – Email tài khoản đã thay đổi';
-    const text = emailChangedText(name, newEmail);
-    if (!this.transporter) {
-      this.logger.log(`[DEV MAIL] To: ${oldEmail} | ${subject} | new email ${newEmail}`);
-      return;
-    }
-    const info = await this.transporter.sendMail({ from: this.from, to: oldEmail, subject, text });
-    this.logger.log(`Email-changed notice accepted by SMTP: ${info.response}`);
+  sendEmailChanged(oldEmail: string, name: string, newEmail: string): Promise<void> {
+    return this.deliver({
+      to: oldEmail,
+      subject: 'VNChain – Email tài khoản đã thay đổi',
+      text: [
+        `Xin chào ${name},`,
+        '',
+        `Email đăng nhập tài khoản VNChain của bạn vừa được đổi sang ${newEmail}.`,
+        'Nếu không phải bạn thực hiện, hãy liên hệ quản trị viên ngay để khoá tài khoản.',
+      ].join('\n'),
+      devNote: `new email ${newEmail}`,
+    });
   }
 
   /** Link that applies a requested email/phone change. `changes` lines are shown to the reader. */
-  async sendContactChangeConfirm(to: string, name: string, link: string, changes: string[], minutes: number): Promise<void> {
-    const subject = 'VNChain – Xác nhận thay đổi thông tin liên hệ';
-    const text = [
-      `Xin chào ${name},`,
-      '',
-      'Bạn vừa yêu cầu thay đổi thông tin liên hệ của tài khoản VNChain:',
-      ...changes.map(c => `  • ${c}`),
-      '',
-      `Mở liên kết sau để xác nhận (hết hạn sau ${minutes} phút, chỉ dùng được một lần):`,
-      link,
-      '',
-      'Thay đổi chỉ có hiệu lực sau khi bạn xác nhận. Nếu không phải bạn yêu cầu, hãy bỏ qua email này và đổi mật khẩu.',
-    ].join('\n');
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a1a1a">
-        <h2 style="margin-bottom:4px">VNChain</h2>
-        <p>Xin chào <b>${escapeHtml(name)}</b>,</p>
+  sendContactChangeConfirm(to: string, name: string, link: string, changes: string[], minutes: number): Promise<void> {
+    return this.deliver({
+      to,
+      subject: 'VNChain – Xác nhận thay đổi thông tin liên hệ',
+      text: [
+        `Xin chào ${name},`,
+        '',
+        'Bạn vừa yêu cầu thay đổi thông tin liên hệ của tài khoản VNChain:',
+        ...changes.map(c => `  • ${c}`),
+        '',
+        `Mở liên kết sau để xác nhận (hết hạn sau ${minutes} phút, chỉ dùng được một lần):`,
+        link,
+        '',
+        'Thay đổi chỉ có hiệu lực sau khi bạn xác nhận. Nếu không phải bạn yêu cầu, hãy bỏ qua email này và đổi mật khẩu.',
+      ].join('\n'),
+      html: layout(name, `
         <p>Bạn vừa yêu cầu thay đổi thông tin liên hệ của tài khoản VNChain:</p>
         <ul>${changes.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
-        <p style="margin:28px 0">
-          <a href="${link}" style="background:#111;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600">
-            Xác nhận thay đổi
-          </a>
-        </p>
-        <p style="font-size:13px;color:#555">Nếu nút không hoạt động, sao chép liên kết sau vào trình duyệt:<br>
-          <a href="${link}" style="color:#1a6ef5;word-break:break-all">${link}</a></p>
+        ${button(link, 'Xác nhận thay đổi')}
         <p style="font-size:13px;color:#555">Liên kết hết hạn sau ${minutes} phút và chỉ dùng được một lần. Thay đổi chỉ có hiệu lực sau khi
-          bạn xác nhận. Nếu không phải bạn yêu cầu, hãy bỏ qua email này và đổi mật khẩu.</p>
-      </div>`;
-    if (!this.transporter) {
-      this.logger.log(`[DEV MAIL] To: ${to} | ${subject} | ${link}`);
-      return;
-    }
-    const info = await this.transporter.sendMail({ from: this.from, to, subject, text, html });
-    this.logger.log(`Contact change confirmation accepted by SMTP: ${info.response}`);
+          bạn xác nhận. Nếu không phải bạn yêu cầu, hãy bỏ qua email này và đổi mật khẩu.</p>`),
+      devNote: link,
+    });
   }
 
   /** Tells the current address that someone asked to move the account to another email. */
-  async sendEmailChangeRequested(oldEmail: string, name: string, newEmail: string): Promise<void> {
-    const subject = 'VNChain – Yêu cầu đổi email tài khoản';
-    const text = [
-      `Xin chào ${name},`,
-      '',
-      `Có yêu cầu đổi email đăng nhập tài khoản VNChain của bạn sang ${newEmail}.`,
-      'Thay đổi chỉ có hiệu lực khi địa chỉ mới bấm vào liên kết xác nhận.',
-      'Nếu không phải bạn yêu cầu, hãy đổi mật khẩu ngay và liên hệ quản trị viên.',
-    ].join('\n');
-    if (!this.transporter) {
-      this.logger.log(`[DEV MAIL] To: ${oldEmail} | ${subject} | new email ${newEmail}`);
-      return;
-    }
-    await this.transporter.sendMail({ from: this.from, to: oldEmail, subject, text });
+  sendEmailChangeRequested(oldEmail: string, name: string, newEmail: string): Promise<void> {
+    return this.deliver({
+      to: oldEmail,
+      subject: 'VNChain – Yêu cầu đổi email tài khoản',
+      text: [
+        `Xin chào ${name},`,
+        '',
+        `Có yêu cầu đổi email đăng nhập tài khoản VNChain của bạn sang ${newEmail}.`,
+        'Thay đổi chỉ có hiệu lực khi địa chỉ mới bấm vào liên kết xác nhận.',
+        'Nếu không phải bạn yêu cầu, hãy đổi mật khẩu ngay và liên hệ quản trị viên.',
+      ].join('\n'),
+      devNote: `new email ${newEmail}`,
+    });
   }
 
-  async sendPasswordReset(to: string, name: string, link: string, minutes: number): Promise<void> {
-    const subject = 'VNChain – Đặt lại mật khẩu';
-    const text = [
-      `Xin chào ${name},`,
-      '',
-      'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản VNChain của bạn.',
-      `Mở liên kết sau để đặt mật khẩu mới (hết hạn sau ${minutes} phút, chỉ dùng được một lần):`,
-      link,
-      '',
-      'Nếu bạn không yêu cầu, hãy bỏ qua email này. Mật khẩu hiện tại vẫn giữ nguyên.',
-    ].join('\n');
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a1a1a">
-        <h2 style="margin-bottom:4px">VNChain</h2>
-        <p>Xin chào <b>${escapeHtml(name)}</b>,</p>
+  sendPasswordReset(to: string, name: string, link: string, minutes: number): Promise<void> {
+    return this.deliver({
+      to,
+      subject: 'VNChain – Đặt lại mật khẩu',
+      text: [
+        `Xin chào ${name},`,
+        '',
+        'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản VNChain của bạn.',
+        `Mở liên kết sau để đặt mật khẩu mới (hết hạn sau ${minutes} phút, chỉ dùng được một lần):`,
+        link,
+        '',
+        'Nếu bạn không yêu cầu, hãy bỏ qua email này. Mật khẩu hiện tại vẫn giữ nguyên.',
+      ].join('\n'),
+      html: layout(name, `
         <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản VNChain của bạn.</p>
-        <p style="margin:28px 0">
-          <a href="${link}" style="background:#111;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600">
-            Đặt lại mật khẩu
-          </a>
-        </p>
-        <p style="font-size:13px;color:#555">Nếu nút không hoạt động, sao chép liên kết sau vào trình duyệt:<br>
-          <a href="${link}" style="color:#1a6ef5;word-break:break-all">${link}</a></p>
+        ${button(link, 'Đặt lại mật khẩu')}
         <p style="font-size:13px;color:#555">Liên kết hết hạn sau ${minutes} phút và chỉ dùng được một lần.
-          Nếu bạn không yêu cầu, hãy bỏ qua email này — mật khẩu hiện tại vẫn giữ nguyên.</p>
-      </div>`;
-
-    if (!this.transporter) {
-      this.logger.log(`[DEV MAIL] To: ${to} | ${subject} | ${link}`);
-      return;
-    }
-    const info = await this.transporter.sendMail({ from: this.from, to, subject, text, html });
-    this.logger.log(`Password reset email accepted by SMTP: ${info.response} (id ${info.messageId})`);
+          Nếu bạn không yêu cầu, hãy bỏ qua email này — mật khẩu hiện tại vẫn giữ nguyên.</p>`),
+      devNote: link,
+    });
   }
 }
 
-function emailChangedText(name: string, newEmail: string): string {
-  return [
-    `Xin chào ${name},`,
-    '',
-    `Email đăng nhập tài khoản VNChain của bạn vừa được đổi sang ${newEmail}.`,
-    'Nếu không phải bạn thực hiện, hãy liên hệ quản trị viên ngay để khoá tài khoản.',
-  ].join('\n');
+function layout(name: string, body: string): string {
+  return `
+      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a1a1a">
+        <h2 style="margin-bottom:4px">VNChain</h2>
+        <p>Xin chào <b>${escapeHtml(name)}</b>,</p>
+        ${body}
+      </div>`;
+}
+
+function button(link: string, label: string): string {
+  return `
+        <p style="margin:28px 0">
+          <a href="${link}" style="background:#111;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600">${label}</a>
+        </p>
+        <p style="font-size:13px;color:#555">Nếu nút không hoạt động, sao chép liên kết sau vào trình duyệt:<br>
+          <a href="${link}" style="color:#1a6ef5;word-break:break-all">${link}</a></p>`;
 }
 
 function escapeHtml(s: string): string {

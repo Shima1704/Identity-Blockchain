@@ -104,7 +104,8 @@ blockchain vẫn chạy 24/7; chỉ việc **quét CCCD / khuôn mặt / ảnh t
 | `IDENTITY_CONTRACT_ADDRESS` | địa chỉ proxy (Bước 1) |
 | `OPERATOR_PRIVATE_KEY` | khoá riêng **ví Backend** |
 | `FRONTEND_URL` | tạm để `https://example.com`, sửa ở Bước 7 |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Gmail App Password (email quên mật khẩu) |
+| `BREVO_API_KEY`, `MAIL_FROM` | Gửi email (quên mật khẩu, xác nhận đổi email/SĐT) qua API của Brevo. **Railway gói Free/Hobby chặn SMTP**, nên không dùng được Gmail SMTP ở đây. `MAIL_FROM` = `VNChain <địa-chỉ-đã-xác-minh-trên-Brevo>` |
+| `PROXY_SHARED_SECRET` | Chuỗi ngẫu nhiên ≥ 32 ký tự, **giống hệt** biến cùng tên trên Vercel: để backend biết IP thật của người dùng khi request đi qua proxy Vercel |
 
 5. *Settings → Networking → Generate Domain* → được `https://<tên>.up.railway.app`. Mở `…/api/health` → `{"status":"ok","database":true,"blockchain":true}`.
 
