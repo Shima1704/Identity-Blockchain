@@ -5,7 +5,7 @@ import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { kycApi, type FaceChallenge } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 import {
-  ACTION_TEXT, actionDone, measureFace, positioningIssue,
+  ACTION_TEXT, actionDone, faceMoved, measureFace, portraitIssue,
   type FaceMetrics, type LivenessAction,
 } from "@/utils/faceLiveness";
 import { motion, AnimatePresence } from "motion/react";
@@ -22,11 +22,13 @@ const ACTION_ICON: Record<LivenessAction, React.ElementType> = {
 };
 
 const MAX_RETRIES = 3;
-const STABLE_FRAMES = 12;
+/** The first step: hold still this long; the sharpest frame becomes the (temporary) card photo. */
+const PORTRAIT_HOLD_MS = 1800;
+const PORTRAIT_SAMPLE_MS = 300;
 const ACTION_HOLD_FRAMES = 4;
 const ACTION_TIMEOUT_MS = 15_000;
 
-interface Captured { blob: Blob; dataUrl: string; }
+interface Captured { blob: Blob; dataUrl: string; sharpness: number; }
 
 async function loadLandmarker(): Promise<FaceLandmarker> {
   const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
@@ -44,16 +46,38 @@ async function loadLandmarker(): Promise<FaceLandmarker> {
   }
 }
 
+/** Variance of the Laplacian over the face, on a 128 px grey copy: higher = sharper. */
+function faceSharpness(source: HTMLCanvasElement, m: FaceMetrics | null): number {
+  if (!m) return 0;
+  const side = Math.max(16, m.size * source.width);
+  const cx = (m.offsetX + 0.5) * source.width, cy = (m.offsetY + 0.5) * source.height;
+  const N = 128;
+  const c = document.createElement("canvas");
+  c.width = N; c.height = N;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(source, cx - side / 2, cy - side / 2, side, side, 0, 0, N, N);
+  const d = ctx.getImageData(0, 0, N, N).data;
+  const g = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+  let sum = 0, sum2 = 0, n = 0;
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+    const i = y * N + x;
+    const lap = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - N] - g[i + N];
+    sum += lap; sum2 += lap * lap; n++;
+  }
+  return sum2 / n - (sum / n) ** 2;
+}
+
 /** Raw (un-mirrored) frame, the orientation the AI service expects. */
-async function captureFrame(video: HTMLVideoElement): Promise<Captured> {
+async function captureFrame(video: HTMLVideoElement, m: FaceMetrics | null = null): Promise<Captured> {
   const scale = Math.min(1, 720 / video.videoWidth);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(video.videoWidth * scale);
   canvas.height = Math.round(video.videoHeight * scale);
   canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Không chụp được ảnh"))), "image/jpeg", 0.9));
-  return { blob, dataUrl: canvas.toDataURL("image/jpeg", 0.8) };
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Không chụp được ảnh"))), "image/jpeg", 0.92));
+  return { blob, dataUrl: canvas.toDataURL("image/jpeg", 0.85), sharpness: faceSharpness(canvas, m) };
 }
 
 const STEP_NAMES = ["Nhìn thẳng", ...Object.values(ACTION_TEXT).map(a => a.label)];
@@ -87,12 +111,18 @@ export default function FaceScanPage() {
   const actionStartRef = useRef(0);
   const busyRef       = useRef(false);
   const retryRef      = useRef(0);
+  // First step: the user holds a neutral, frontal pose; the sharpest frame is the portrait.
+  const holdStartRef  = useRef<number | null>(null);
+  const holdAnchorRef = useRef<FaceMetrics | null>(null);
+  const lastSampleRef = useRef(0);
+  const candidatesRef = useRef<Captured[]>([]);
 
   const [stage, setStage]               = useState<Stage>("intro");
   const [challenge, setChallenge]       = useState<FaceChallenge | null>(null);
   const [actionIdx, setActionIdx]       = useState(0);
   const [hint, setHint]                 = useState("Đưa khuôn mặt vào khung");
   const [faceReady, setFaceReady]       = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
   const [retryCount, setRetryCount]     = useState(0);
   const [decision, setDecision]         = useState<string | null>(null);
   const [completing, setCompleting]     = useState(false);
@@ -111,6 +141,10 @@ export default function FaceScanPage() {
     neutralRef.current = null;
     selfieRef.current = null;
     framesRef.current = [];
+    holdStartRef.current = null;
+    holdAnchorRef.current = null;
+    candidatesRef.current = [];
+    setHoldProgress(0);
     counterRef.current = 0;
     actionIdxRef.current = 0;
     busyRef.current = false;
@@ -165,18 +199,48 @@ export default function FaceScanPage() {
     if (busyRef.current) return;
 
     if (current === "positioning") {
-      const issue = positioningIssue(m);
+      const resetHold = () => {
+        holdStartRef.current = null;
+        holdAnchorRef.current = null;
+        candidatesRef.current = [];
+        setHoldProgress(0);
+      };
+      const issue = portraitIssue(m);
       setFaceReady(!issue);
-      setHint(issue ?? "Giữ yên...");
-      counterRef.current = issue ? 0 : counterRef.current + 1;
-      if (counterRef.current < STABLE_FRAMES) return;
+      if (issue) {
+        setHint(issue);
+        resetHold();
+        return;
+      }
+      if (holdStartRef.current !== null && faceMoved(holdAnchorRef.current, m)) {
+        setHint("Giữ nguyên, đừng di chuyển");
+        resetHold();
+        return;
+      }
+      const now = performance.now();
+      if (holdStartRef.current === null) {
+        holdStartRef.current = now;
+        holdAnchorRef.current = m;
+        lastSampleRef.current = 0;
+      }
+      setHint("Giữ nguyên khuôn mặt, đang chụp ảnh...");
+      const progress = Math.min(1, (now - holdStartRef.current) / PORTRAIT_HOLD_MS);
+      setHoldProgress(progress);
 
-      busyRef.current = true;
+      if (now - lastSampleRef.current >= PORTRAIT_SAMPLE_MS || progress >= 1) {
+        busyRef.current = true;
+        candidatesRef.current.push(await captureFrame(video, m));
+        lastSampleRef.current = performance.now();
+        busyRef.current = false;
+      }
+      if (progress < 1) return;
+
+      // The sharpest frame of the still pose: sent as the selfie and kept as the temporary card photo.
       neutralRef.current = m;
-      selfieRef.current = await captureFrame(video);
+      selfieRef.current = candidatesRef.current.reduce((a, b) => (b.sharpness > a.sharpness ? b : a));
+      candidatesRef.current = [];
       counterRef.current = 0;
       actionStartRef.current = performance.now();
-      busyRef.current = false;
       setStage("liveness");
       return;
     }
@@ -282,7 +346,7 @@ export default function FaceScanPage() {
           </div>
           <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-3">
             <div className="flex items-center gap-2"><ShieldCheck size={16} className="text-emerald-400" /><span className="text-sm font-medium text-white">Bảo mật tối đa</span></div>
-            <p className="text-xs text-white/40 leading-relaxed">Ảnh khuôn mặt chỉ được xử lý trong bộ nhớ và không được lưu lại. Chỉ kết quả xác minh được lưu dạng mã hóa.</p>
+            <p className="text-xs text-white/40 leading-relaxed">Các khung hình kiểm tra người thật chỉ được xử lý trong bộ nhớ và không được lưu. Riêng ảnh chân dung ở bước đầu được mã hoá và lưu làm ảnh thẻ tạm, đến khi bạn thêm ảnh thẻ chính thức.</p>
           </div>
           <div className="space-y-2">
             <p className="text-xs text-white/30 uppercase tracking-widest">Yêu cầu</p>
@@ -309,7 +373,10 @@ export default function FaceScanPage() {
                 <div className="flex items-center justify-center h-48 rounded-2xl bg-[#1A1A1A] border border-white/5">
                   <div className="flex flex-col items-center gap-3">
                     <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center"><Camera size={28} className="text-white/70" /></div>
-                    <p className="text-white/50 text-sm text-center px-6">Hệ thống sẽ yêu cầu bạn thực hiện 2 hành động ngẫu nhiên</p>
+                    <p className="text-white/50 text-sm text-center px-6">
+                      Đầu tiên <b className="text-white/80">nhìn thẳng và giữ nguyên khuôn mặt</b> khoảng 2 giây để chụp ảnh chân dung
+                      (dùng tạm làm ảnh thẻ), sau đó thực hiện 2 hành động ngẫu nhiên
+                    </p>
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
@@ -353,6 +420,19 @@ export default function FaceScanPage() {
                           {stage === "liveness" && <><span className="h-2 w-2 rounded-full bg-blue-400 animate-pulse" /><span className="text-xs text-white/80">Đang kiểm tra liveness...</span></>}
                         </div>
                       </div>
+                      {stage === "positioning" && faceReady && (
+                        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="absolute bottom-4 inset-x-4">
+                          <div className="rounded-xl bg-black/70 backdrop-blur-sm border border-white/10 p-4 space-y-2">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Camera size={18} className="text-white" /></div>
+                              <div><p className="text-sm font-medium text-white">Nhìn thẳng · Giữ nguyên</p><p className="text-xs text-white/50">Ảnh này dùng làm ảnh trên thẻ định danh</p></div>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                              <div className="h-full rounded-full bg-emerald-400 transition-[width] duration-150" style={{ width: `${Math.round(holdProgress * 100)}%` }} />
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
                       {stage === "liveness" && currentAction && (() => {
                         const Icon = ACTION_ICON[currentAction];
                         return (
@@ -371,7 +451,10 @@ export default function FaceScanPage() {
                   )}
                 </div>
                 {challenge && (
-                  <div className="flex items-center justify-center gap-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <span className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs ${stage === "liveness" ? "bg-emerald-500/15 text-emerald-400" : stage === "positioning" ? "bg-white/15 text-white" : "bg-white/5 text-white/30"}`}>
+                      {stage === "liveness" && <CheckCircle2 size={12} />}Nhìn thẳng
+                    </span>
                     {challenge.actions.map((a, i) => (
                       <span key={a} className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs ${stage === "liveness" && i < actionIdx ? "bg-emerald-500/15 text-emerald-400" : stage === "liveness" && i === actionIdx ? "bg-white/15 text-white" : "bg-white/5 text-white/30"}`}>
                         {stage === "liveness" && i < actionIdx && <CheckCircle2 size={12} />}{ACTION_TEXT[a].label}
