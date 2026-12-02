@@ -183,8 +183,10 @@ export function ActionDialog({ title, description, confirmLabel, tone = 'blue', 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !busy && onClose()}>
-      <div role="dialog" aria-label={title} className="w-full max-w-md rounded-xl bg-white shadow-xl" onClick={e => e.stopPropagation()}>
+    // Clicking the backdrop does not close the dialog: selecting text and releasing the mouse outside
+    // it used to count as a click there and discard what was typed. Close with Huỷ (or Esc).
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl bg-white shadow-xl">
         <div className="border-b border-gray-100 px-5 py-4">
           <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
           {description && <div className="mt-1 text-sm text-gray-600">{description}</div>}
