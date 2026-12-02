@@ -170,14 +170,33 @@ describe('StaffService provinces', () => {
   function setup(existing: any[] = []) {
     const saved: any[] = [];
     const repo = {
-      find: jest.fn(async () => existing),
+      find: jest.fn(async () => existing.filter(e => !e.deletedAt)),
+      findOne: jest.fn(async ({ where }: any) => existing.find(e => e.username === where.username) ?? null),
+      update: jest.fn(async (id: string, changes: any) => { Object.assign(existing.find(e => e.id === id), changes); }),
       exists: jest.fn(async () => false),
       create: (x: any) => x,
       save: jest.fn(async (x: any) => { const s = { id: `s${saved.length}`, ...x }; saved.push(s); return s; }),
     };
     const log = audit();
-    return { service: new StaffService(repo as any, notes() as any, jwt, config as any, log as any), saved, log };
+    return { service: new StaffService(repo as any, notes() as any, jwt, config as any, log as any), saved, log, repo };
   }
+
+  it('reuses the username of a deleted manager; the old record keeps an archived name', async () => {
+    const old = { id: 'abcdef12-3456', username: 'quanlyhue', deletedAt: new Date(), isActive: false, provinceCodes: ['046'] };
+    const { service, saved } = setup([old]);
+    const created = await service.create(admin, { username: 'quanlyhue', fullName: 'Thành', password: 'Hung1234', provinceCodes: ['046'] }, null);
+    expect(created.username).toBe('quanlyhue');
+    expect(saved[0].username).toBe('quanlyhue');
+    expect(old.username).toBe('quanlyhue~abcdef12');
+    // The deleted account is still listed under its original name.
+    expect((service as any).view(old).username).toBe('quanlyhue');
+  });
+
+  it('refuses the username of an account that is only disabled (not deleted)', async () => {
+    const { service } = setup([{ id: 'x', username: 'quanlyhue', deletedAt: null, isActive: false, provinceCodes: ['046'] }]);
+    await expect(service.create(admin, { username: 'quanlyhue', fullName: 'Thành', password: 'Hung1234', provinceCodes: ['046'] }, null))
+      .rejects.toThrow('Tên đăng nhập đã được sử dụng');
+  });
 
   it('creates one manager for each of the 63 provinces with unique usernames and policy-compliant passwords', async () => {
     const { service, saved, log } = setup();

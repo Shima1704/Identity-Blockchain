@@ -18,6 +18,8 @@ import { Paginated, paginate } from './pagination';
 import { ROOT_ADMIN_NAME, StaffPrincipal, StaffTokenPayload } from './staff-auth';
 
 const BCRYPT_COST = 12;
+/** Separator of the archived username of a deleted account ("ql.hue~1a2b3c4d"); never valid in a new name. */
+const ARCHIVED_SEP = '~';
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
 /** bcrypt hash of a random string, compared against for unknown usernames so timing does not reveal them. */
@@ -146,9 +148,23 @@ export class StaffService {
     return paginate(items.map(s => this.view(s)), total, q.page, q.limit);
   }
 
+  /**
+   * A deleted manager keeps its record (activity log, deletion reason), but not its username: when a
+   * new account wants the name, the old record is renamed "<name>~<id>" so the name can be reused.
+   * Returns false when the name belongs to an account that is not deleted (active or disabled).
+   */
+  private async releaseUsername(username: string): Promise<boolean> {
+    const holder = await this.repo.findOne({ where: { username } });
+    if (!holder) return true;
+    if (!holder.deletedAt) return false;
+    await this.repo.update(holder.id, { username: `${username}${ARCHIVED_SEP}${holder.id.slice(0, 8)}` });
+    this.logger.log(`Username ${username} released from deleted account ${holder.id}`);
+    return true;
+  }
+
   async create(me: StaffPrincipal, dto: CreateStaffDto, ip: string | null): Promise<StaffView> {
     if (!dto.provinceCodes.length) throw new BadRequestException('Vui lòng chọn ít nhất một tỉnh/thành phụ trách');
-    if (dto.username === this.admin.username.toLowerCase() || await this.repo.exists({ where: { username: dto.username } })) {
+    if (dto.username === this.admin.username.toLowerCase() || !(await this.releaseUsername(dto.username))) {
       throw new ConflictException('Tên đăng nhập đã được sử dụng');
     }
     const staff = await this.repo.save(this.repo.create({
@@ -188,7 +204,8 @@ export class StaffService {
     );
     const targets = (codes?.length ? codes : PROVINCES.map(p => p.code).filter(c => !covered.has(c)))
       .map(c => PROVINCE_BY_CODE.get(c)!).filter(Boolean);
-    const taken = new Set((await this.repo.find({ select: { username: true } })).map(s => s.username));
+    // Names of deleted accounts are free (released when reused, see releaseUsername).
+    const taken = new Set((await this.repo.find({ where: { deletedAt: IsNull() }, select: { username: true } })).map(s => s.username));
     taken.add(this.admin.username.toLowerCase());
 
     const plans = targets.map(province => {
@@ -203,6 +220,7 @@ export class StaffService {
 
     const created: { provinceCode: string; province: string; username: string; fullName: string; password: string }[] = [];
     for (const [i, { province, username, password }] of plans.entries()) {
+      await this.releaseUsername(username);
       const fullName = `Quản lý ${province.kind === 'Thành phố' ? 'TP.' : 'tỉnh'} ${province.name}`;
       const staff = await this.repo.save(this.repo.create({
         username, fullName, passwordHash: hashes[i], role: StaffRole.MANAGER,
@@ -363,7 +381,9 @@ export class StaffService {
 
   private view(s: StaffAccount): StaffView {
     const { passwordHash: _p, failedLogins: _f, ...rest } = s;
-    return { ...rest, locked: !!s.lockedUntil && s.lockedUntil > new Date() };
+    // A deleted account whose name was reused shows its original name.
+    const username = s.deletedAt ? s.username.split(ARCHIVED_SEP)[0] : s.username;
+    return { ...rest, username, locked: !!s.lockedUntil && s.lockedUntil > new Date() };
   }
 }
 
