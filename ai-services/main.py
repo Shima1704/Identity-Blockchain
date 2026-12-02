@@ -188,11 +188,19 @@ async def verify_face(
 async def card_portrait(
     photo: UploadFile = File(..., description="Ảnh thẻ người dùng tải lên"),
     reference: UploadFile = File(..., description="CCCD front image"),
+    live: UploadFile | None = File(None, description="Portrait from the verified face scan (optional)"),
+    purpose: str = Form("card", description="card = uploaded card photo; face_scan = webcam portrait of the face scan"),
 ):
-    """Checks a card photo (one clear frontal face matching the CCCD) and returns it cropped to 3:4."""
+    """
+    Checks a card photo (one clear frontal face, framed like an ID photo, matching the CCCD and the
+    verified face) and returns it cropped to 3:4, with the match levels.
+    """
+    if purpose not in ("card", "face_scan"):
+        raise HTTPException(status_code=422, detail="purpose must be card or face_scan")
     photo_img = await read_image(photo)
     ref_img = await read_image(reference)
-    result = await run_in_threadpool(fr.check_portrait, photo_img, ref_img)
+    live_img = await read_image(live) if live is not None else None
+    result = await run_in_threadpool(fr.check_portrait, photo_img, ref_img, live_img, purpose == "card")
     return result.to_dict()
 
 

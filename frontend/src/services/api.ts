@@ -161,6 +161,10 @@ export interface KycProfile {
   } | null;
 }
 
+/** How well a card photo matches: 50 % = rejection threshold, 75 % = clear match (display scale). */
+export interface MatchLevel { percent: number; decision: "MATCH" | "REVIEW" | "REJECT" }
+export interface CardPhotoMatch { cccd: MatchLevel | null; face: MatchLevel | null }
+
 export const kycApi = {
   scanCCCD: (frontFile: File) => {
     const form = new FormData();
@@ -203,7 +207,7 @@ export const kycApi = {
   uploadCardPhoto: (photo: Blob) => {
     const form = new FormData();
     form.append("photo", photo, "photo.jpg");
-    return api.post<{ message: string; preview: string }>("/api/kyc/card-photo", form, { timeout: 90_000 });
+    return api.post<{ message: string; preview: string; match?: CardPhotoMatch }>("/api/kyc/card-photo", form, { timeout: 90_000 });
   },
 
   /** Card photo step 2: put the checked photo on the card. */

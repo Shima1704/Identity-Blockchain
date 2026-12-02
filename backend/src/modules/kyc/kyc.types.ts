@@ -36,12 +36,21 @@ export interface AiFaceVerifyResponse {
   error:          string | null;
 }
 
+export interface AiMatchInfo {
+  similarity: number;
+  decision:   'MATCH' | 'REVIEW' | 'REJECT';
+  /** Display scale: 50 = rejection threshold, 75 = MATCH threshold, 100 = near-identical. */
+  percent:    number;
+}
+
 export interface AiPortraitResponse {
   success:           boolean;
   error:             string | null;
   decision:          'MATCH' | 'REVIEW' | 'REJECT';
   similarity:        number;
   portrait_jpeg_b64: string | null;
+  /** cccd: vs the CCCD portrait; live: vs the portrait of the verified face scan (null when not available). */
+  match?:            { cccd: AiMatchInfo | null; live: AiMatchInfo | null };
 }
 
 export interface KycSession {

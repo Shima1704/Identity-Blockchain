@@ -378,6 +378,7 @@ export class KycService implements OnModuleInit {
       const form = new FormData();
       form.append('photo', selfie.buffer, { filename: 'selfie.jpg', contentType: selfie.mimetype });
       form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+      form.append('purpose', 'face_scan');
       const d = await this.callAi<AiPortraitResponse>('/api/face/portrait', form, 60_000);
       if (!d.success || !d.portrait_jpeg_b64) {
         this.logger.log(`Face photo not kept user=${session.userId}: ${d.error ?? 'no portrait'}`);
@@ -530,10 +531,22 @@ export class KycService implements OnModuleInit {
     }
   }
 
+  /** Decrypted JPEG of the portrait kept from the verified face scan, or null. */
+  private async verifiedFace(identity: Identity): Promise<Buffer | null> {
+    const name = identity.facePhotoFilename;
+    if (!name || !PHOTO_NAME.test(name)) return null;
+    try {
+      return Buffer.from(CryptoUtil.decrypt(await fs.promises.readFile(path.join(photoDir(), name), 'utf8'), this.key), 'base64');
+    } catch {
+      return null;
+    }
+  }
+
   /**
-   * Step 1: the AI service checks the photo (one clear frontal face that matches the CCCD
-   * portrait) and returns it cropped to 3:4. The result is stored encrypted as "pending"
-   * and shown back to the user, who must confirm it before it goes on the card.
+   * Step 1: the AI service checks the photo — one clear frontal face, framed like an ID photo
+   * (whole head, not too close), matching the CCCD portrait and, when the account has one, the face
+   * verified during the face scan — and returns it cropped to 3:4 with the match levels. The result
+   * is stored encrypted as "pending" and shown back to the user, who must confirm it.
    */
   async uploadCardPhoto(userId: string, file: Express.Multer.File | undefined) {
     if (!file) throw new BadRequestException('Vui lòng chọn ảnh');
@@ -549,8 +562,12 @@ export class KycService implements OnModuleInit {
     const form = new FormData();
     form.append('photo', file.buffer, { filename: 'photo.jpg', contentType: file.mimetype });
     form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+    const live = await this.verifiedFace(identity);
+    if (live) form.append('live', live, { filename: 'verified_face.jpg', contentType: 'image/jpeg' });
+    form.append('purpose', 'card');
     const d = await this.callAi<AiPortraitResponse>('/api/face/portrait', form, 60_000);
-    this.logger.log(`Card photo user=${userId} success=${d.success} decision=${d.decision} sim=${d.similarity}`);
+    this.logger.log(`Card photo user=${userId} success=${d.success} decision=${d.decision} ` +
+      `cccd=${d.match?.cccd?.similarity ?? d.similarity} live=${d.match?.live?.similarity ?? '-'}`);
     if (!d.success || !d.portrait_jpeg_b64) {
       throw new BadRequestException(d.error ?? 'Ảnh không hợp lệ');
     }
@@ -561,9 +578,12 @@ export class KycService implements OnModuleInit {
     this.removePhoto(identity.cardPhotoPendingFilename);
     await this.identityRepo.update(identity.id, { cardPhotoPendingFilename: filename });
 
+    const level = (m: { percent: number; decision: string } | null | undefined) =>
+      m ? { percent: m.percent, decision: m.decision } : null;
     return {
-      message: 'Ảnh hợp lệ và khớp với khuôn mặt trên CCCD. Vui lòng kiểm tra và xác nhận.',
+      message: 'Ảnh hợp lệ và khớp với khuôn mặt của bạn. Vui lòng kiểm tra và xác nhận.',
       preview: `data:image/jpeg;base64,${d.portrait_jpeg_b64}`,
+      match: { cccd: level(d.match?.cccd), face: level(d.match?.live) },
     };
   }
 
@@ -576,11 +596,10 @@ export class KycService implements OnModuleInit {
       throw new BadRequestException('Không có ảnh chờ xác nhận. Vui lòng tải ảnh lên lại.');
     }
     this.removePhoto(identity.cardPhotoFilename);
-    this.removePhoto(identity.facePhotoFilename);   // the temporary photo is no longer needed
+    // The face-scan portrait is kept (encrypted): it is the reference every later card photo is compared with.
     await this.identityRepo.update(identity.id, {
       cardPhotoFilename: pending,
       cardPhotoPendingFilename: null,
-      facePhotoFilename: null,
       cardPhotoUpdatedAt: new Date(),
     });
     this.logger.log(`Card photo confirmed user=${userId}`);

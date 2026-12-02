@@ -150,3 +150,62 @@ def test_tilted_close_selfie_window_stays_inside_after_rotation():
         px = wx + math.cos(t) * sx * cw / 2 - math.sin(t) * sy * ch / 2
         py = wy + math.sin(t) * sx * cw / 2 + math.cos(t) * sy * ch / 2
         assert -0.5 <= px <= 640.5 and -0.5 <= py <= 480.5, (px, py)
+
+
+def test_match_percent_follows_the_decision_thresholds():
+    from face_recognition.portrait import match_percent
+    assert match_percent(-0.2) == 0
+    assert match_percent(fr.THETA_LOW) == 50
+    assert match_percent(fr.THETA_HIGH) == 75
+    assert match_percent(0.9) == 100
+    assert match_percent(fr.THETA_LOW - 0.01) < 50 < match_percent(fr.THETA_LOW + 0.01)
+
+
+def test_card_photo_framing_rules():
+    from face_recognition.portrait import framing_issue
+    photo = np.zeros((1000, 750, 3), np.uint8)                       # portrait photo, 3:4
+    assert framing_issue(photo, _selfie_face(275, 300, 200, 260)) is None              # head and shoulders
+    assert "bị cắt" in framing_issue(photo, _selfie_face(275, 20, 200, 260))           # hair cut at the top
+    assert "bị cắt" in framing_issue(photo, _selfie_face(275, 760, 200, 260))          # chin at the bottom
+    assert "bị cắt" in framing_issue(photo, _selfie_face(-30, 300, 200, 260))          # cut on the left
+    assert "quá gần" in framing_issue(photo, _selfie_face(100, 160, 550, 700))         # face fills the photo
+    wide = np.zeros((500, 1600, 3), np.uint8)                        # landscape but enough height: zoomed crop
+    assert framing_issue(wide, _selfie_face(700, 150, 190, 260)) is None
+
+
+class _M:
+    def __init__(self, sim, decision):
+        self.similarity, self.decision = sim, decision
+
+    @property
+    def is_match(self):
+        return self.decision in ("MATCH", "REVIEW")
+
+
+def _check_with(monkeypatch, cccd, live):
+    """check_portrait with the face models stubbed: cccd/live are the decisions of the two comparisons."""
+    import face_recognition.portrait as P
+    face = _selfie_face(275, 300, 200, 260)
+    monkeypatch.setattr(P, "detect_faces", lambda img: [face])
+    monkeypatch.setattr(P, "_face_gray", lambda img, f: (np.indices((160, 160)).sum(0) % 2 * 200 + 30).astype(np.uint8))
+    monkeypatch.setattr(P, "embedding", lambda img: np.ones(4, np.float32) * (2 if img.shape[0] == 2 else 1))
+    monkeypatch.setattr(P, "embedding_of", lambda img, f: np.zeros(4, np.float32))
+    results = {1: _M(0.5, cccd), 2: _M(0.5, live)}
+    monkeypatch.setattr(P, "compare", lambda a, b: results[int(b[0])])
+    photo = np.full((1000, 750, 3), 128, np.uint8)
+    return P.check_portrait(photo, np.zeros((1, 1, 3), np.uint8), None if live is None else np.zeros((2, 2, 3), np.uint8))
+
+
+def test_card_photo_must_match_the_verified_face(monkeypatch):
+    assert _check_with(monkeypatch, "MATCH", None).success                       # no live face: CCCD decides
+    assert _check_with(monkeypatch, "REVIEW", None).success
+    assert _check_with(monkeypatch, "MATCH", "MATCH").success
+    assert _check_with(monkeypatch, "REVIEW", "MATCH").success                   # weak CCCD match, strong live match
+    r = _check_with(monkeypatch, "REVIEW", "REVIEW")
+    assert not r.success and "chưa đủ giống" in r.error
+    r = _check_with(monkeypatch, "MATCH", "REJECT")                               # looks like the CCCD, not like you
+    assert not r.success and "đã xác thực" in r.error
+    r = _check_with(monkeypatch, "REJECT", "MATCH")
+    assert not r.success and "CCCD" in r.error
+    d = _check_with(monkeypatch, "REVIEW", "MATCH").to_dict()["match"]
+    assert d["cccd"]["decision"] == "REVIEW" and d["live"]["decision"] == "MATCH" and d["live"]["percent"] > 0

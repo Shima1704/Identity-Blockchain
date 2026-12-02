@@ -228,8 +228,31 @@ describe('KycService card photo', () => {
     await service.uploadCardPhoto(USER, image());
     created.push(current()!.cardPhotoPendingFilename);
     await service.confirmCardPhoto(USER);
-    expect(current()).toMatchObject({ facePhotoFilename: null });
+    // The face-scan portrait stays: later card photos are compared with it.
+    expect(current()).toMatchObject({ facePhotoFilename: 'face.enc' });
     expect((await service.getProfile(USER)).card_photo_source).toBe('card');
+  });
+
+  it('compares the card photo with the verified face when the account has one', async () => {
+    const { CryptoUtil } = require('../../common/crypto.util');
+    const face = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.enc';
+    fs.mkdirSync(photoPath(''), { recursive: true });
+    fs.writeFileSync(photoPath(face), CryptoUtil.encrypt(Buffer.from('LIVEFACE').toString('base64'), 'fallback_key_32_chars_minimum!!!'));
+    created.push(face);
+    const { service, http, current } = setup({ ...completed, facePhotoFilename: face },
+      { ...portraitOk, match: { cccd: { similarity: 0.2, decision: 'REVIEW', percent: 64 }, live: { similarity: 0.5, decision: 'MATCH', percent: 94 } } });
+    const res = await service.uploadCardPhoto(USER, image());
+    created.push(current()!.cardPhotoPendingFilename);
+    const form = (http.post as jest.Mock).mock.calls[0][1];
+    // Headers and in-memory parts of the multipart body (the CCCD file itself is a stream).
+    const body = (form as any)._streams
+      .filter((x: unknown) => typeof x === 'string' || Buffer.isBuffer(x))
+      .map((x: string | Buffer) => x.toString())
+      .join('');
+    expect(body).toContain('name="live"');
+    expect(body).toContain('LIVEFACE');
+    expect(body).toMatch(/name="purpose"\s+card/);
+    expect(res.match).toEqual({ cccd: { percent: 64, decision: 'REVIEW' }, face: { percent: 94, decision: 'MATCH' } });
   });
 
   it('cannot confirm without a checked photo', async () => {

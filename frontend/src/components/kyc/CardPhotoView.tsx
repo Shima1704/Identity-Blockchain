@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
 import VNChainIdCard, { type IdCardData } from "@/components/dashboard/VNChainIdCard";
-import { authApi, kycApi } from "@/services/api";
+import { authApi, kycApi, type CardPhotoMatch, type MatchLevel } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 
 type Stage = "choose" | "checking" | "review" | "error" | "saving";
@@ -20,6 +20,7 @@ const STEPS = ["Thông tin cơ bản", "Xác thực CCCD", "Xác nhận khuôn m
 
 const TIPS = [
   { icon: ScanFace, title: "Nhìn thẳng", text: "Mặt hướng thẳng vào máy ảnh, không nghiêng đầu" },
+  { icon: User, title: "Thấy trọn đầu và vai", text: "Không chụp quá sát, không bị cắt tóc hay cằm" },
   { icon: Sun, title: "Đủ sáng", text: "Ánh sáng đều, không bị tối hay lóa" },
   { icon: Users, title: "Chỉ một người", text: "Không có người khác trong ảnh" },
   { icon: Focus, title: "Rõ nét", text: "Không mờ, không đeo kính râm hay khẩu trang" },
@@ -27,10 +28,27 @@ const TIPS = [
 
 const CHECKS = [
   "Tìm khuôn mặt trong ảnh",
-  "Kiểm tra độ nét, ánh sáng, góc mặt",
-  "Đối chiếu với ảnh chân dung trên CCCD",
+  "Kiểm tra độ nét, ánh sáng, góc mặt, bố cục",
+  "So khớp với ảnh CCCD và khuôn mặt đã xác thực",
   "Căn thẳng và cắt ảnh chuẩn 3:4",
 ];
+
+function MatchBar({ label, level }: { label: string; level: MatchLevel }) {
+  const strong = level.decision === "MATCH";
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-white/60">{label}</span>
+        <span className={strong ? "font-semibold text-emerald-300" : "font-semibold text-amber-200"}>
+          {level.percent}% · {strong ? "khớp" : "tương đối khớp"}
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div className={`h-full rounded-full ${strong ? "bg-emerald-400" : "bg-amber-300"}`} style={{ width: `${level.percent}%` }} />
+      </div>
+    </div>
+  );
+}
 
 /** Decodes the picked file (applying EXIF rotation) and re-encodes it as a JPEG of at most 1600 px. */
 async function prepareImage(source: Blob): Promise<Blob> {
@@ -105,6 +123,7 @@ export default function CardPhotoView() {
   const [stage, setStage] = useState<Stage>("choose");
   const [original, setOriginal] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [match, setMatch] = useState<CardPhotoMatch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -153,6 +172,7 @@ export default function CardPhotoView() {
       setStage("checking");
       const { data } = await kycApi.uploadCardPhoto(blob);
       setPreview(data.preview);
+      setMatch(data.match ?? null);
       setStage("review");
     } catch (err) {
       setError(getErrorMessage(err, "Không kiểm tra được ảnh. Vui lòng thử lại."));
@@ -220,7 +240,7 @@ export default function CardPhotoView() {
           <div className="flex gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
             <Lock size={16} className="mt-0.5 shrink-0 text-[#6ea2ff]" />
             <p className="text-xs leading-relaxed text-white/50">
-              Ảnh thẻ được đối chiếu với ảnh chân dung trên CCCD của bạn, rồi mã hoá trước khi lưu. Chỉ bạn xem được ảnh này.
+              Ảnh thẻ được đối chiếu với ảnh chân dung trên CCCD và khuôn mặt bạn đã xác thực, rồi mã hoá trước khi lưu.
             </p>
           </div>
         </motion.div>
@@ -239,7 +259,7 @@ export default function CardPhotoView() {
               {replacing ? "Cập nhật ảnh trên thẻ định danh" : "Thêm ảnh cho thẻ định danh số"}
             </h1>
             <p className={`text-sm leading-relaxed text-white/50 ${lockedUntil ? "hidden" : ""}`}>
-              Chọn một ảnh chân dung rõ mặt. Hệ thống kiểm tra ảnh có đúng là bạn (so với ảnh trên CCCD), tự căn thẳng và cắt theo tỉ lệ ảnh thẻ 3:4, sau đó bạn xem lại trước khi xác nhận.
+              Chọn một ảnh chân dung rõ mặt, thấy trọn đầu và vai. Hệ thống kiểm tra ảnh có đúng là bạn (so với ảnh trên CCCD và khuôn mặt bạn đã xác thực), tự căn thẳng và cắt theo tỉ lệ ảnh thẻ 3:4, sau đó bạn xem lại trước khi xác nhận.
               Sau khi xác nhận, ảnh thẻ chỉ đổi được <b className="text-white/80">1 lần mỗi năm</b>.
             </p>
           </motion.header>
@@ -306,7 +326,7 @@ export default function CardPhotoView() {
 
                 <div className="grid grid-cols-2 gap-3">
                   {TIPS.map(t => (
-                    <div key={t.title} className="flex gap-3 rounded-2xl border border-white/5 bg-[#0f0f0f] p-3.5">
+                    <div key={t.title} className="flex gap-3 rounded-2xl border border-white/5 bg-[#0f0f0f] p-3.5 [&:last-child:nth-child(odd)]:col-span-2">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400"><t.icon size={15} /></span>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-white">{t.title}</p>
@@ -338,8 +358,17 @@ export default function CardPhotoView() {
               <motion.section key="review" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-5">
                 <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3">
                   <ShieldCheck size={18} className="shrink-0 text-emerald-400" />
-                  <p className="text-sm text-emerald-200">Ảnh hợp lệ và khớp với khuôn mặt trên CCCD của bạn.</p>
+                  <p className="text-sm text-emerald-200">Ảnh hợp lệ và khớp với khuôn mặt của bạn.</p>
                 </div>
+
+                {(match?.cccd || match?.face) && (
+                  <div className="space-y-3 rounded-2xl border border-white/5 bg-[#0f0f0f] p-4">
+                    <p className="text-xs uppercase tracking-widest text-white/30">Mức trùng khớp</p>
+                    {match.cccd && <MatchBar label="Với ảnh chân dung trên CCCD" level={match.cccd} />}
+                    {match.face && <MatchBar label="Với khuôn mặt bạn đã xác thực" level={match.face} />}
+                    <p className="text-[11px] leading-relaxed text-white/30">Dưới 50% là không cùng người, từ 75% trở lên là khớp rõ ràng.</p>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-[auto_1fr] items-center gap-4 rounded-3xl border border-white/5 bg-[#0f0f0f] p-4">
                   <img src={preview} alt="Ảnh thẻ đã cắt" className="h-32 w-24 rounded-xl border border-white/10 object-cover" />

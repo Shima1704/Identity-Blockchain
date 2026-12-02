@@ -346,7 +346,7 @@ export default function FaceScanPage() {
           </div>
           <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-3">
             <div className="flex items-center gap-2"><ShieldCheck size={16} className="text-emerald-400" /><span className="text-sm font-medium text-white">Bảo mật tối đa</span></div>
-            <p className="text-xs text-white/40 leading-relaxed">Các khung hình kiểm tra người thật chỉ được xử lý trong bộ nhớ và không được lưu. Riêng ảnh chân dung ở bước đầu được mã hoá và lưu làm ảnh thẻ tạm, đến khi bạn thêm ảnh thẻ chính thức.</p>
+            <p className="text-xs text-white/40 leading-relaxed">Các khung hình kiểm tra người thật chỉ được xử lý trong bộ nhớ và không được lưu. Riêng ảnh chân dung ở bước đầu được mã hoá và lưu: dùng làm ảnh thẻ tạm và để đối chiếu mỗi khi bạn đổi ảnh thẻ.</p>
           </div>
           <div className="space-y-2">
             <p className="text-xs text-white/30 uppercase tracking-widest">Yêu cầu</p>
