@@ -102,8 +102,6 @@ export interface UserDetail {
     txHash: string | null;
     blockNumber: number | null;
     hasCardPhoto: boolean;
-    /** Stored images that show the user's face. */
-    biometrics: { facePhoto: boolean; cardPhoto: boolean; cccdImages: boolean };
     /** "face": no card photo yet, the card shows the face-verification portrait. */
     photoSource: "card" | "face" | null;
     provinceCode: string | null;
@@ -331,9 +329,8 @@ export const adminApi = {
   checkIntegrity: (id: string) => http.post<IntegrityResult>(`/users/${id}/integrity/check`),
   restoreIntegrity: (id: string, adminPassword: string) =>
     http.post<{ message: string; changed: string[]; result: IntegrityResult }>(`/users/${id}/integrity/restore`, { adminPassword }),
-  deleteBiometrics: (id: string, adminPassword: string, reason?: string) =>
-    http.post<{ message: string; deleted: { face_photo: boolean; card_photo: boolean; cccd_images: boolean } }>(
-      `/users/${id}/biometrics/delete`, { adminPassword, reason: reason || undefined }),
+  deleteUser: (id: string, adminPassword: string, reason?: string) =>
+    http.post<{ message: string; files: number }>(`/users/${id}/delete`, { adminPassword, reason: reason || undefined }),
   anchorIdentity: (id: string) =>
     http.post<{ message: string; txHash: string; blockNumber: number; result: IntegrityResult }>(`/users/${id}/integrity/anchor`, {}, { timeout: 60_000 }),
   verifyAuditLog: () => http.post<AuditChainCheck>("/audit/verify", {}, { timeout: 300_000 }),
@@ -400,7 +397,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   integrity_alert: "Phát hiện dữ liệu bị sửa",
   data_restored: "Khôi phục dữ liệu theo Blockchain",
   identity_anchored: "Ghi hồ sơ lên Blockchain",
-  biometrics_deleted: "Xoá dữ liệu khuôn mặt",
+  user_deleted: "Xoá tài khoản người dùng",
 };
 
 export function formatDateTime(value: string | null | undefined): string {

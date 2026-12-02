@@ -327,7 +327,7 @@ export default function DashboardPage() {
             <span className="text-lg font-semibold tracking-tight">VNChain</span>
           </div>
           <UserMenu name={displayName} onEdit={() => setEditing(true)} onLogout={handleLogout}
-            photoLabel={verified && data.kyc_status !== "rejected" && data.card_photo_allowed !== false ? (data.has_card_photo ? "Đổi ảnh thẻ" : "Thêm ảnh thẻ") : undefined}
+            photoLabel={verified && data.kyc_status !== "rejected" ? (data.has_card_photo ? "Đổi ảnh thẻ" : "Thêm ảnh thẻ") : undefined}
             photoLockedUntil={data.card_photo_next_change_at ? new Date(data.card_photo_next_change_at).toLocaleDateString("vi-VN") : null} />
         </div>
       </header>
@@ -363,7 +363,7 @@ export default function DashboardPage() {
                 photo: cardPhoto ?? avatar,
               }} />
             </motion.div>
-            {!data.has_card_photo && data.card_photo_allowed !== false && (
+            {!data.has_card_photo && (
               <motion.a href="/kyc/photo" {...fade(0.05)}
                 className="group flex items-center gap-4 rounded-2xl border border-[#1a6ef5]/30 bg-gradient-to-r from-[#1a6ef5]/15 to-transparent p-4 transition-colors hover:border-[#1a6ef5]/60">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1a6ef5]/20 text-[#8db6ff]"><ImagePlus size={20} /></span>

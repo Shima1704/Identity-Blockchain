@@ -9,7 +9,7 @@ import { Paginated, REVIEW_REASON_LABEL, UserRow, adminApi, apiError, formatDate
 import { useProvinces } from './provinces';
 import { useStaff } from './AdminLayout';
 import {
-  AccountBadge, Badge, EmptyState, ErrorBox, FilterChips, KycBadge, PageHeader, Pagination, ReviewBadge, SearchInput, TableSkeleton,
+  AccountBadge, Badge, EmptyState, ErrorBox, FilterChips, KycBadge, PageHeader, Pagination, ReviewBadge, SearchInput, TableSkeleton, useToast,
 } from './ui';
 
 type Mode = 'all' | 'review';
@@ -45,6 +45,14 @@ export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
   const [data, setData] = useState<Paginated<UserRow> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const toast = useToast();
+  // Back from deleting an account on the detail page.
+  useEffect(() => {
+    if (params.get('deleted') !== '1') return;
+    toast.show('Đã xoá tài khoản và toàn bộ dữ liệu của người dùng');
+    router.replace(pathname, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const update = useCallback((patch: Partial<typeof q>) => {
     const next = { ...q, ...patch };
@@ -159,6 +167,7 @@ export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
           )}
         </div>
       </div>
+      {toast.node}
     </AdminLayout>
   );
 }

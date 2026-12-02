@@ -299,10 +299,11 @@ describe('DID and transaction hash visibility', () => {
   });
 });
 
-describe('Erasing a user\'s face data', () => {
+describe('Deleting a user account', () => {
   const fs = require('fs') as typeof import('fs');
   const os = require('os') as typeof import('os');
   const path = require('path') as typeof import('path');
+  const { maskContact } = require('./admin.service');
   const ADMIN = { id: 'admin', username: 'admin', role: StaffRole.ADMIN, provinces: null } as any;
   const names = {
     facePhotoFilename: '11111111-1111-1111-1111-111111111111.enc',
@@ -315,42 +316,45 @@ describe('Erasing a user\'s face data', () => {
   const prev = process.env.UPLOAD_DIR;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vn-bio-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vn-del-'));
     process.env.UPLOAD_DIR = dir;
     fs.mkdirSync(path.join(dir, 'photos')); fs.mkdirSync(path.join(dir, 'cccd'));
     for (const n of [names.facePhotoFilename, names.cardPhotoFilename]) fs.writeFileSync(path.join(dir, 'photos', n), 'x');
     fs.writeFileSync(path.join(dir, 'cccd', names.cccdFrontFilename), 'x');
+    fs.writeFileSync(path.join(dir, 'cccd', 'someone-else.png'), 'x');
   });
   afterEach(() => { process.env.UPLOAD_DIR = prev; fs.rmSync(dir, { recursive: true, force: true }); });
 
   function setup(identity: any) {
-    const identityRepo = { findOne: jest.fn(async () => identity), update: jest.fn(async () => undefined) };
+    const queries: [string, unknown[]][] = [];
+    const manager = { transaction: async (fn: any) => fn({ query: async (q: string, p: unknown[]) => { queries.push([q, p]); } }) };
+    const userRepo = { findOne: jest.fn(async () => ({ id: 'u1', email: 'doanmh@gmail.com' })), manager };
+    const identityRepo = { findOne: jest.fn(async () => identity) };
     const log = audit();
-    const service = new AdminService(
-      { findOne: jest.fn(async () => ({ id: 'u1', email: 'a@b.c' })) } as any, identityRepo as any,
-      { get: () => 'k'.repeat(32) } as any, {} as any, log as any, {} as any,
-    );
-    return { service, identityRepo, log };
+    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, {} as any, log as any, {} as any);
+    return { service, queries, log };
   }
 
-  it('deletes the face-scan portrait, card photo and CCCD images, and logs it', async () => {
-    const { service, identityRepo, log } = setup({ id: 'i1', userId: 'u1', ...names });
-    const r = await service.deleteBiometrics(ADMIN, 'u1', 'Người dùng yêu cầu xoá', '1.2.3.4');
-    expect(r.deleted).toEqual({ face_photo: true, card_photo: true, cccd_images: true });
+  it('deletes the account, the profile, its history and every stored file, and logs a masked label', async () => {
+    const { service, queries, log } = setup({ id: 'i1', userId: 'u1', ...names });
+    const r = await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', '1.2.3.4');
+    expect(queries.map(q => q[0].split(' ')[2])).toEqual(['identity_versions', 'identities', 'users']);
+    expect(r.files).toBe(3);
     expect(fs.readdirSync(path.join(dir, 'photos'))).toEqual([]);
-    expect(fs.readdirSync(path.join(dir, 'cccd'))).toEqual([]);
-    expect(identityRepo.update).toHaveBeenCalledWith('i1', expect.objectContaining({
-      facePhotoFilename: null, cardPhotoFilename: null, cccdFrontFilename: null, cccdBackFilename: null,
-    }));
-    expect(log.log).toHaveBeenCalledWith(ADMIN, AuditAction.BIOMETRICS_DELETED, expect.anything(),
-      expect.objectContaining({ files: 3, reason: 'Người dùng yêu cầu xoá' }), '1.2.3.4');
+    expect(fs.readdirSync(path.join(dir, 'cccd'))).toEqual(['someone-else.png']);   // other users' files untouched
+    expect(log.log).toHaveBeenCalledWith(ADMIN, AuditAction.USER_DELETED, { type: 'user', id: 'u1', label: 'do***@gmail.com' },
+      expect.objectContaining({ had_identity: true, files: 3, reason: 'Người dùng yêu cầu xoá' }), '1.2.3.4');
   });
 
-  it('does nothing when no face data is left', async () => {
-    const { service, identityRepo, log } = setup({ id: 'i1', userId: 'u1' });
-    const r = await service.deleteBiometrics(ADMIN, 'u1', undefined, null);
-    expect(r.deleted).toEqual({ face_photo: false, card_photo: false, cccd_images: false });
-    expect(identityRepo.update).not.toHaveBeenCalled();
-    expect(log.log).not.toHaveBeenCalled();
+  it('deletes an account that never started KYC', async () => {
+    const { service, queries } = setup(null);
+    await service.deleteUser(ADMIN, 'u1', undefined, null);
+    expect(queries.map(q => q[0].split(' ')[2])).toEqual(['users']);
+  });
+
+  it('masks contacts kept in the activity log', () => {
+    expect(maskContact('doanmh@gmail.com')).toBe('do***@gmail.com');
+    expect(maskContact('0912345678')).toBe('09******78');
+    expect(maskContact('')).toBe('(đã xoá)');
   });
 });

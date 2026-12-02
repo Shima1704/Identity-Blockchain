@@ -266,12 +266,6 @@ export class AdminService {
         chainIdsShortened: staff.role !== StaffRole.ADMIN,
         blockNumber: identity.blockNumber ? Number(identity.blockNumber) : null,
         hasCardPhoto: !!identity.cardPhotoFilename,
-        // Stored images showing the user's face (deletable on request).
-        biometrics: {
-          facePhoto: !!identity.facePhotoFilename,
-          cardPhoto: !!(identity.cardPhotoFilename || identity.cardPhotoPendingFilename),
-          cccdImages: !!(identity.cccdFrontFilename || identity.cccdBackFilename),
-        },
         photoSource: identity.cardPhotoFilename ? 'card' : identity.facePhotoFilename ? 'face' : null,
         provinceCode: identity.provinceCode,
         provinceName: identity.provinceCode ? PROVINCE_BY_CODE.get(identity.provinceCode)?.name ?? null : null,
@@ -373,36 +367,32 @@ export class AdminService {
     return { message: 'Đã mở khoá đăng nhập' };
   }
 
-  /* ── Erasing face data ───────────────────────────────────────────────── */
+  /* ── Deleting an account ─────────────────────────────────────────────── */
 
   /**
-   * Deletes every stored image showing the user's face — the face-scan portrait, the card photo
-   * (confirmed and pending) and the CCCD images — from disk and from the profile. The identity
-   * data, its on-chain fingerprint and the KYC result stay; the card shows initials afterwards and
-   * no card photo can be added any more (nothing left to compare with).
+   * Deletes a user account and everything stored about it: the account, the identity profile and
+   * its encrypted history, and every file (CCCD images, face-scan portrait, card photos). What stays:
+   * the on-chain record (keyed hashes only, a blockchain cannot be edited) and the activity log, where
+   * the account now appears only as a masked label.
    */
-  async deleteBiometrics(staff: StaffPrincipal, userId: string, reason: string | undefined, ip: string | null) {
+  async deleteUser(staff: StaffPrincipal, userId: string, reason: string | undefined, ip: string | null) {
     const { user, identity } = await this.load(staff, userId);
-    if (!identity) throw new BadRequestException('Người dùng chưa có hồ sơ định danh');
-    const files: [string, string | null][] = [
+    const files: [string, string | null | undefined][] = identity ? [
       ['photos', identity.facePhotoFilename],
       ['photos', identity.cardPhotoFilename],
       ['photos', identity.cardPhotoPendingFilename],
       ['cccd', identity.cccdFrontFilename],
       ['cccd', identity.cccdBackFilename],
-    ];
-    const deleted = {
-      face_photo: !!identity.facePhotoFilename,
-      card_photo: !!(identity.cardPhotoFilename || identity.cardPhotoPendingFilename),
-      cccd_images: !!(identity.cccdFrontFilename || identity.cccdBackFilename),
-    };
-    if (!Object.values(deleted).some(Boolean)) {
-      return { message: 'Người dùng không còn dữ liệu khuôn mặt nào', deleted };
-    }
-    await this.identityRepo.update(identity.id, {
-      facePhotoFilename: null, cardPhotoFilename: null, cardPhotoPendingFilename: null,
-      cccdFrontFilename: null as unknown as string, cccdBackFilename: null as unknown as string,
+    ] : [];
+
+    await this.userRepo.manager.transaction(async m => {
+      if (identity) {
+        await m.query('DELETE FROM identity_versions WHERE identity_id = $1', [identity.id]);
+        await m.query('DELETE FROM identities WHERE id = $1', [identity.id]);
+      }
+      await m.query('DELETE FROM users WHERE id = $1', [user.id]);
     });
+
     let removed = 0;
     for (const [dir, name] of files) {
       if (!name || !SAFE_FILE.test(name)) continue;
@@ -413,10 +403,11 @@ export class AdminService {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.logger.warn(`Could not delete ${dir}/${name}: ${(e as Error).message}`);
       }
     }
-    await this.audit.log(staff, AuditAction.BIOMETRICS_DELETED, this.target(user),
-      { ...deleted, files: removed, reason: reason?.trim() || null }, ip);
-    this.logger.log(`Face data of user=${userId} deleted by ${staff.username} (${removed} file(s))`);
-    return { message: 'Đã xoá toàn bộ dữ liệu khuôn mặt của người dùng', deleted };
+    const label = maskContact(user.email || user.phone || '');
+    await this.audit.log(staff, AuditAction.USER_DELETED, { type: 'user', id: user.id, label },
+      { had_identity: !!identity, files: removed, reason: reason?.trim() || null }, ip);
+    this.logger.log(`User=${userId} deleted by ${staff.username} (${removed} file(s))`);
+    return { message: 'Đã xoá tài khoản và toàn bộ dữ liệu của người dùng', files: removed };
   }
 
   /* ── Data integrity ──────────────────────────────────────────────────── */
@@ -530,6 +521,14 @@ export class AdminService {
       return null;
     }
   }
+}
+
+/** "do***@gmail.com" / "09******75": what the activity log keeps of a deleted account. */
+export function maskContact(value: string): string {
+  if (!value) return '(đã xoá)';
+  const at = value.indexOf('@');
+  if (at > 0) return `${value.slice(0, Math.min(2, at))}***${value.slice(at)}`;
+  return value.length > 4 ? `${value.slice(0, 2)}${'*'.repeat(value.length - 4)}${value.slice(-2)}` : '***';
 }
 
 /** Keeps the prefix and the first/last characters of an identifier. */

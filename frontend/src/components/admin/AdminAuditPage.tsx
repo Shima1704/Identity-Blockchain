@@ -15,7 +15,7 @@ const ACTION_TONE: Record<string, Tone> = {
   user_disabled: 'red', user_enabled: 'green', user_unlocked: 'blue',
   staff_created: 'green', staff_disabled: 'red', staff_enabled: 'green', staff_password_reset: 'orange',
   staff_provinces_changed: 'blue', staff_deleted: 'red', staff_delete_denied: 'yellow', staff_notified: 'orange',
-  integrity_alert: 'red', data_restored: 'purple', identity_anchored: 'blue', biometrics_deleted: 'red',
+  integrity_alert: 'red', data_restored: 'purple', identity_anchored: 'blue', user_deleted: 'red',
 };
 
 const CHAIN_LABEL: Record<string, string> = {
@@ -27,7 +27,7 @@ const DETAIL_LABEL: Record<string, string> = {
   provinces: 'Tỉnh', before: 'Trước', after: 'Sau', message: 'Nội dung', kind: 'Loại', bulk: 'Tạo hàng loạt',
   fields: 'Trường', db_match: 'Khớp mã băm lưu kèm', status_match: 'Khớp trạng thái KYC', status_after: 'Sau khôi phục',
   tx_hash: 'Giao dịch', block: 'Khối',
-  face_photo: 'Ảnh khuôn mặt xác thực', card_photo: 'Ảnh thẻ', cccd_images: 'Ảnh CCCD', files: 'Số file đã xoá',
+  had_identity: 'Đã có hồ sơ định danh', files: 'Số file ảnh đã xoá',
 };
 
 function Details({ details }: { details: Record<string, unknown> | null }) {

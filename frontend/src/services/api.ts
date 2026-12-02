@@ -153,8 +153,6 @@ export interface KycProfile {
   card_photo_source?: "card" | "face" | null;
   /** The card photo can be changed once a year: date from which it can be changed again (null = now). */
   card_photo_next_change_at?: string | null;
-  /** false after the face data was erased: a card photo can no longer be checked and added. */
-  card_photo_allowed?: boolean;
   profile: {
     full_name: string; dob: string; age: number | null;
     gender: string; hometown: string; address: string;

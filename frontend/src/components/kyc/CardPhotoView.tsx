@@ -119,8 +119,6 @@ export default function CardPhotoView() {
   /** Set when the card photo was changed less than a year ago: date it can be changed again. */
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
   const [currentPhoto, setCurrentPhoto] = useState<string | null>(null);
-  /** The face data was erased: there is nothing left to check a new photo against. */
-  const [notAllowed, setNotAllowed] = useState(false);
   const [faceScan, setFaceScan] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage>("choose");
   const [original, setOriginal] = useState<string | null>(null);
@@ -142,7 +140,6 @@ export default function CardPhotoView() {
         const p = k.data.profile;
         if (k.data.kyc_step !== "completed" || !p) { window.location.href = "/dashboard"; return; }
         setReplacing(!!k.data.has_card_photo);
-        if (k.data.card_photo_allowed === false) setNotAllowed(true);
         if (k.data.card_photo_next_change_at) {
           setLockedUntil(new Date(k.data.card_photo_next_change_at).toLocaleDateString("vi-VN"));
           kycApi.cardPhoto().then(r => setCurrentPhoto(URL.createObjectURL(r.data))).catch(() => {});
@@ -267,17 +264,7 @@ export default function CardPhotoView() {
             </p>
           </motion.header>
 
-          {notAllowed && (
-            <div className="flex items-start gap-4 rounded-3xl border border-white/10 bg-white/[0.04] p-5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white/70"><Lock size={20} /></span>
-              <div className="space-y-1.5">
-                <p className="text-base font-semibold text-white">Không thể thêm ảnh thẻ</p>
-                <p className="text-sm leading-relaxed text-white/60">Dữ liệu khuôn mặt của bạn đã được xoá theo yêu cầu, nên hệ thống không còn ảnh để đối chiếu ảnh thẻ mới. Thẻ định danh vẫn có hiệu lực và hiển thị chữ viết tắt họ tên.</p>
-              </div>
-            </div>
-          )}
-
-          {!notAllowed && lockedUntil && (
+          {lockedUntil && (
             <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
               <div className="flex items-start gap-4 rounded-3xl border border-amber-400/25 bg-amber-400/[0.07] p-5">
                 {currentPhoto
@@ -296,7 +283,7 @@ export default function CardPhotoView() {
           )}
 
           <AnimatePresence mode="wait">
-            {!lockedUntil && !notAllowed && stage === "choose" && (
+            {!lockedUntil && stage === "choose" && (
               <motion.section key="choose" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-5">
                 <div
                   onDragOver={e => { e.preventDefault(); setDragging(true); }}

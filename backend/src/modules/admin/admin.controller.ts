@@ -5,7 +5,7 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Response } from 'express';
 import { StaffRole } from '../../database/entities/staff-account.entity';
 import {
-  AdminPasswordDto, AuditQueryDto, DeleteBiometricsDto, BulkCreateStaffDto, IntegrityIssuesQueryDto, ChangeOwnPasswordDto, CreateStaffDto, DeleteStaffDto, NotifyStaffDto, ProvinceQueryDto, ResetStaffPasswordDto,
+  AdminPasswordDto, AuditQueryDto, DeleteUserDto, BulkCreateStaffDto, IntegrityIssuesQueryDto, ChangeOwnPasswordDto, CreateStaffDto, DeleteStaffDto, NotifyStaffDto, ProvinceQueryDto, ResetStaffPasswordDto,
   ReviewDecisionDto, SetActiveDto, SetProvincesDto, StaffListQueryDto, StaffLoginDto, UserListQueryDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
@@ -150,15 +150,15 @@ export class AdminController {
     return this.admin.restoreIntegrity(me, id, ip);
   }
 
-  /** Erases the stored face images of a user (face-scan portrait, card photo, CCCD images). Admin password required. */
-  @Post('users/:id/biometrics/delete')
+  /** Deletes a user account and all its data (profile, history, CCCD images, face photos). Admin password required. */
+  @Post('users/:id/delete')
   @UseGuards(ThrottlerGuard, StaffGuard)
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   @StaffRoles(StaffRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  async deleteBiometrics(@CurrentStaff() me: StaffPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DeleteBiometricsDto, @Ip() ip: string) {
+  async deleteUser(@CurrentStaff() me: StaffPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DeleteUserDto, @Ip() ip: string) {
     await this.staff.assertAdminPassword(me, dto.adminPassword);
-    return this.admin.deleteBiometrics(me, id, dto.reason, ip);
+    return this.admin.deleteUser(me, id, dto.reason, ip);
   }
 
   /** Writes a profile that is missing from the blockchain. */
