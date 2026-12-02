@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   ShieldCheck, LogOut, Check, User, Calendar, MapPin, CreditCard, ChevronDown, Pencil,
   CheckCircle2, Fingerprint, Flag, Home, Eye, EyeOff, ScanFace, ArrowRight, Loader2,
-  ShieldQuestion, Mail, Phone, ImagePlus, ShieldX,
+  ShieldQuestion, Mail, Phone, ImagePlus, ShieldX, WifiOff, RefreshCw,
 } from "lucide-react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
 import { authApi, kycApi, type AuthUser, type KycProfile, type KycStep } from "@/services/api";
@@ -234,6 +234,8 @@ export default function DashboardPage() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [cardPhoto, setCardPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  /** The server could not be reached (e.g. restarting after an update): show a retry screen, not the login page. */
+  const [loadError, setLoadError] = useState(false);
   const [showId, setShowId] = useState(false);
   const [editing, setEditing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -255,9 +257,21 @@ export default function DashboardPage() {
           setCardPhoto(old => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
         } catch {}
       })
-      .catch(() => { window.location.href = "/"; })
+      .then(() => setLoadError(false))
+      .catch(err => {
+        // 401 (expired session) is handled by the API client, which signs the user out.
+        if ((err as { response?: { status?: number } })?.response?.status === 401) return;
+        setLoadError(true);
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  // While the server is unreachable, try again every 10 s.
+  useEffect(() => {
+    if (!loadError) return;
+    const t = setInterval(() => { load(); }, 10_000);
+    return () => clearInterval(t);
+  }, [loadError, load]);
 
   useEffect(() => {
     try {
@@ -271,6 +285,24 @@ export default function DashboardPage() {
     ["access_token", "user", "kyc_avatar"].forEach(k => localStorage.removeItem(k));
     window.location.href = "/";
   };
+
+  if (loadError && !data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-black p-6">
+        <div className="w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"><WifiOff size={22} /></span>
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold text-white">Chưa kết nối được máy chủ</h1>
+            <p className="text-sm text-white/50">Hệ thống có thể đang cập nhật. Trang sẽ tự thử lại sau ít giây.</p>
+          </div>
+          <button onClick={() => { setLoading(true); load(); }}
+            className="mx-auto flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-black hover:bg-white/90">
+            {loading ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Thử lại
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading || !data) {
     return (
