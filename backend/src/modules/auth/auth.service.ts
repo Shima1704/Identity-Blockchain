@@ -170,6 +170,12 @@ export class AuthService {
       }
       contact.phone = dto.phone || null;
     }
+    // The account must keep a way to sign in.
+    const emailAfter = contact.email ?? user.email;
+    const phoneAfter = 'phone' in contact ? contact.phone : user.phone;
+    if (!emailAfter && !phoneAfter) {
+      throw new BadRequestException('Tài khoản cần có ít nhất email hoặc số điện thoại để đăng nhập');
+    }
 
     if (dto.address !== undefined) await this.kyc.updateAddress(user.id, dto.address);
     const updated = Object.keys(contact).length ? await this.usersService.updateContact(user.id, contact) : user;

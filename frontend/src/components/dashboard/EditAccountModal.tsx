@@ -98,11 +98,15 @@ export default function EditAccountModal({ email, phone, address, onClose, onSav
 
           <div className="space-y-1.5">
             <label htmlFor="edit-phone" className="flex items-center gap-2 text-sm font-medium text-white">
-              <Phone size={14} className="text-white/40" /> Số điện thoại <span className="font-normal text-white/30">(để trống để xoá)</span>
+              <Phone size={14} className="text-white/40" /> Số điện thoại <span className="font-normal text-white/30">(không bắt buộc)</span>
             </label>
             <input id="edit-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0912 345 678" value={form.phone}
               onChange={e => set("phone")(e.target.value)} className={inputClass(fieldErrors.phone)} />
-            {fieldErrors.phone && <p className="text-xs text-red-400">{fieldErrors.phone}</p>}
+            {fieldErrors.phone
+              ? <p className="text-xs text-red-400">{fieldErrors.phone}</p>
+              : phone && !form.phone.trim()
+                ? <p className="text-xs text-yellow-300/80">Số điện thoại sẽ được gỡ khỏi tài khoản. Sau đó bạn chỉ đăng nhập được bằng email.</p>
+                : changes.phone && <p className="text-xs text-white/40">Bạn có thể đăng nhập bằng số điện thoại mới này.</p>}
           </div>
 
           {address !== undefined && (

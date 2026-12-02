@@ -57,6 +57,21 @@ describe('AuthService.updateAccount', () => {
     expect(mail.sendEmailChanged).toHaveBeenCalledWith('an@gmail.com', 'Nguyễn An', 'new@gmail.com');
   });
 
+  it('lets a user with an email remove their phone number', async () => {
+    const { service, contact } = setup(me, true);
+    await service.updateAccount(me, { currentPassword: 'ok', phone: '' });
+    expect(contact).toHaveBeenCalledWith('u1', { phone: null });
+  });
+
+  it('never leaves an account without email and phone (no way to sign in)', async () => {
+    const phoneOnly = { ...me, email: null };
+    const { service, contact, kyc } = setup(phoneOnly, true);
+    await expect(service.updateAccount(phoneOnly, { currentPassword: 'ok', phone: '', address: 'Số 1 Hà Nội' }))
+      .rejects.toThrow('ít nhất email hoặc số điện thoại');
+    expect(contact).not.toHaveBeenCalled();
+    expect(kyc.updateAddress).not.toHaveBeenCalled();
+  });
+
   it('rejects an email that belongs to another account', async () => {
     const { service, contact } = setup(me, true);
     (service as any).usersService.findByEmail = jest.fn(async () => ({ id: 'someone-else' }));
