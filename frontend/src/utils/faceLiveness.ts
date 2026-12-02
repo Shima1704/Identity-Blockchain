@@ -91,7 +91,7 @@ export function portraitIssue(m: FaceMetrics | null): string | null {
   const issue = positioningIssue(m);
   if (issue || !m) return issue;
   if (Math.abs(m.offsetX) > 0.1 || Math.abs(m.offsetY) > 0.14) return "Đưa khuôn mặt vào giữa khung";
-  if (Math.abs(m.yaw) > 0.08) return "Nhìn thẳng vào camera";
+  // Yaw: same limit as positioning (0.12): people look at the screen, slightly off the camera.
   if (m.smile > 0.25) return "Giữ nét mặt tự nhiên, không cười";
   if (m.blink > 0.4) return "Mở mắt, nhìn vào camera";
   return null;
