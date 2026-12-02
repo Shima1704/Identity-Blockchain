@@ -46,6 +46,14 @@ Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dl
 $aiProc = $null; $cfProc = $null
 try {
   # ── 2. AI service ───────────────────────────────────────────────────────
+  # Another copy of this script (or of the AI service) already holds the port: the new one could
+  # not start and every check would reach the old one.
+  $busy = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+  if ($busy) {
+    $owner = (Get-Process -Id ($busy | Select-Object -First 1).OwningProcess -ErrorAction SilentlyContinue).ProcessName
+    Fail ("Cong $Port dang duoc dung (tien trinh: $owner) - AI service co the dang chay o cua so khac.`n" +
+          "      Dong cua so do (Ctrl+C) hoac tat tien trinh nay roi chay lai script.")
+  }
   Write-Host "Dang khoi dong AI service (lan dau mat 20-60 giay de nap model)..." -ForegroundColor Cyan
   $env:REQUIRE_API_KEY = "1"
   $env:SERVER_PORT = "$Port"
@@ -85,11 +93,26 @@ try {
   if (-not $url) { Fail "Khong lay duoc dia chi tunnel sau 5 lan thu. Xem log: $cfLog" }
 
   # ── 4. Verify from the internet side ───────────────────────────────────
+  # A new quick-tunnel name takes 10-60 s to appear in DNS. Asking Windows too early makes it
+  # remember "not found" for minutes, so first wait until a public resolver knows the name.
+  Write-Host "Dang cho dia chi tunnel co hieu luc (10-60 giay)..." -ForegroundColor Cyan
+  $tunnelHost = ([uri]$url).Host
+  for ($i = 0; $i -lt 45; $i++) {
+    $rec = Resolve-DnsName $tunnelHost -Server 1.1.1.1 -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress }
+    if ($rec) { break }
+    Start-Sleep 2
+  }
+  try { Clear-DnsClientCache -ErrorAction SilentlyContinue } catch { }
   $ok = $false
   for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
-    try { $ok = (Invoke-RestMethod "$url/health" -TimeoutSec 10).status -eq "ok" } catch { Start-Sleep 2 }
+    try { $ok = (Invoke-RestMethod "$url/health" -TimeoutSec 10).status -eq "ok" } catch { Start-Sleep 3 }
   }
-  if (-not $ok) { Fail "Tunnel da mo nhung chua truy cap duoc $url/health" }
+  if (-not $ok) {
+    # The tunnel itself is up; only this computer cannot see it yet. Railway resolves the name
+    # with its own DNS, so keep running instead of shutting everything down.
+    Write-Host "  Canh bao: may nay chua mo duoc $url/health (DNS cham), nhung tunnel van chay." -ForegroundColor DarkYellow
+    Write-Host "  Van dan dia chi vao Railway; thu mo lai link sau 1-2 phut." -ForegroundColor DarkYellow
+  }
   $refused = $false
   try { Invoke-WebRequest "$url/api/face/detect" -Method Post -TimeoutSec 15 -UseBasicParsing | Out-Null }
   catch { $refused = $_.Exception.Response.StatusCode.value__ -in 401, 422, 503 }
@@ -102,7 +125,7 @@ try {
   Write-Host " (da copy vao clipboard)" -ForegroundColor Green
   Write-Host ""
   Write-Host " Dan vao Railway -> backend -> Variables -> AI_SERVICE_URL"
-  Write-Host " Kiem tra: health OK; goi khong co khoa bi tu choi: $refused"
+  Write-Host " Kiem tra: health $(if ($ok) { 'OK' } else { 'chua xac nhan duoc' }); goi khong co khoa bi tu choi: $refused"
   Write-Host " Giu cua so nay mo. Nhan Ctrl+C de tat AI service va tunnel."
   Write-Host "==================================================================" -ForegroundColor Green
 
