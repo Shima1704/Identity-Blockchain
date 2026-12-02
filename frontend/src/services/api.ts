@@ -41,7 +41,7 @@ api.interceptors.response.use(
   async (err) => {
     // A 401 from the sign-in endpoints means "wrong credentials", not "session expired":
     // let the form show the message instead of reloading the page.
-    const isAuthEndpoint = /\/api\/auth\/(login|register|forgot-password|reset-password|refresh|logout)$/.test(err.config?.url ?? "");
+    const isAuthEndpoint = /\/api\/auth\/(login|register|forgot-password|reset-password|confirm-contact|refresh|logout)$/.test(err.config?.url ?? "");
     if (typeof window === "undefined" || isAuthEndpoint || err.response?.status !== 401) return Promise.reject(err);
 
     if (shouldRetry(err)) {
@@ -111,8 +111,12 @@ export const authApi = {
   /** Ends this browser's session on the server and clears the HttpOnly cookie. */
   logout: () => api.post<{ message: string }>('/api/auth/logout', null, { timeout: 8_000 }),
 
+  /** Residence changes at once; a new email/phone only after the emailed link is opened. */
   updateMe: (data: { currentPassword: string; email?: string; phone?: string; address?: string }) =>
-    api.patch<{ message: string; user: AuthUser }>('/api/auth/me', data),
+    api.patch<{ message: string; user: AuthUser; pending: { email: string | null; phone: string | null; sentTo: string } | null }>('/api/auth/me', data),
+
+  confirmContact: (token: string) =>
+    api.post<{ message: string; user: AuthUser }>('/api/auth/confirm-contact', { token }),
 
   forgotPassword: (email: string) =>
     api.post<{ message: string }>('/api/auth/forgot-password', { email }),

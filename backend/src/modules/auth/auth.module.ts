@@ -8,11 +8,17 @@ import { JwtStrategy } from './jwt.strategy';
 import { UsersModule } from '../users/users.module';
 import { MailService } from '../../common/mail.service';
 import { KycModule } from '../kyc/kyc.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ContactChange } from '../../database/entities/contact-change.entity';
+import { StaffNotification } from '../../database/entities/staff-notification.entity';
+import { IntegrityModule } from '../integrity/integrity.module';
 
 @Module({
   imports: [
     UsersModule,
     KycModule,
+    IntegrityModule,
+    TypeOrmModule.forFeature([ContactChange, StaffNotification]),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],

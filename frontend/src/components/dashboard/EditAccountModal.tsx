@@ -57,8 +57,8 @@ export default function EditAccountModal({ email, phone, address, onClose, onSav
     setSaving(true);
     setError(null);
     try {
-      await authApi.updateMe({ currentPassword: form.password, ...changes });
-      onSaved(changes.email ? "Đã cập nhật. Chúng tôi đã gửi thông báo tới email cũ của bạn." : "Đã cập nhật thông tin.");
+      const { data } = await authApi.updateMe({ currentPassword: form.password, ...changes });
+      onSaved(data.message);
     } catch (err) {
       setError(getErrorMessage(err, "Không cập nhật được thông tin. Vui lòng thử lại."));
       setSaving(false);
@@ -93,7 +93,7 @@ export default function EditAccountModal({ email, phone, address, onClose, onSav
             <input id="edit-email" type="email" autoComplete="email" value={form.email} onChange={e => set("email")(e.target.value)} className={inputClass(fieldErrors.email)} />
             {fieldErrors.email
               ? <p className="text-xs text-red-400">{fieldErrors.email}</p>
-              : changes.email && <p className="text-xs text-white/40">Bạn sẽ đăng nhập và nhận email đặt lại mật khẩu bằng địa chỉ mới.</p>}
+              : changes.email && <p className="text-xs text-yellow-300/80">Chúng tôi sẽ gửi liên kết xác nhận tới email mới. Email chỉ được đổi sau khi bạn mở liên kết đó.</p>}
           </div>
 
           <div className="space-y-1.5">
@@ -105,8 +105,8 @@ export default function EditAccountModal({ email, phone, address, onClose, onSav
             {fieldErrors.phone
               ? <p className="text-xs text-red-400">{fieldErrors.phone}</p>
               : phone && !form.phone.trim()
-                ? <p className="text-xs text-yellow-300/80">Số điện thoại sẽ được gỡ khỏi tài khoản. Sau đó bạn chỉ đăng nhập được bằng email.</p>
-                : changes.phone && <p className="text-xs text-white/40">Bạn có thể đăng nhập bằng số điện thoại mới này.</p>}
+                ? <p className="text-xs text-yellow-300/80">Số điện thoại sẽ được gỡ sau khi bạn xác nhận qua email. Sau đó bạn chỉ đăng nhập được bằng email.</p>
+                : changes.phone && <p className="text-xs text-yellow-300/80">Số mới chỉ có hiệu lực sau khi bạn mở liên kết xác nhận gửi tới {changes.email ? "email mới" : "email của bạn"}.</p>}
           </div>
 
           {address !== undefined && (

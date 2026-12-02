@@ -1,5 +1,5 @@
 import {
-  Controller, Post, Get, Patch, Body, Req, Res,
+  Controller, Post, Get, Patch, Body, Req, Res, Ip,
   UseGuards, HttpCode, HttpStatus, UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -9,7 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { RegisterDto, LoginDto, ForgotPasswordDto, ResetPasswordDto, UpdateAccountDto } from './auth.dto';
+import { RegisterDto, LoginDto, ForgotPasswordDto, ResetPasswordDto, UpdateAccountDto, ConfirmContactDto } from './auth.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../../database/entities/user.entity';
@@ -84,6 +84,16 @@ export class AuthController {
     return this.authService.resetPassword(dto.token, dto.password);
   }
 
+  /** Applies an email/phone change once its owner opens the link sent by email. */
+  @Post('confirm-contact')
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Xác nhận đổi email / số điện thoại bằng liên kết trong email' })
+  @ApiResponse({ status: 400, description: 'Liên kết sai, đã dùng, đã bị thay bằng yêu cầu mới hoặc hết hạn' })
+  async confirmContact(@Body() dto: ConfirmContactDto, @Ip() ip: string) {
+    return this.authService.confirmContactChange(dto.token, ip);
+  }
+
   @Patch('me')
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @UseGuards(JwtAuthGuard)
@@ -91,8 +101,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Cập nhật email, số điện thoại, nơi thường trú (cần mật khẩu hiện tại)' })
   @ApiResponse({ status: 400, description: 'Mật khẩu hiện tại không đúng' })
   @ApiResponse({ status: 409, description: 'Email/số điện thoại đã thuộc tài khoản khác' })
-  async updateMe(@CurrentUser() user: User, @Body() dto: UpdateAccountDto) {
-    return this.authService.updateAccount(user, dto);
+  async updateMe(@CurrentUser() user: User, @Body() dto: UpdateAccountDto, @Ip() ip: string) {
+    return this.authService.updateAccount(user, dto, ip);
   }
 
   @Get('me')

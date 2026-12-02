@@ -16,6 +16,7 @@ const ACTION_TONE: Record<string, Tone> = {
   staff_created: 'green', staff_disabled: 'red', staff_enabled: 'green', staff_password_reset: 'orange',
   staff_provinces_changed: 'blue', staff_deleted: 'red', staff_delete_denied: 'yellow', staff_notified: 'orange',
   integrity_alert: 'red', data_restored: 'purple', identity_anchored: 'blue', user_deleted: 'red',
+  contact_changed: 'orange',
 };
 
 const CHAIN_LABEL: Record<string, string> = {
@@ -28,6 +29,7 @@ const DETAIL_LABEL: Record<string, string> = {
   fields: 'Trường', db_match: 'Khớp mã băm lưu kèm', status_match: 'Khớp trạng thái KYC', status_after: 'Sau khôi phục',
   tx_hash: 'Giao dịch', block: 'Khối',
   had_identity: 'Đã có hồ sơ định danh', files: 'Số file ảnh đã xoá',
+  email: 'Email', phone: 'Số điện thoại', confirmed_via: 'Xác nhận qua',
 };
 
 function Details({ details }: { details: Record<string, unknown> | null }) {
@@ -43,6 +45,7 @@ function Details({ details }: { details: Record<string, unknown> | null }) {
             {k === 'chain' && typeof v === 'object' ? CHAIN_LABEL[String((v as { status?: string }).status)] ?? String((v as { status?: string }).status)
               : k === 'kind' ? ({ warning: 'cảnh báo lỗi', info: 'thông tin' } as Record<string, string>)[String(v)] ?? String(v)
               : k === 'chain' || k === 'status_after' ? INTEGRITY_LABEL[String(v)]?.label ?? ({ match: 'khớp', mismatch: 'không khớp' } as Record<string, string>)[String(v)] ?? String(v)
+              : v && typeof v === 'object' && 'to' in (v as object) ? `${(v as { from?: string | null }).from || '(chưa có)'} → ${(v as { to?: string | null }).to || '(gỡ bỏ)'}`
               : typeof v === 'boolean' ? (v ? 'có' : 'không')
               : Array.isArray(v) ? v.map(x => REVIEW_REASON_LABEL[String(x)] ?? String(x)).join(', ') : String(v)}
           </dd>

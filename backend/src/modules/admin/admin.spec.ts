@@ -357,7 +357,7 @@ describe('Deleting a user account', () => {
   it('deletes the account, the profile, its history and every stored file, and logs a masked label', async () => {
     const { service, queries, log } = setup({ id: 'i1', userId: 'u1', ...names });
     const r = await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', '1.2.3.4');
-    expect(queries.map(q => q[0].split(' ')[2])).toEqual(['identity_versions', 'identities', 'users']);
+    expect(queries.map(q => q[0].split(' ')[2])).toEqual(['identity_versions', 'identities', 'contact_changes', 'users']);
     expect(r.files).toBe(3);
     expect(fs.readdirSync(path.join(dir, 'photos'))).toEqual([]);
     expect(fs.readdirSync(path.join(dir, 'cccd'))).toEqual(['someone-else.png']);   // other users' files untouched
@@ -368,7 +368,7 @@ describe('Deleting a user account', () => {
   it('deletes an account that never started KYC', async () => {
     const { service, queries } = setup(null);
     await service.deleteUser(ADMIN, 'u1', undefined, null);
-    expect(queries.map(q => q[0].split(' ')[2])).toEqual(['users']);
+    expect(queries.map(q => q[0].split(' ')[2])).toEqual(['contact_changes', 'users']);
   });
 
   it('masks contacts kept in the activity log', () => {

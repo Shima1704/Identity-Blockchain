@@ -242,7 +242,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), toast.length > 80 ? 10_000 : 4000);
     return () => clearTimeout(t);
   }, [toast]);
 

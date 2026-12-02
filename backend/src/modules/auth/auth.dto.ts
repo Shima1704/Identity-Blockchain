@@ -48,6 +48,12 @@ export class ForgotPasswordDto {
   email: string;
 }
 
+export class ConfirmContactDto {
+  @ApiProperty({ description: 'Token trong liên kết xác nhận đã gửi qua email' })
+  @Matches(/^[a-f0-9]{64}$/, { message: 'Liên kết xác nhận không hợp lệ' })
+  token: string;
+}
+
 export class ResetPasswordDto {
   @ApiProperty({ description: 'Token trong liên kết đã gửi qua email' })
   @Matches(/^[a-f0-9]{64}$/, { message: 'Liên kết đặt lại mật khẩu không hợp lệ' })

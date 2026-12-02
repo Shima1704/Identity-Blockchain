@@ -393,6 +393,7 @@ export class AdminService {
         await m.query('DELETE FROM identity_versions WHERE identity_id = $1', [identity.id]);
         await m.query('DELETE FROM identities WHERE id = $1', [identity.id]);
       }
+      await m.query('DELETE FROM contact_changes WHERE user_id = $1', [user.id]);
       await m.query('DELETE FROM users WHERE id = $1', [user.id]);
     });
     await this.sessions.deleteAll('user', user.id);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, Info, ShieldAlert, UserX } from 'lucide-react';
+import { AlertTriangle, Bell, Info, ShieldAlert, UserCog, UserX } from 'lucide-react';
 import { StaffNotification, adminApi, formatDateTime } from '@/services/adminApi';
 
 const ICON = {
@@ -9,6 +9,7 @@ const ICON = {
   info: { icon: Info, tone: 'bg-blue-100 text-blue-600' },
   account_deleted: { icon: UserX, tone: 'bg-gray-200 text-gray-700' },
   integrity: { icon: ShieldAlert, tone: 'bg-red-100 text-red-700' },
+  contact_changed: { icon: UserCog, tone: 'bg-amber-100 text-amber-700' },
 } as const;
 
 /**

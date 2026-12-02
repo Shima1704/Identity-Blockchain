@@ -13,6 +13,7 @@ import { StaffNotification } from './database/entities/staff-notification.entity
 import { IdentityVersion } from './database/entities/identity-version.entity';
 import { AuditAnchor } from './database/entities/audit-anchor.entity';
 import { RefreshToken } from './database/entities/refresh-token.entity';
+import { ContactChange } from './database/entities/contact-change.entity';
 import { SessionModule } from './common/session/session.module';
 
 import { AuthModule }       from './modules/auth/auth.module';
@@ -40,7 +41,7 @@ import { HealthController } from './health.controller';
               database: config.get<string>('database.database'),
             }),
         ssl:         config.get<boolean>('database.ssl') ? { rejectUnauthorized: true } : false,
-        entities:    [User, Identity, StaffAccount, AuditLog, StaffNotification, IdentityVersion, AuditAnchor, RefreshToken],
+        entities:    [User, Identity, StaffAccount, AuditLog, StaffNotification, IdentityVersion, AuditAnchor, RefreshToken, ContactChange],
         synchronize: config.get<boolean>('database.synchronize'),
         logging:     false,
       }),

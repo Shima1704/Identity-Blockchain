@@ -201,7 +201,7 @@ export interface StaffRow {
 
 export interface StaffNotification {
   id: string;
-  kind: "warning" | "info" | "account_deleted" | "integrity";
+  kind: "warning" | "info" | "account_deleted" | "integrity" | "contact_changed";
   title: string;
   message: string;
   createdBy: string;
@@ -384,7 +384,7 @@ export function apiError(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export const ROLE_LABEL: Record<string, string> = { admin: "Quản trị viên", manager: "Quản lý" };
+export const ROLE_LABEL: Record<string, string> = { admin: "Quản trị viên", manager: "Quản lý", user: "Người dùng" };
 
 export const KYC_LABEL: Record<string, string> = {
   verified: "Đã xác thực", rejected: "Bị từ chối", processing: "Đang làm KYC", pending: "Chưa làm KYC",
@@ -418,6 +418,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   data_restored: "Khôi phục dữ liệu theo Blockchain",
   identity_anchored: "Ghi hồ sơ lên Blockchain",
   user_deleted: "Xoá tài khoản người dùng",
+  contact_changed: "Đổi email / số điện thoại",
 };
 
 export function formatDateTime(value: string | null | undefined): string {

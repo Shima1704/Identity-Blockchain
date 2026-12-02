@@ -5,6 +5,7 @@ export enum StaffNotificationKind {
   WARNING         = 'warning',          // the administrator points out a mistake
   INFO            = 'info',
   ACCOUNT_DELETED = 'account_deleted',  // the account was deleted; the message is the reason
+  CONTACT_CHANGED = 'contact_changed',  // a citizen changed their email/phone (confirmed by email)
 }
 
 /** Messages from the administrator to a manager account (shown under the bell icon). */

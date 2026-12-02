@@ -99,6 +99,25 @@ CREATE TABLE public.identity_versions (
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE public.contact_changes (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    user_id uuid NOT NULL,
+    new_email character varying(255),
+    change_phone boolean DEFAULT false NOT NULL,
+    new_phone character varying(20),
+    token_hash character varying(64) NOT NULL,
+    sent_to character varying(255) NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    confirmed_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    ip character varying(64),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pk_contact_changes PRIMARY KEY (id),
+    CONSTRAINT uq_contact_changes_token_hash UNIQUE (token_hash)
+);
+
+CREATE INDEX idx_contact_changes_user ON public.contact_changes USING btree (user_id, created_at);
+
 CREATE TABLE public.refresh_tokens (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     subject_type character varying(10) NOT NULL,
@@ -239,3 +258,6 @@ CREATE UNIQUE INDEX uq_identities_cccd_hash_completed ON public.identities USING
 
 ALTER TABLE ONLY public.identities
     ADD CONSTRAINT "FK_88e77c008cfcfa6a87027a99bde" FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+ALTER TABLE ONLY public.contact_changes
+    ADD CONSTRAINT fk_contact_changes_user FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;

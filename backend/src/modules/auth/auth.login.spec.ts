@@ -27,40 +27,120 @@ function setup(existing: Record<string, any> | null, passwordOk = false) {
     sanitize: jest.fn((u: any) => u),
   };
   const jwt = { sign: jest.fn(() => 'jwt-token') };
-  const mail = { sendEmailChanged: jest.fn(async () => undefined) };
+  const mail = {
+    sendEmailChanged: jest.fn(async () => undefined),
+    sendEmailChangeRequested: jest.fn(async () => undefined),
+    sendContactChangeConfirm: jest.fn(async (_to: string, _n: string, _link: string, _c: string[], _m: number) => undefined),
+  };
   const kyc = { updateAddress: jest.fn(async () => undefined) };
   const contact = jest.fn(async (_id: string, changes: any) => ({ ...existing, ...changes }));
   Object.assign(users, { updateContact: contact });
-  const config = { get: jest.fn((k: string) => (k === 'admin' ? ADMIN : undefined)) };
-  const service = new AuthService(users as any, jwt as any, config as any, mail as any, kyc as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
-  return { service, users, jwt, mail, kyc, contact };
+  const config = { get: jest.fn((k: string) => (k === 'admin' ? ADMIN : k === 'frontendUrl' ? 'https://app.test' : undefined)) };
+  // In-memory contact_changes table (supports the IsNull() filters used by the service).
+  const rows: any[] = [];
+  const match = (r: any, w: any) => Object.entries(w).every(([k, v]: [string, any]) =>
+    v && typeof v === 'object' && v._type === 'isNull' ? r[k] == null : r[k] === v);
+  const changes = {
+    rows,
+    create: (v: any) => ({ ...v }),
+    save: jest.fn(async (v: any) => { const r = { id: `c${rows.length + 1}`, confirmedAt: null, cancelledAt: null, createdAt: new Date(), ...v }; rows.push(r); return r; }),
+    findOne: jest.fn(async ({ where, order }: any) => {
+      const hit = rows.filter(r => match(r, where));
+      return (order ? hit.reverse() : hit)[0] ?? null;
+    }),
+    update: jest.fn(async (w: any, patch: any) => { const hit = rows.filter(r => match(r, w)); hit.forEach(r => Object.assign(r, patch)); return { affected: hit.length }; }),
+  };
+  const notifications = { create: (v: any) => v, save: jest.fn(async (v: any) => v) };
+  const audit = { log: jest.fn(async () => undefined) };
+  Object.assign(users, { findById: jest.fn(async () => existing) });
+  const service = new AuthService(users as any, jwt as any, config as any, mail as any, kyc as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any),
+    changes as any, notifications as any, audit as any);
+  return { service, users, jwt, mail, kyc, contact, changes, notifications, audit };
 }
 
-describe('AuthService.updateAccount', () => {
+describe('AuthService.updateAccount (email/phone changes confirmed by email)', () => {
   const me = { ...USER, firstName: 'An', lastName: 'Nguyễn' } as any;
+  const tokenOf = (mail: any) => /token=([a-f0-9]{64})/.exec(mail.sendContactChangeConfirm.mock.calls.at(-1)[2])![1];
+  const free = (service: any) => {
+    service.usersService.findByEmail = jest.fn(async () => null);
+    service.usersService.findByPhone = jest.fn(async () => null);
+  };
 
   it('requires the current password and changes nothing without it', async () => {
-    const { service, contact, kyc } = setup(me, false);
+    const { service, contact, kyc, mail } = setup(me, false);
     await expect(service.updateAccount(me, { currentPassword: 'x', email: 'new@gmail.com', address: 'Số 1 Hà Nội' }))
       .rejects.toBeInstanceOf(BadRequestException);
     expect(contact).not.toHaveBeenCalled();
     expect(kyc.updateAddress).not.toHaveBeenCalled();
+    expect(mail.sendContactChangeConfirm).not.toHaveBeenCalled();
   });
 
-  it('updates email, phone and address and warns the old email address', async () => {
-    const { service, contact, kyc, mail } = setup(me, true);
-    (service as any).usersService.findByEmail = jest.fn(async () => null);
-    (service as any).usersService.findByPhone = jest.fn(async () => null);
-    await service.updateAccount(me, { currentPassword: 'ok', email: 'new@gmail.com', phone: '0987654321', address: 'Số 1 Hà Nội' });
-    expect(contact).toHaveBeenCalledWith('u1', { email: 'new@gmail.com', phone: '0987654321' });
-    expect(kyc.updateAddress).toHaveBeenCalledWith('u1', 'Số 1 Hà Nội');
+  it('does not change email or phone at once: sends a link to the NEW email and warns the old one', async () => {
+    const { service, contact, kyc, mail, changes } = setup(me, true);
+    free(service);
+    const res = await service.updateAccount(me, { currentPassword: 'ok', email: 'new@gmail.com', phone: '0987654321', address: 'Số 1 Hà Nội' });
+    expect(contact).not.toHaveBeenCalled();                       // nothing changed yet
+    expect(kyc.updateAddress).toHaveBeenCalledWith('u1', 'Số 1 Hà Nội');   // residence changes at once
+    expect(mail.sendContactChangeConfirm.mock.calls[0][0]).toBe('new@gmail.com');
+    expect(mail.sendContactChangeConfirm.mock.calls[0][2]).toMatch(/^https:\/\/app\.test\/confirm-contact\?token=[a-f0-9]{64}$/);
+    expect(mail.sendEmailChangeRequested).toHaveBeenCalledWith('an@gmail.com', 'Nguyễn An', 'new@gmail.com');
+    expect(changes.rows[0].tokenHash).toHaveLength(64);
+    expect(changes.rows[0].tokenHash).not.toBe(tokenOf(mail));     // only the hash is stored
+    expect(res.message).toContain('ne*@gmail.com');
+  });
+
+  it('sends the link for a phone change to the current email', async () => {
+    const { service, mail } = setup(me, true);
+    free(service);
+    await service.updateAccount(me, { currentPassword: 'ok', phone: '0987654321' });
+    expect(mail.sendContactChangeConfirm.mock.calls[0][0]).toBe('an@gmail.com');
+    expect(mail.sendEmailChangeRequested).not.toHaveBeenCalled();
+  });
+
+  it('applies the change only when the link is opened, once, and tells the administrator', async () => {
+    const { service, contact, mail, notifications, audit } = setup(me, true);
+    free(service);
+    await service.updateAccount(me, { currentPassword: 'ok', email: 'new@gmail.com', phone: '' });
+    const token = tokenOf(mail);
+    await service.confirmContactChange(token, '203.0.113.5');
+    expect(contact).toHaveBeenCalledWith('u1', { email: 'new@gmail.com', phone: null });
     expect(mail.sendEmailChanged).toHaveBeenCalledWith('an@gmail.com', 'Nguyễn An', 'new@gmail.com');
+    expect(notifications.save).toHaveBeenCalledWith(expect.objectContaining({ staffId: 'admin', kind: 'contact_changed' }));
+    expect(notifications.save.mock.calls[0][0].message).toContain('an@gmail.com → new@gmail.com');
+    expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', role: 'user' }), 'contact_changed',
+      expect.objectContaining({ id: 'u1' }), expect.objectContaining({ email: { from: 'an@gmail.com', to: 'new@gmail.com' } }), '203.0.113.5');
+    await expect(service.confirmContactChange(token)).rejects.toThrow('không hợp lệ');   // single use
+    expect(contact).toHaveBeenCalledTimes(1);
   });
 
-  it('lets a user with an email remove their phone number', async () => {
-    const { service, contact } = setup(me, true);
-    await service.updateAccount(me, { currentPassword: 'ok', phone: '' });
-    expect(contact).toHaveBeenCalledWith('u1', { phone: null });
+  it('refuses expired links and links replaced by a newer request', async () => {
+    const { service, mail, changes, contact } = setup(me, true);
+    free(service);
+    await service.updateAccount(me, { currentPassword: 'ok', phone: '0987654321' });
+    const first = tokenOf(mail);
+    changes.rows[0].createdAt = new Date(Date.now() - 120_000);    // past the cooldown
+    await service.updateAccount(me, { currentPassword: 'ok', phone: '0911111111' });
+    await expect(service.confirmContactChange(first)).rejects.toThrow('không hợp lệ');
+    const second = tokenOf(mail);
+    changes.rows[1].expiresAt = new Date(Date.now() - 1);
+    await expect(service.confirmContactChange(second)).rejects.toThrow('không hợp lệ');
+    expect(contact).not.toHaveBeenCalled();
+  });
+
+  it('limits requests to one per minute', async () => {
+    const { service } = setup(me, true);
+    free(service);
+    await service.updateAccount(me, { currentPassword: 'ok', phone: '0987654321' });
+    await expect(service.updateAccount(me, { currentPassword: 'ok', phone: '0911111111' })).rejects.toThrow('đợi 1 phút');
+  });
+
+  it('refuses if the new email was taken by someone else before the link was opened', async () => {
+    const { service, mail, contact } = setup(me, true);
+    free(service);
+    await service.updateAccount(me, { currentPassword: 'ok', email: 'new@gmail.com' });
+    (service as any).usersService.findByEmail = jest.fn(async () => ({ id: 'someone-else' }));
+    await expect(service.confirmContactChange(tokenOf(mail))).rejects.toBeInstanceOf(ConflictException);
+    expect(contact).not.toHaveBeenCalled();
   });
 
   it('never leaves an account without email and phone (no way to sign in)', async () => {
@@ -72,18 +152,27 @@ describe('AuthService.updateAccount', () => {
     expect(kyc.updateAddress).not.toHaveBeenCalled();
   });
 
+  it('a phone-only account must add an email to confirm a phone change', async () => {
+    const phoneOnly = { ...me, email: null };
+    const { service } = setup(phoneOnly, true);
+    free(service);
+    await expect(service.updateAccount(phoneOnly, { currentPassword: 'ok', phone: '0987654321' })).rejects.toThrow('thêm email');
+  });
+
   it('rejects an email that belongs to another account', async () => {
-    const { service, contact } = setup(me, true);
+    const { service, mail } = setup(me, true);
     (service as any).usersService.findByEmail = jest.fn(async () => ({ id: 'someone-else' }));
     await expect(service.updateAccount(me, { currentPassword: 'ok', email: 'taken@gmail.com' }))
       .rejects.toBeInstanceOf(ConflictException);
-    expect(contact).not.toHaveBeenCalled();
+    expect(mail.sendContactChangeConfirm).not.toHaveBeenCalled();
   });
 
-  it('can remove the phone number', async () => {
-    const { service, contact } = setup(me, true);
-    await service.updateAccount(me, { currentPassword: 'ok', phone: '' });
-    expect(contact).toHaveBeenCalledWith('u1', { phone: null });
+  it('changes only the residence without sending any email', async () => {
+    const { service, kyc, mail } = setup(me, true);
+    const res = await service.updateAccount(me, { currentPassword: 'ok', address: 'Số 2 Hà Nội' });
+    expect(kyc.updateAddress).toHaveBeenCalled();
+    expect(mail.sendContactChangeConfirm).not.toHaveBeenCalled();
+    expect(res.pending).toBeNull();
   });
 });
 
