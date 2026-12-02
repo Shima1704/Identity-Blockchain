@@ -1,6 +1,6 @@
 import {
   Entity, PrimaryGeneratedColumn, Column,
-  CreateDateColumn, UpdateDateColumn, OneToOne
+  CreateDateColumn, UpdateDateColumn, OneToOne, Index,
 } from 'typeorm';
 import { Identity } from './identity.entity';
 
@@ -12,6 +12,8 @@ export enum UserRole {
 }
 
 @Entity('users')
+@Index('idx_users_created_at', ['createdAt'])
+@Index('idx_users_last_login', ['lastLoginAt'])
 export class User {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -49,10 +51,20 @@ export class User {
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
   lastLoginAt: Date;
 
-  @CreateDateColumn({ name: 'created_at' })
+  // ── Password reset (SHA-256 of the emailed token; never selected by default) ──
+  @Column({ name: 'password_reset_hash', type: 'varchar', length: 64, nullable: true, select: false })
+  passwordResetHash: string | null;
+
+  @Column({ name: 'password_reset_expires_at', type: 'timestamptz', nullable: true, select: false })
+  passwordResetExpiresAt: Date | null;
+
+  @Column({ name: 'password_reset_requested_at', type: 'timestamptz', nullable: true, select: false })
+  passwordResetRequestedAt: Date | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
 
   @OneToOne(() => Identity, (identity) => identity.user, { nullable: true })

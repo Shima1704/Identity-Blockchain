@@ -9,10 +9,39 @@ export interface CCCDData {
   ocr_confidence: number;
 }
 
+export const LIVENESS_ACTIONS = ['smile', 'turn_left', 'turn_right'] as const;
+export type LivenessAction = typeof LIVENESS_ACTIONS[number];
+
+export interface FaceChallenge {
+  nonce:     string;
+  actions:   LivenessAction[];
+  expiresAt: number;
+}
+
 export interface FaceResult {
   matchScore:    number;
   livenessScore: number;
   isMatch:       boolean;
+  decision?:     'MATCH' | 'REVIEW' | 'REJECT';
+}
+
+export interface AiFaceVerifyResponse {
+  success:        boolean;
+  face_detected:  boolean;
+  is_match:       boolean;
+  match_score:    number;
+  decision:       'MATCH' | 'REVIEW' | 'REJECT';
+  liveness_score: number;
+  liveness:       { passed: boolean; score: number; actions: Record<string, boolean>; reasons: string[] } | null;
+  error:          string | null;
+}
+
+export interface AiPortraitResponse {
+  success:           boolean;
+  error:             string | null;
+  decision:          'MATCH' | 'REVIEW' | 'REJECT';
+  similarity:        number;
+  portrait_jpeg_b64: string | null;
 }
 
 export interface KycSession {

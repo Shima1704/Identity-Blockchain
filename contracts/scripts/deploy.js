@@ -1,71 +1,64 @@
+const fs = require("fs");
+const path = require("path");
 const { ethers, upgrades } = require("hardhat");
+
+// [key in addresses.json, contract, role given to the backend wallet]
+const CONTRACTS = [
+  ["identityRegistry", "IdentityRegistry", "OPERATOR_ROLE"],
+  ["credentialRegistry", "CredentialRegistry", "ISSUER_ROLE"],
+  ["accessControl", "DataAccessControl", "OPERATOR_ROLE"],
+];
+
+const LOCAL_CHAINS = new Set([31337n, 1337n]);
+
+function addressFromEnv(name, fallback) {
+  const value = process.env[name];
+  if (!value) return fallback;
+  if (!ethers.isAddress(value)) throw new Error(`${name} is not a valid address: ${value}`);
+  return ethers.getAddress(value);
+}
 
 async function main() {
   const [deployer] = await ethers.getSigners();
-  console.log("Deploying with:", deployer.address);
-  console.log("Balance:", ethers.formatEther(await ethers.provider.getBalance(deployer.address)), "ETH");
+  const network = await ethers.provider.getNetwork();
+  const local = LOCAL_CHAINS.has(network.chainId);
 
-  // 1. IdentityRegistry
-  console.log("\n▶ Deploying IdentityRegistry...");
-  const IdentityRegistry = await ethers.getContractFactory("IdentityRegistry");
-  const identityRegistry = await upgrades.deployProxy(
-    IdentityRegistry,
-    [deployer.address],
-    { initializer: "initialize", kind: "uups" }
-  );
-  await identityRegistry.waitForDeployment();
-  const identityAddr = await identityRegistry.getAddress();
-  console.log(" IdentityRegistry:", identityAddr);
+  // ADMIN_ADDRESS: DEFAULT_ADMIN_ROLE (upgrades, pause, revoke). Use a multisig on a public network.
+  // BACKEND_WALLET: the key the backend signs with; gets only OPERATOR_ROLE / ISSUER_ROLE.
+  const admin = addressFromEnv("ADMIN_ADDRESS", deployer.address);
+  const backend = addressFromEnv("BACKEND_WALLET", deployer.address);
 
-  // 2. CredentialRegistry
-  console.log("\n▶ Deploying CredentialRegistry...");
-  const CredentialRegistry = await ethers.getContractFactory("CredentialRegistry");
-  const credentialRegistry = await upgrades.deployProxy(
-    CredentialRegistry,
-    [deployer.address],
-    { initializer: "initialize", kind: "uups" }
-  );
-  await credentialRegistry.waitForDeployment();
-  const credentialAddr = await credentialRegistry.getAddress();
-  console.log(" CredentialRegistry:", credentialAddr);
-
-  // 3. DataAccessControl
-  console.log("\n▶ Deploying DataAccessControl...");
-  const DataAccessControl = await ethers.getContractFactory("DataAccessControl");
-  const accessControl = await upgrades.deployProxy(
-    DataAccessControl,
-    [deployer.address],
-    { initializer: "initialize", kind: "uups" }
-  );
-  await accessControl.waitForDeployment();
-  const accessAddr = await accessControl.getAddress();
-  console.log(" DataAccessControl:", accessAddr);
-
-  // 4. Grant OPERATOR_ROLE cho backend wallet
-  const OPERATOR_ROLE = ethers.keccak256(ethers.toUtf8Bytes("OPERATOR_ROLE"));
-  const ISSUER_ROLE   = ethers.keccak256(ethers.toUtf8Bytes("ISSUER_ROLE"));
-
-  if (process.env.BACKEND_WALLET) {
-    await identityRegistry.grantRole(OPERATOR_ROLE, process.env.BACKEND_WALLET);
-    await credentialRegistry.grantRole(ISSUER_ROLE, process.env.BACKEND_WALLET);
-    console.log("\n Roles granted to backend wallet:", process.env.BACKEND_WALLET);
+  console.log(`Network:  ${network.name} (chainId ${network.chainId})`);
+  console.log(`Deployer: ${deployer.address}`);
+  console.log(`Admin:    ${admin}`);
+  console.log(`Backend:  ${backend}\n`);
+  if (!local && backend === admin) {
+    console.warn("WARNING: the backend wallet is also the admin. If the backend key leaks, the contracts can be upgraded.");
+    console.warn("         Set ADMIN_ADDRESS (ideally a multisig) and BACKEND_WALLET to different addresses.\n");
   }
 
-  // 5. In summary
-  console.log("\n══════════════════════════════════════");
-  console.log("DEPLOYMENT SUMMARY");
-  console.log("══════════════════════════════════════");
-  console.log("Network:           ", (await ethers.provider.getNetwork()).name);
-  console.log("IdentityRegistry:  ", identityAddr);
-  console.log("CredentialRegistry:", credentialAddr);
-  console.log("DataAccessControl: ", accessAddr);
-  console.log("══════════════════════════════════════");
+  const addresses = {};
+  for (const [key, name, role] of CONTRACTS) {
+    const factory = await ethers.getContractFactory(name);
+    const proxy = await upgrades.deployProxy(factory, [admin, backend], { kind: "uups" });
+    await proxy.waitForDeployment();
+    addresses[key] = await proxy.getAddress();
 
-  // Save addresses to file
-  const fs = require("fs");
-  const addresses = { identityRegistry: identityAddr, credentialRegistry: credentialAddr, accessControl: accessAddr };
-  fs.writeFileSync("../deployments/addresses.json", JSON.stringify(addresses, null, 2));
-  console.log("\n Addresses saved to deployments/addresses.json");
+    const ok = (await proxy.hasRole(await proxy.DEFAULT_ADMIN_ROLE(), admin))
+      && (await proxy.hasRole(await proxy[role](), backend));
+    if (!ok) throw new Error(`${name}: roles were not granted as expected`);
+    const impl = await upgrades.erc1967.getImplementationAddress(addresses[key]);
+    console.log(`${name.padEnd(20)} proxy ${addresses[key]}  impl ${impl}  v${await proxy.version()}`);
+  }
+
+  const out = path.join(__dirname, "..", "..", "deployments", local ? "addresses.json" : `addresses.${network.chainId}.json`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify({ chainId: Number(network.chainId), admin, backend, ...addresses }, null, 2) + "\n");
+  console.log(`\nSaved to ${path.relative(process.cwd(), out)}`);
+  console.log(`Set IDENTITY_CONTRACT_ADDRESS=${addresses.identityRegistry} in backend/.env`);
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

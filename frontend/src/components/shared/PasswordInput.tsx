@@ -1,59 +1,61 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle2, Circle, Eye, EyeOff } from "lucide-react";
+import { USER_PASSWORD_MIN, passwordRules } from "@/utils/password";
 
 interface PasswordInputProps {
-  id?: string;
-  name?: string;
-  placeholder?: string;
+  id: string;
   value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  autoComplete?: string;
+  onChange: (value: string) => void;
+  autoComplete: "current-password" | "new-password";
+  placeholder?: string;
+  invalid?: boolean;
+  onBlur?: () => void;
+  /** "light" for the white back-office pages. */
+  variant?: "dark" | "light";
 }
 
-export default function PasswordInput({
-  id,
-  name,
-  placeholder = "Mật khẩu",
-  value,
-  onChange,
-  autoComplete = "current-password",
-}: PasswordInputProps) {
+/** Password field with show/hide and a Caps Lock warning. */
+export default function PasswordInput({ id, value, onChange, autoComplete, placeholder = "••••••••", invalid, onBlur, variant = "dark" }: PasswordInputProps) {
+  const light = variant === "light";
   const [show, setShow] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const checkCaps = (e: React.KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState?.("CapsLock") ?? false);
 
   return (
-    <div className="relative">
-      <input
-        id={id}
-        name={name}
-        type={show ? "text" : "password"}
-        placeholder={placeholder}
-        value={value}
-        onChange={onChange}
-        autoComplete={autoComplete}
-        className="input-field pr-12"
-      />
-      <button
-        type="button"
-        onClick={() => setShow(!show)}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors p-1"
-        aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-      >
-        {show ? (
-          /* Eye-off icon */
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-            <line x1="1" y1="1" x2="23" y2="23" />
-          </svg>
-        ) : (
-          /* Eye icon */
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        )}
-      </button>
+    <div className="space-y-1">
+      <div className="relative">
+        <input id={id} type={show ? "text" : "password"} value={value} placeholder={placeholder}
+          autoComplete={autoComplete} maxLength={72} aria-invalid={invalid || undefined}
+          onChange={e => onChange(e.target.value)} onKeyDown={checkCaps} onKeyUp={checkCaps} onBlur={() => { setCapsLock(false); onBlur?.(); }}
+          className={light
+            ? `h-11 w-full rounded-lg border bg-white px-4 pr-11 text-gray-900 placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-blue-600 ${invalid ? "border-red-400" : "border-gray-300"}`
+            : `h-11 w-full rounded-xl bg-[#1A1A1A] px-4 pr-11 text-white placeholder:text-white/20 outline-none transition-all focus:ring-2 ${invalid ? "ring-1 ring-red-500/60 focus:ring-red-500/60" : "focus:ring-white/20"}`} />
+        <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          className={`absolute right-3 top-1/2 -translate-y-1/2 ${light ? "text-gray-400 hover:text-gray-700" : "text-white/30 hover:text-white/60"}`}>
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+      {capsLock && <p className={`text-xs ${light ? "text-amber-600" : "text-yellow-400"}`}>Caps Lock đang bật</p>}
     </div>
+  );
+}
+
+/** Checklist of the password policy; minLength differs for citizens (8) and back-office staff (10). */
+export function PasswordRules({ password, variant = "dark", minLength = USER_PASSWORD_MIN }: {
+  password: string; variant?: "dark" | "light"; minLength?: number;
+}) {
+  return (
+    <ul className="space-y-1" aria-label="Yêu cầu mật khẩu">
+      {passwordRules(minLength).map(r => {
+        const ok = r.test(password);
+        return (
+          <li key={r.label} className={`flex items-center gap-2 text-xs ${ok ? (variant === "light" ? "text-green-600" : "text-emerald-400") : (variant === "light" ? "text-gray-500" : "text-white/40")}`}>
+            {ok ? <CheckCircle2 size={12} /> : <Circle size={12} />} {r.label}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

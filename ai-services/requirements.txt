@@ -1,11 +1,16 @@
-fastapi==0.109.0
-uvicorn==0.27.0
-python-multipart==0.0.7
-paddleocr==2.7.3
-paddlepaddle==2.6.1
-deepface==0.0.89
-opencv-python-headless==4.9.0.80
-numpy==1.26.3
-Pillow==10.2.0
-python-dotenv==1.0.0
-tf-keras==2.15.0
+fastapi==0.162.5
+uvicorn==0.54.0
+python-multipart==0.0.33
+python-dotenv==1.2.4
+numpy==2.5.4
+pillow==13.0.0
+opencv-python-headless==5.0.0.93
+easyocr==1.7.2
+deepface==0.0.105
+onnxruntime==1.31.1
+torch==2.15.0
+torchvision==0.29.2
+
+# tests
+pytest==9.2.0
+httpx==0.28.1

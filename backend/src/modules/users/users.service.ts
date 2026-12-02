@@ -5,6 +5,8 @@ import * as bcrypt from 'bcrypt';
 import { User } from '../../database/entities/user.entity';
 import { CreateUserDto } from './user.dto';
 
+const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', 12);
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -21,13 +23,16 @@ export class UsersService {
   }
 
   async findByEmail(email: string): Promise<User | null> {
-    return this.userRepo.findOne({ where: { email } });
+    return this.userRepo
+      .createQueryBuilder('u')
+      .where('LOWER(u.email) = LOWER(:email)', { email })
+      .getOne();
   }
 
   async findByPhoneOrEmail(phoneOrEmail: string): Promise<User | null> {
     return this.userRepo
       .createQueryBuilder('u')
-      .where('u.phone = :v OR u.email = :v', { v: phoneOrEmail })
+      .where('u.phone = :v OR LOWER(u.email) = LOWER(:v)', { v: phoneOrEmail })
       .getOne();
   }
 
@@ -58,6 +63,11 @@ export class UsersService {
     return bcrypt.compare(password, user.passwordHash);
   }
 
+  /** Spends the same bcrypt time as a real check, so response time does not reveal unknown accounts. */
+  async burnPasswordCheck(password: string): Promise<void> {
+    await bcrypt.compare(password, DUMMY_HASH);
+  }
+
   async incrementLoginAttempts(id: string): Promise<number> {
     await this.userRepo.increment({ id }, 'loginAttempts', 1);
     const user = await this.findById(id);
@@ -75,6 +85,49 @@ export class UsersService {
       isLocked: false,
       lockedUntil: undefined,
     });
+  }
+
+  /** Includes the hidden reset columns, which are not loaded by default. */
+  async findByEmailWithReset(email: string): Promise<User | null> {
+    return this.userRepo
+      .createQueryBuilder('u')
+      .addSelect(['u.passwordResetHash', 'u.passwordResetExpiresAt', 'u.passwordResetRequestedAt'])
+      .where('LOWER(u.email) = LOWER(:email)', { email })
+      .getOne();
+  }
+
+  async findByResetHash(hash: string): Promise<User | null> {
+    return this.userRepo
+      .createQueryBuilder('u')
+      .addSelect(['u.passwordResetHash', 'u.passwordResetExpiresAt'])
+      .where('u.passwordResetHash = :hash', { hash })
+      .getOne();
+  }
+
+  async setPasswordReset(id: string, hash: string, expiresAt: Date): Promise<void> {
+    await this.userRepo.update(id, {
+      passwordResetHash: hash,
+      passwordResetExpiresAt: expiresAt,
+      passwordResetRequestedAt: new Date(),
+    });
+  }
+
+  /** Sets a new password, consumes the reset token and lifts any login lock. */
+  async resetPassword(id: string, password: string): Promise<void> {
+    await this.userRepo.update(id, {
+      passwordHash: await bcrypt.hash(password, 12),
+      passwordResetHash: null,
+      passwordResetExpiresAt: null,
+      loginAttempts: 0,
+      isLocked: false,
+      lockedUntil: undefined,
+    });
+  }
+
+  /** `phone: null` removes the phone number. */
+  async updateContact(id: string, changes: { email?: string; phone?: string | null }): Promise<User> {
+    await this.userRepo.update(id, changes as Partial<User>);
+    return (await this.findById(id))!;
   }
 
   async updateLastLogin(id: string): Promise<void> {

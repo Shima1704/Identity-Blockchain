@@ -1,263 +1,74 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import axios from 'axios';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import AdminLayout from './AdminLayout';
-import { Search, ExternalLink } from 'lucide-react';
+import { BlockchainRow, Paginated, adminApi, apiError, formatDateTime } from '@/services/adminApi';
+import { EmptyState, ErrorBox, KycBadge, PageHeader, Pagination, SearchInput, TableSkeleton } from './ui';
 
-interface BlockchainRecord {
-  id: string;
-  userId: string;
-  userName: string;
-  did: string;
-  kycStatus: string;
-  kycScore: number;
-  faceMatchScore: number;
-  dataHash: string;
-  txHash: string;
-  blockNumber: number;
-  kycVerifiedAt: string;
-  createdAt: string;
-}
+const short = (v: string, n = 10) => (v.length > n * 2 + 1 ? `${v.slice(0, n + 2)}…${v.slice(-n)}` : v);
 
 export default function AdminBlockchainPage() {
-  const router = useRouter();
-  const [records, setRecords] = useState<BlockchainRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [search, setSearch] = useState('');
+  const [data, setData] = useState<Paginated<BlockchainRow> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
-    const fetchRecords = async () => {
-      try {
-        const token = localStorage.getItem('adminToken');
-        if (!token) {
-          router.push('/admin/login');
-          return;
-        }
+    let cancelled = false;
+    setLoading(true);
+    adminApi.blockchain({ page, limit, search })
+      .then(r => { if (!cancelled) { setData(r.data); setError(''); } })
+      .catch(err => { if (!cancelled) setError(apiError(err, 'Không tải được bản ghi')); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [page, limit, search]);
 
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-        const response = await axios.get(
-          `${apiUrl}/api/admin/blockchain`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            timeout: 10000,
-          }
-        );
-
-        setRecords(response.data);
-      } catch (err: any) {
-        console.error('Blockchain error:', err);
-        setError(err.response?.data?.message || 'Lỗi khi tải dữ liệu');
-        if (err.response?.status === 401) {
-          localStorage.removeItem('adminToken');
-          router.push('/admin/login');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchRecords();
-  }, [router]);
-
-  const filteredRecords = records.filter((record) => {
-    const searchLower = searchTerm.toLowerCase();
-    return (
-      record.did.includes(searchLower) ||
-      record.userName.toLowerCase().includes(searchLower) ||
-      record.txHash.includes(searchLower)
-    );
-  });
-
-  const getKycStatusColor = (status: string) => {
-    switch (status) {
-      case 'verified':
-        return 'bg-green-100 text-green-800';
-      case 'processing':
-        return 'bg-blue-100 text-blue-800';
-      case 'rejected':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-yellow-100 text-yellow-800';
-    }
-  };
-
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('vi-VN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  const truncateHash = (hash: string, length: number = 16) => {
-    if (hash.length <= length) return hash;
-    return `${hash.slice(0, length)}...`;
-  };
+  const onSearch = useCallback((v: string) => { setSearch(v); setPage(1); }, []);
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Bản ghi Blockchain</h1>
-          <p className="text-gray-600 mt-2">Tất cả {records.length} DID đã đăng ký lên blockchain</p>
+    <AdminLayout adminOnly>
+      <div className="space-y-5">
+        <PageHeader title="Bản ghi Blockchain"
+          subtitle="Định danh đã hoàn tất. Trên chuỗi chỉ có DID, mã băm HMAC và trạng thái, không có dữ liệu cá nhân." />
+        <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+          <SearchInput value={search} onChange={onSearch} placeholder="Tìm theo tên, email, DID (did:vnchain:…) hoặc mã giao dịch (0x…)" />
         </div>
-
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Tìm kiếm theo DID, tên người dùng, TX hash..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-            {error}
-          </div>
-        )}
-
-        {/* Table */}
-        {loading ? (
-          <div className="bg-white rounded-lg shadow">
-            <div className="h-96 animate-pulse bg-gray-200" />
-          </div>
-        ) : (
-          <div className="bg-white rounded-lg shadow overflow-hidden">
-            {filteredRecords.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
-                Không tìm thấy bản ghi nào
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50 border-b">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Người dùng
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        DID
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Trạng thái KYC
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Điểm KYC
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        TX Hash
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Block
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Ngày xác thực
-                      </th>
-                    </tr>
+        {error && <ErrorBox>{error}</ErrorBox>}
+        <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-100">
+          {loading && !data ? <TableSkeleton /> : data && data.items.length === 0 ? <EmptyState>Không có bản ghi phù hợp.</EmptyState> : data && (
+            <>
+              <div className={`overflow-x-auto ${loading ? 'opacity-50' : ''}`}>
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 text-left text-gray-600">
+                    <tr><th className="px-4 py-3 font-medium">Người dùng</th><th className="px-4 py-3 font-medium">DID</th><th className="px-4 py-3 font-medium">KYC</th><th className="px-4 py-3 font-medium">Giao dịch</th><th className="px-4 py-3 font-medium">Xác thực lúc</th></tr>
                   </thead>
-                  <tbody className="divide-y">
-                    {filteredRecords.map((record) => (
-                      <tr key={record.id} className="hover:bg-gray-50 transition">
-                        <td className="px-6 py-4 text-sm">
-                          <button
-                            onClick={() => router.push(`/admin/users/${record.userId}`)}
-                            className="text-blue-600 hover:text-blue-800 transition font-medium"
-                          >
-                            {record.userName}
-                          </button>
+                  <tbody className="divide-y divide-gray-100">
+                    {data.items.map(r => (
+                      <tr key={r.id} className="hover:bg-gray-50">
+                        <td className="px-4 py-3">
+                          <Link href={`/admin/users/${r.userId}`} className="font-medium text-blue-600 hover:text-blue-800">{r.userName || r.email || '—'}</Link>
+                          {r.userName && r.email && <div className="text-xs text-gray-500">{r.email}</div>}
                         </td>
-                        <td className="px-6 py-4 text-sm font-mono">
-                          <span title={record.did}>{truncateHash(record.did, 20)}</span>
+                        <td className="px-4 py-3 font-mono text-xs" title={r.did}>{short(r.did, 8)}</td>
+                        <td className="px-4 py-3"><KycBadge status={r.kycStatus} /></td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          {r.txHash ? <span title={r.txHash}>{short(r.txHash, 6)}{r.blockNumber ? <span className="ml-1 font-sans text-gray-500">· #{r.blockNumber}</span> : null}</span>
+                            : <span className="font-sans text-amber-700">Chưa ghi lên chuỗi</span>}
                         </td>
-                        <td className="px-6 py-4 text-sm">
-                          <span
-                            className={`inline-block px-3 py-1 text-xs font-medium rounded-full ${getKycStatusColor(
-                              record.kycStatus
-                            )}`}
-                          >
-                            {record.kycStatus}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-900 font-medium">
-                          {Math.round(record.kycScore)}%
-                        </td>
-                        <td className="px-6 py-4 text-sm">
-                          {record.txHash && record.txHash !== 'N/A' ? (
-                            <div className="flex items-center space-x-2 group">
-                              <span
-                                className="font-mono text-xs cursor-help"
-                                title={record.txHash}
-                              >
-                                {truncateHash(record.txHash, 16)}
-                              </span>
-                              <a
-                                href={`https://etherscan.io/tx/${record.txHash}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="opacity-0 group-hover:opacity-100 transition"
-                              >
-                                <ExternalLink className="w-4 h-4 text-blue-600" />
-                              </a>
-                            </div>
-                          ) : (
-                            <span className="text-gray-500">-</span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-900">
-                          {record.blockNumber || '-'}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600">
-                          {record.kycVerifiedAt
-                            ? formatDate(record.kycVerifiedAt)
-                            : '-'}
-                        </td>
+                        <td className="px-4 py-3 text-gray-600">{formatDateTime(r.kycVerifiedAt)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
-        )}
-
-        {/* Stats */}
-        {!loading && records.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white rounded-lg shadow p-4">
-              <p className="text-gray-600 text-sm">Tổng bản ghi</p>
-              <p className="text-2xl font-bold text-gray-900 mt-2">{records.length}</p>
-            </div>
-            <div className="bg-white rounded-lg shadow p-4">
-              <p className="text-gray-600 text-sm">Đã xác thực</p>
-              <p className="text-2xl font-bold text-green-600 mt-2">
-                {records.filter((r) => r.kycStatus === 'verified').length}
-              </p>
-            </div>
-            <div className="bg-white rounded-lg shadow p-4">
-              <p className="text-gray-600 text-sm">Đang xử lý</p>
-              <p className="text-2xl font-bold text-blue-600 mt-2">
-                {records.filter((r) => r.kycStatus === 'processing').length}
-              </p>
-            </div>
-            <div className="bg-white rounded-lg shadow p-4">
-              <p className="text-gray-600 text-sm">Bị từ chối</p>
-              <p className="text-2xl font-bold text-red-600 mt-2">
-                {records.filter((r) => r.kycStatus === 'rejected').length}
-              </p>
-            </div>
-          </div>
-        )}
+              <Pagination page={data.page} pages={data.pages} total={data.total} limit={data.limit}
+                onPage={setPage} onLimit={l => { setLimit(l); setPage(1); }} />
+            </>
+          )}
+        </div>
       </div>
     </AdminLayout>
   );

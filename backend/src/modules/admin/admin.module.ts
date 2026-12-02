@@ -5,24 +5,30 @@ import { ConfigService } from '@nestjs/config';
 
 import { User } from '../../database/entities/user.entity';
 import { Identity } from '../../database/entities/identity.entity';
-import { AdminService } from './admin.service';
+import { StaffAccount } from '../../database/entities/staff-account.entity';
+import { AuditLog } from '../../database/entities/audit-log.entity';
+import { StaffNotification } from '../../database/entities/staff-notification.entity';
+import { BlockchainModule } from '../../blockchain/blockchain.module';
 import { AdminController } from './admin.controller';
+import { AdminService } from './admin.service';
+import { IntegrityModule } from '../integrity/integrity.module';
+import { StaffService } from './staff.service';
+import { StaffGuard } from './staff-auth';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Identity]),
+    TypeOrmModule.forFeature([User, Identity, StaffAccount, AuditLog, StaffNotification]),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get('jwt.secret') || 'your_jwt_secret_key_change_in_production',
-        signOptions: {
-          expiresIn: config.get('jwt.expiresIn') || '1h',
-        },
+        secret: config.get('jwt.secret'),
+        signOptions: { expiresIn: config.get('admin.tokenExpiresIn') || '8h' },
       }),
     }),
+    BlockchainModule,
+    IntegrityModule,
   ],
-  providers: [AdminService],
+  providers: [AdminService, StaffService, StaffGuard],
   controllers: [AdminController],
-  exports: [AdminService],
 })
 export class AdminModule {}

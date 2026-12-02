@@ -1,0 +1,101 @@
+from cccd_ocr import check_expiry, extract_cccd_fields
+
+FRONT_LINES = [
+    "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+    "CĂN CƯỚC CÔNG DÂN",
+    "Số / No.: 001099012345",
+    "Họ và tên / Full name:",
+    "NGUYỄN VĂN AN",
+    "Ngày sinh / Date of birth: 15/08/1999",
+    "Giới tính / Sex: Nam",
+    "Quê quán / Place of origin:",
+    "Hoàn Kiếm, Hà Nội",
+    "Nơi thường trú / Place of residence:",
+    "12 Hàng Bạc, Hoàn Kiếm, Hà Nội",
+    "Có giá trị đến: 15/08/2039",
+]
+
+
+def test_extracts_all_front_fields():
+    f = extract_cccd_fields(FRONT_LINES)
+    assert f["cccd_number"] == "001099012345"
+    assert f["full_name"] == "NGUYỄN VĂN AN"
+    assert f["dob"] == "15/08/1999"
+    assert f["gender"] == "Nam"
+    assert f["hometown"] == "Hoàn Kiếm, Hà Nội"
+    assert f["address"] == "12 Hàng Bạc, Hoàn Kiếm, Hà Nội"
+    assert f["expiry"] == "15/08/2039"
+
+
+def test_female_gender():
+    assert extract_cccd_fields(["Giới tính / Sex: Nữ"])["gender"] == "Nữ"
+
+
+def test_missing_number_left_empty():
+    assert extract_cccd_fields(["Số: 12345"])["cccd_number"] == ""
+
+
+def test_value_on_same_line_as_label_and_ocr_noise():
+    f = extract_cccd_fields([
+        "Họ và tên / Full name: BÙl THỊ LINH",
+        "Quê quán / Place of origin: Phường 1; Hà Nội",
+        "Nơi thường trú / Place of residence:",
+        "Số 58 Đường Mẫu; Đà Nẵng",
+    ])
+    assert f["full_name"] == "BÙI THỊ LINH"
+    assert f["hometown"] == "Phường 1, Hà Nội"
+    assert f["address"] == "Số 58 Đường Mẫu, Đà Nẵng"
+
+
+def test_residence_wrapped_over_two_lines():
+    f = extract_cccd_fields([
+        "Nơi thường trú / Place of residence: Tổ 15",
+        "Có giá trị đến:",
+        "Date of expiry",
+        "Phường Thủy Phương, Hương Thủy, Huế",
+    ])
+    assert f["address"] == "Tổ 15, Phường Thủy Phương, Hương Thủy, Huế"
+
+
+def test_merge_boxes_on_same_row_but_not_distant_columns():
+    from cccd_ocr.engine import merge_into_lines
+
+    def box(x0, x1, y0, y1, text):
+        return ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], text, 0.9)
+
+    lines = merge_into_lines([
+        box(380, 440, 100, 130, "Nẵng"),       # same row, small gap -> joined
+        box(300, 370, 102, 131, "Số 1, Đà"),
+        box(20, 200, 101, 129, "Có giá trị"),  # same row, far left column -> separate
+        box(300, 420, 150, 180, "Hà Nội"),     # next row
+    ])
+    assert lines == ["Số 1, Đà Nẵng", "Có giá trị", "Hà Nội"] or lines == ["Có giá trị", "Số 1, Đà Nẵng", "Hà Nội"]
+
+
+def test_check_expiry():
+    assert check_expiry("01/01/2099")
+    assert not check_expiry("01/01/2000")
+    assert check_expiry("không rõ")
+
+
+def test_restores_dropped_diacritics_in_name():
+    from cccd_ocr.names import correct_name
+
+    # Unambiguous: MANH is not a name syllable, MẠNH is the only one with those letters.
+    assert correct_name("ĐOÀN MANH HÙNG") == "ĐOÀN MẠNH HÙNG"
+    # Ambiguous without help (HÙNG / HƯNG): kept, unless re-reads agree.
+    assert correct_name("NGUYỄN VĂN HUNG") == "NGUYỄN VĂN HUNG"
+    assert correct_name("NGUYỄN VĂN HUNG", ["NGUYỄN VĂN HƯNG", "NGUYỄN VĂN HƯNG", "NGUYỄN VĂN HUNG"]) == "NGUYỄN VĂN HƯNG"
+
+
+def test_name_correction_never_changes_marked_or_valid_syllables():
+    from cccd_ocr.names import correct_name
+
+    assert correct_name("TRẦN THỊ LAN ANH") == "TRẦN THỊ LAN ANH"
+    # A marked syllable outside the lexicon (rare name) is left alone.
+    assert correct_name("LÊ VĂN TRÁNG") == "LÊ VĂN TRÁNG"
+    # Re-reads with different letters are ignored.
+    assert correct_name("ĐOÀN MANH HÙNG", ["ĐOÀN MINH HÙNG"]) == "ĐOÀN MẠNH HÙNG"
+    # Mixed-case / empty input is returned unchanged.
+    assert correct_name("Đoàn Manh Hùng") == "Đoàn Manh Hùng"
+    assert correct_name("") == ""

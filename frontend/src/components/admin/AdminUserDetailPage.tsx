@@ -1,348 +1,289 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import axios from 'axios';
-import AdminLayout from './AdminLayout';
-import { ArrowLeft, Download } from 'lucide-react';
+import {
+  ArrowLeft, Ban, CheckCircle2, Unlock, RotateCcw, ScrollText, ShieldAlert, XCircle,
+} from 'lucide-react';
+import AdminLayout, { useStaff } from './AdminLayout';
+import VNChainIdCard from '@/components/dashboard/VNChainIdCard';
+import IntegrityPanel from './IntegrityPanel';
+import { OCR_FIELD_LABELS } from '@/utils/cccdFields';
+import { REVIEW_REASON_LABEL, UserDetail, adminApi, apiError, formatDateTime, fullName } from '@/services/adminApi';
+import { AccountBadge, ActionDialog, ErrorBox, KycBadge, ReviewBadge, useToast } from './ui';
 
-interface UserDetail {
-  id: string;
-  phone: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  role: string;
-  isActive: boolean;
-  isLocked: boolean;
-  createdAt: string;
-  updatedAt: string;
-  identity?: {
-    id: string;
-    did: string;
-    kycStatus: string;
-    kycScore: string | number; // API returns string
-    faceMatchScore: string | number; // API returns string  
-    txHash: string;
-    blockNumber: number;
-    kycVerifiedAt: string;
-    createdAt: string;
-    profile?: {
-      full_name: string;
-      dob: string;
-      age: number;
-      gender: string;
-      hometown: string;
-      address: string;
-      nationality: string;
-      cccd_number: string;
-      cccd_expiry: string;
-      cccd_front_url?: string;
-      cccd_back_url?: string;
-    };
-  };
+type Dialog = 'approve' | 'reject' | 'disable' | 'enable' | 'unlock' | null;
+
+function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? 'sm:col-span-2' : ''}>
+      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-gray-900">{children || '—'}</dd>
+    </div>
+  );
 }
 
-interface Props {
-  userId: string;
+function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-100">
+      <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-3">
+        <h2 className="font-semibold text-gray-900">{title}</h2>{action}
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
+  );
 }
 
-export default function AdminUserDetailPage({ userId }: Props) {
+export default function AdminUserDetailPage({ userId }: { userId: string }) {
   const router = useRouter();
+  const me = useStaff();
+  const toast = useToast();
   const [user, setUser] = useState<UserDetail | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [dialog, setDialog] = useState<Dialog>(null);
+  // Object URL of the card photo; staff see the VNChain digital ID card, never the real CCCD image.
+  const [photo, setPhoto] = useState<string | null>(null);
 
+  const load = useCallback(() => {
+    adminApi.user(userId).then(r => setUser(r.data)).catch(err => setError(apiError(err, 'Không tải được hồ sơ')));
+  }, [userId]);
+  useEffect(load, [load]);
+  const hasPhoto = !!user?.identity?.photoSource;
   useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const token = localStorage.getItem('adminToken');
-        if (!token) {
-          router.push('/admin/login');
-          return;
-        }
+    if (!hasPhoto) return;
+    let url: string | null = null;
+    let cancelled = false;
+    adminApi.cardPhoto(userId)
+      .then(r => { if (!cancelled) { url = URL.createObjectURL(r.data); setPhoto(url); } })
+      .catch(() => {});
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [userId, hasPhoto]);
 
-        console.log('Fetching user:', userId); // Debug log
-
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-        const response = await axios.get(
-          `${apiUrl}/api/admin/users/${userId}`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            timeout: 10000,
-          }
-        );
-
-        console.log('User data:', response.data); // Debug log
-        setUser(response.data);
-      } catch (err: any) {
-        console.error('User detail error:', err);
-        setError(err.response?.data?.message || 'Lỗi khi tải dữ liệu');
-        if (err.response?.status === 401) {
-          localStorage.removeItem('adminToken');
-          router.push('/admin/login');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (userId) {
-      fetchUser();
-    }
-  }, [userId, router]);
-
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('vi-VN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  const done = (message?: string) => {
+    setDialog(null);
+    if (message) toast.show(message);
+    load();
   };
-
-  if (loading) {
-    return (
-      <AdminLayout>
-        <div className="h-96 animate-pulse bg-gray-200 rounded-lg" />
-      </AdminLayout>
-    );
-  }
 
   if (!user) {
     return (
       <AdminLayout>
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-          {error || 'Không tìm thấy người dùng'}
-        </div>
+        {error ? (
+          <div className="space-y-4">
+            <ErrorBox>{error}</ErrorBox>
+            <Link href="/admin/users" className="inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-800">
+              <ArrowLeft className="h-4 w-4" />Về danh sách người dùng
+            </Link>
+          </div>
+        ) : <div className="h-96 animate-pulse rounded-xl bg-gray-200" />}
       </AdminLayout>
     );
   }
 
+  const id = user.identity;
+  const p = id?.profile;
+  const canApprove = id?.kycStatus === 'verified' && id.reviewStatus === 'pending';
+  const canReject = id?.kycStatus === 'verified';
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center space-x-4">
-          <button
-            onClick={() => router.back()}
-            className="flex items-center text-blue-600 hover:text-blue-800 transition"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">
-              {user.firstName} {user.lastName}
-            </h1>
-            <p className="text-gray-600 mt-1">Chi tiết người dùng</p>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <button onClick={() => router.back()} aria-label="Quay lại" className="mt-1 rounded-lg p-1.5 text-gray-600 hover:bg-gray-200"><ArrowLeft className="h-5 w-5" /></button>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">{p?.full_name || fullName(user)}</h1>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <AccountBadge isActive={user.isActive} isLocked={user.isLocked} />
+                {id ? <KycBadge status={id.kycStatus} step={id.kycStep} /> : <KycBadge status="pending" />}
+                {id && <ReviewBadge status={id.reviewStatus} />}
+                {id?.integrity?.status === 'tampered' && (
+                  <a href="#integrity" className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                    <ShieldAlert className="h-3.5 w-3.5" />Dữ liệu bị sửa
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
+          {me?.role === 'admin' && (
+            <Link href={`/admin/audit?targetId=${user.id}`} className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50">
+              <ScrollText className="h-4 w-4" />Lịch sử thao tác trên tài khoản
+            </Link>
+          )}
         </div>
 
-        {/* Error */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-            {error}
+        {id?.reviewStatus === 'pending' && id.kycStatus === 'verified' && (
+          <div className="rounded-xl border border-orange-200 bg-orange-50 p-4">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-orange-600" />
+              <div className="flex-1">
+                <p className="font-semibold text-orange-900">Hồ sơ đang chờ duyệt</p>
+                <ul className="mt-1 list-inside list-disc text-sm text-orange-800">
+                  {id.reviewReasons.map(r => <li key={r}>{REVIEW_REASON_LABEL[r] ?? r}</li>)}
+                </ul>
+                <p className="mt-2 text-sm text-orange-800">Đối chiếu thẻ định danh và thông tin bên dưới trước khi quyết định.</p>
+              </div>
+            </div>
+          </div>
+        )}
+        {id?.reviewStatus === 'rejected' && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <p className="font-semibold">Hồ sơ đã bị từ chối bởi @{id.reviewedBy} lúc {formatDateTime(id.reviewedAt)}</p>
+            {id.reviewNote && <p className="mt-1">Lý do: {id.reviewNote}</p>}
+          </div>
+        )}
+        {id?.reviewStatus === 'approved' && (
+          <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+            Đã duyệt bởi @{id.reviewedBy} lúc {formatDateTime(id.reviewedAt)}{id.reviewNote ? ` · Ghi chú: ${id.reviewNote}` : ''}
           </div>
         )}
 
-        {/* Personal Info */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Thông tin cơ bản</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm text-gray-600">ID</label>
-              <p className="mt-1 text-gray-900 font-mono text-sm">{user.id}</p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Email</label>
-              <p className="mt-1 text-gray-900">{user.email || '-'}</p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Điện thoại</label>
-              <p className="mt-1 text-gray-900">{user.phone || '-'}</p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Vai trò</label>
-              <p className="mt-1 text-gray-900 capitalize">{user.role}</p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Trạng thái</label>
-              <p className="mt-1">
-                <span
-                  className={`inline-block px-3 py-1 text-xs font-medium rounded-full ${
-                    user.isActive
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-gray-100 text-gray-800'
-                  }`}
-                >
-                  {user.isActive ? 'Hoạt động' : 'Không hoạt động'}
-                </span>
-              </p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Khóa tài khoản</label>
-              <p className="mt-1">
-                <span
-                  className={`inline-block px-3 py-1 text-xs font-medium rounded-full ${
-                    user.isLocked
-                      ? 'bg-red-100 text-red-800'
-                      : 'bg-green-100 text-green-800'
-                  }`}
-                >
-                  {user.isLocked ? 'Bị khóa' : 'Bình thường'}
-                </span>
-              </p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Ngày tạo</label>
-              <p className="mt-1 text-gray-900 text-sm">{formatDate(user.createdAt)}</p>
-            </div>
-            <div>
-              <label className="block text-sm text-gray-600">Cập nhật lần cuối</label>
-              <p className="mt-1 text-gray-900 text-sm">{formatDate(user.updatedAt)}</p>
-            </div>
-          </div>
+        <div className="flex flex-wrap gap-2 rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+          {canApprove && (
+            <button onClick={() => setDialog('approve')} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700">
+              <CheckCircle2 className="h-4 w-4" />Duyệt hồ sơ
+            </button>
+          )}
+          {canReject && (
+            <button onClick={() => setDialog('reject')} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">
+              <XCircle className="h-4 w-4" />Từ chối hồ sơ
+            </button>
+          )}
+          {user.isActive ? (
+            <button onClick={() => setDialog('disable')} className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50">
+              <Ban className="h-4 w-4" />Vô hiệu hoá tài khoản
+            </button>
+          ) : (
+            <button onClick={() => setDialog('enable')} className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-green-700 ring-1 ring-green-200 hover:bg-green-50">
+              <RotateCcw className="h-4 w-4" />Kích hoạt lại tài khoản
+            </button>
+          )}
+          {user.isLocked && (
+            <button onClick={() => setDialog('unlock')} className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50">
+              <Unlock className="h-4 w-4" />Mở khoá đăng nhập
+            </button>
+          )}
+          <p className="w-full text-xs text-gray-500">Mọi thao tác, kể cả việc mở trang này, đều được ghi vào nhật ký hoạt động.</p>
         </div>
 
-        {/* Identity Info */}
-        {user.identity ? (
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Thông tin định danh</h2>
-            <div className="space-y-6">
-              {/* DID & Blockchain */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-sm text-gray-600">DID</label>
-                  <p className="mt-1 text-gray-900 font-mono text-sm break-all">{user.identity.did}</p>
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-600">Trạng thái KYC</label>
-                  <p className="mt-1">
-                    <span
-                      className={`inline-block px-3 py-1 text-xs font-medium rounded-full ${
-                        user.identity.kycStatus === 'verified'
-                          ? 'bg-green-100 text-green-800'
-                          : user.identity.kycStatus === 'processing'
-                          ? 'bg-blue-100 text-blue-800'
-                          : user.identity.kycStatus === 'rejected'
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-yellow-100 text-yellow-800'
-                      }`}
-                    >
-                      {user.identity.kycStatus}
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-600">Điểm KYC</label>
-                  <p className="mt-1 text-gray-900">{Math.round(parseFloat(user.identity.kycScore as any))}%</p>
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-600">Điểm khớp khuôn mặt</label>
-                  <p className="mt-1 text-gray-900">{Math.round(parseFloat(user.identity.faceMatchScore as any) * 100) / 100}</p>
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-600">TX Hash</label>
-                  <p className="mt-1 text-gray-900 font-mono text-sm break-all">
-                    {user.identity.txHash || '-'}
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-600">Block Number</label>
-                  <p className="mt-1 text-gray-900">{user.identity.blockNumber || '-'}</p>
-                </div>
+        <div className="grid gap-5 xl:grid-cols-2">
+          <Section title="Tài khoản">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Field label="Họ tên đăng ký">{fullName(user)}</Field>
+              <Field label="Email">{user.email}</Field>
+              <Field label="Số điện thoại">{user.phone}</Field>
+              <Field label="Ngày tạo">{formatDateTime(user.createdAt)}</Field>
+              <Field label="Đăng nhập cuối">{formatDateTime(user.lastLoginAt)}</Field>
+              <Field label="Sai mật khẩu liên tiếp">{String(user.loginAttempts)}</Field>
+              <Field label="Mã tài khoản" wide><span className="font-mono text-xs">{user.id}</span></Field>
+            </dl>
+          </Section>
+
+          <Section title="Định danh">
+            {!id ? <p className="text-sm text-gray-500">Người dùng chưa bắt đầu KYC.</p> : (
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <Field label="Tỉnh/thành quản lý">
+                  {id.provinceName
+                    ? <>{id.provinceName}<span className="ml-1 text-xs text-gray-500">({id.provinceSource === 'cccd' ? 'theo mã tỉnh trên số CCCD' : 'theo nơi thường trú'})</span></>
+                    : <span className="text-gray-500">Chưa xác định (chỉ quản trị viên xử lý)</span>}
+                </Field>
+                <Field label="Bước KYC">{({ not_started: 'Chưa bắt đầu', cccd_done: 'Đã quét CCCD', face_done: 'Đã quét khuôn mặt', completed: 'Hoàn tất' } as Record<string, string>)[id.kycStep] ?? id.kycStep}</Field>
+                <Field label="Thời điểm xác thực">{formatDateTime(id.kycVerifiedAt)}</Field>
+                <Field label="Điểm KYC">{id.kycScore != null ? `${Math.round(id.kycScore)}/100` : null}</Field>
+                <Field label="Độ tương đồng khuôn mặt">{id.faceMatchScore != null ? id.faceMatchScore.toFixed(2) : null}</Field>
+                <Field label="Trường CCCD sửa tay" wide>
+                  {id.ocrEditedFields.length
+                    ? <span className="font-medium text-amber-700">{id.ocrEditedFields.map(f => OCR_FIELD_LABELS[f] ?? f).join(', ')}</span>
+                    : 'Không có (giữ nguyên kết quả OCR)'}
+                </Field>
+                <Field label="DID" wide>
+                  <span className="font-mono text-xs">{id.did}</span>
+                  {id.chainIdsShortened && id.did && <span className="ml-2 text-xs text-gray-500">(rút gọn, chỉ quản trị viên xem được đầy đủ)</span>}
+                </Field>
+                <Field label="Mã giao dịch" wide>{id.txHash ? <span className="font-mono text-xs">{id.txHash}{id.blockNumber ? ` · block #${id.blockNumber}` : ''}</span> : 'Chưa ghi lên Blockchain'}</Field>
+              </dl>
+            )}
+          </Section>
+        </div>
+
+        {id?.integrity && me && (
+          <IntegrityPanel userId={user.id} role={me.role} integrity={id.integrity} onChanged={done} />
+        )}
+
+        {p && (
+          <Section title="Thẻ định danh số VNChain">
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,560px)_1fr]">
+              <div className="space-y-2">
+                <VNChainIdCard previewOnly data={{
+                  fullName: p.full_name ?? '',
+                  cccdNumber: p.cccd_number ?? '',
+                  dob: p.dob ?? '',
+                  age: p.age,
+                  gender: p.gender ?? '',
+                  hometown: p.hometown ?? '',
+                  address: p.address ?? '',
+                  issuedAt: user.createdAt,
+                  validUntil: p.cccd_expiry ?? '',
+                  photo,
+                }} />
+                <p className="text-xs text-gray-500">
+                  {id?.kycStatus === 'rejected'
+                    ? 'Hồ sơ đã bị từ chối: thẻ này không còn hiệu lực với người dùng.'
+                    : id?.photoSource === 'card' ? 'Thẻ do VNChain cấp, ảnh là ảnh thẻ người dùng đã xác nhận (đã đối chiếu với CCCD khi tải lên).'
+                    : id?.photoSource === 'face' ? 'Người dùng chưa thêm ảnh thẻ: thẻ tạm dùng ảnh chụp lúc xác thực khuôn mặt (đã khớp với CCCD).'
+                    : 'Người dùng chưa thêm ảnh thẻ nên thẻ hiện chữ viết tắt họ tên.'}
+                </p>
               </div>
-
-              {/* Personal Profile */}
-              {user.identity.profile && (
-                <div>
-                  <h3 className="font-semibold text-gray-900 mb-4">Hồ sơ cá nhân (mã hóa)</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm text-gray-600">Họ tên</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.full_name}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-600">Ngày sinh</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.dob}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-600">Tuổi</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.age} tuổi</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-600">Giới tính</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.gender}</p>
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="block text-sm text-gray-600">Quê quán</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.hometown}</p>
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="block text-sm text-gray-600">Địa chỉ</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.address}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-600">Quốc tịch</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.nationality}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-600">Số CCCD</label>
-                      <p className="mt-1 text-gray-900 font-mono">{user.identity.profile.cccd_number}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-600">Ngày hết hạn CCCD</label>
-                      <p className="mt-1 text-gray-900">{user.identity.profile.cccd_expiry}</p>
-                    </div>
-                  </div>
-
-                  {/* CCCD Images */}
-                  {(user.identity.profile.cccd_front_url || user.identity.profile.cccd_back_url) && (
-                    <div className="mt-6">
-                      <h4 className="font-semibold text-gray-900 mb-4">Ảnh CCCD</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {user.identity.profile.cccd_front_url && (
-                          <div>
-                            <label className="block text-sm text-gray-600 mb-2">Mặt trước</label>
-                            <a
-                              href={`${process.env.NEXT_PUBLIC_API_URL}${user.identity.profile.cccd_front_url}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center text-blue-600 hover:text-blue-800 transition"
-                            >
-                              <Download className="w-4 h-4 mr-2" />
-                              Tải xuống
-                            </a>
-                          </div>
-                        )}
-                        {user.identity.profile.cccd_back_url && (
-                          <div>
-                            <label className="block text-sm text-gray-600 mb-2">Mặt sau</label>
-                            <a
-                              href={`${process.env.NEXT_PUBLIC_API_URL}${user.identity.profile.cccd_back_url}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center text-blue-600 hover:text-blue-800 transition"
-                            >
-                              <Download className="w-4 h-4 mr-2" />
-                              Tải xuống
-                            </a>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+              <dl className="grid content-start gap-4 sm:grid-cols-2">
+                <Field label="Họ tên">{p.full_name}</Field>
+                <Field label="Số CCCD"><span className="font-mono">{p.cccd_number}</span></Field>
+                <Field label="Ngày sinh">{p.dob}{p.age != null ? ` (${p.age} tuổi)` : ''}</Field>
+                <Field label="Giới tính">{p.gender}</Field>
+                <Field label="Quốc tịch">{p.nationality}</Field>
+                <Field label="Có giá trị đến">{p.cccd_expiry}</Field>
+                <Field label="Quê quán" wide>{p.hometown}</Field>
+                <Field label="Nơi thường trú" wide>{p.address}</Field>
+              </dl>
             </div>
-          </div>
-        ) : (
-          <div className="bg-yellow-50 border border-yellow-200 text-yellow-700 px-4 py-3 rounded-lg">
-            Người dùng này chưa hoàn thành xác thực KYC
-          </div>
+          </Section>
         )}
       </div>
+
+      {dialog === 'approve' && (
+        <ActionDialog title="Duyệt hồ sơ" confirmLabel="Duyệt" tone="green"
+          description="Xác nhận bạn đã đối chiếu thẻ định danh và thông tin, hồ sơ hợp lệ."
+          reason={{ label: 'Ghi chú (không bắt buộc)', required: false }}
+          onClose={() => setDialog(null)}
+          onConfirm={async note => { await adminApi.review(user.id, 'approve', note); done('Đã duyệt hồ sơ'); }} />
+      )}
+      {dialog === 'reject' && (
+        <ActionDialog title="Từ chối hồ sơ" confirmLabel="Từ chối" tone="red"
+          description={<>Định danh của người dùng sẽ không còn hiệu lực, trạng thái KYC trên Blockchain chuyển sang <b>Rejected</b>. Người dùng sẽ thấy lý do bạn nhập.</>}
+          reason={{ label: 'Lý do từ chối', required: true, placeholder: 'Ví dụ: Thông tin họ tên đã sửa tay không khớp với thông tin trên thẻ' }}
+          onClose={() => setDialog(null)}
+          onConfirm={async note => { await adminApi.review(user.id, 'reject', note); done('Đã từ chối hồ sơ'); }} />
+      )}
+      {dialog === 'disable' && (
+        <ActionDialog title="Vô hiệu hoá tài khoản" confirmLabel="Vô hiệu hoá" tone="red"
+          description="Người dùng bị đăng xuất ngay và không đăng nhập được cho đến khi được kích hoạt lại."
+          reason={{ label: 'Lý do', required: true }}
+          onClose={() => setDialog(null)}
+          onConfirm={async reason => { await adminApi.setUserActive(user.id, false, reason); done('Đã vô hiệu hoá tài khoản'); }} />
+      )}
+      {dialog === 'enable' && (
+        <ActionDialog title="Kích hoạt lại tài khoản" confirmLabel="Kích hoạt" tone="green"
+          reason={{ label: 'Ghi chú (không bắt buộc)', required: false }}
+          onClose={() => setDialog(null)}
+          onConfirm={async reason => { await adminApi.setUserActive(user.id, true, reason); done('Đã kích hoạt lại tài khoản'); }} />
+      )}
+      {dialog === 'unlock' && (
+        <ActionDialog title="Mở khoá đăng nhập" confirmLabel="Mở khoá"
+          description="Tài khoản đang bị khoá tạm do nhập sai mật khẩu nhiều lần. Chỉ mở khoá khi đã xác minh đúng chủ tài khoản."
+          onClose={() => setDialog(null)}
+          onConfirm={async () => { await adminApi.unlockUser(user.id); done('Đã mở khoá đăng nhập'); }} />
+      )}
+      {toast.node}
     </AdminLayout>
   );
 }

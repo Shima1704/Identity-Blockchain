@@ -33,13 +33,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = 'Internal server error';
     }
 
-    this.logger.error(`${request.method} ${request.url} → ${status}`, exception instanceof Error ? exception.stack : '');
+    // Client errors (wrong password, validation, rate limit…) are expected: one line, no stack.
+    // Only server errors get the stack trace.
+    const path = request.originalUrl.split('?')[0];
+    if (status >= 500) {
+      this.logger.error(`${request.method} ${path} → ${status}`, exception instanceof Error ? exception.stack : String(exception));
+    } else {
+      this.logger.warn(`${request.method} ${path} → ${status} ${typeof message === 'string' ? message : JSON.stringify(message)}`);
+    }
 
     response.status(status).json({
       statusCode: status,
       message,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: request.originalUrl.split("?")[0],
     });
   }
 }

@@ -1,38 +1,103 @@
 import {
-  Injectable, BadRequestException,
-  ConflictException, Logger, InternalServerErrorException,
+  Injectable, BadRequestException, OnModuleInit,
+  ConflictException, Logger, ServiceUnavailableException,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
-import * as FormData from 'form-data';
+import FormData from 'form-data';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { Identity, KycStatus } from '../../database/entities/identity.entity';
-import { User } from '../../database/entities/user.entity';
+import { Identity, KycStatus, ReviewStatus } from '../../database/entities/identity.entity';
 import { CryptoUtil } from '../../common/crypto.util';
+import { AnchorHasher, CURRENT_HASH_VERSION } from '../../common/anchor-hash';
+import { resolveProvince } from '../../common/provinces';
+import { uploadsDir } from '../../common/uploads';
+
+const photoDir = () => uploadsDir('photos');
 import { BlockchainService } from '../../blockchain/blockchain.service';
-import { CCCDData, FaceResult, KycSession } from './kyc.types';
+import { IntegrityService } from '../integrity/integrity.service';
+import {
+  AiFaceVerifyResponse, AiPortraitResponse, CCCDData, FaceChallenge, FaceResult, LIVENESS_ACTIONS,
+} from './kyc.types';
+import { ConfirmCCCDDto } from './kyc.dto';
 
-/* ── Remove local interface redeclarations — now imported from kyc.types.ts ── */
+const CHALLENGE_TTL_MS = 120_000;
+const PHOTO_NAME = /^[0-9a-f-]{36}\.enc$/;
+const CHALLENGE_ACTION_COUNT = 2;
+/** A confirmed card photo can be replaced once a year (counted from the last change). */
+const CARD_PHOTO_CHANGE_YEARS = 1;
 
-/* ── Service ─────────────────────────────────────────────────────────────── */
+/** When the card photo may next be changed, or null if it can be changed now. */
+export function nextCardPhotoChange(identity: Pick<Identity, 'cardPhotoFilename' | 'cardPhotoUpdatedAt'>, now = new Date()): Date | null {
+  if (!identity.cardPhotoFilename || !identity.cardPhotoUpdatedAt) return null;
+  const next = new Date(identity.cardPhotoUpdatedAt);
+  next.setFullYear(next.getFullYear() + CARD_PHOTO_CHANGE_YEARS);
+  return next > now ? next : null;
+}
+
+function formatDate(d: Date): string {
+  return d.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+const CCCD_FIELDS = ['cccd_number', 'full_name', 'dob', 'gender', 'hometown', 'address', 'expiry'] as const;
+
+/** Parses dd/mm/yyyy; null if the date does not exist (e.g. 31/02). */
+function parseDate(value: string): Date | null {
+  const [d, m, y] = value.split('/').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d ? date : null;
+}
 
 @Injectable()
-export class KycService {
+export class KycService implements OnModuleInit {
   private readonly logger = new Logger(KycService.name);
   // Sessions are now stored in database via Identity entity
 
   constructor(
     @InjectRepository(Identity) private readonly identityRepo: Repository<Identity>,
-    @InjectRepository(User)     private readonly userRepo:     Repository<User>,
     private readonly http:       HttpService,
     private readonly config:     ConfigService,
     private readonly blockchain: BlockchainService,
+    private readonly integrity:  IntegrityService,
   ) {}
+
+  /**
+   * Computes the province of profiles created before provinces existed (or whose address
+   * changed), in batches, so managers see them in their province.
+   */
+  async onModuleInit() {
+    try {
+      let updated = 0;
+      for (;;) {
+        const batch = await this.identityRepo.find({
+          where: { provinceSource: IsNull(), kycStep: Not('not_started') },
+          take: 500,
+        });
+        if (!batch.length) break;
+        for (const identity of batch) {
+          const data = identity.cccdDataJson as Partial<CCCDData> | null;
+          const address = data?.address ?? this.tryDecrypt(identity.addressEnc);
+          const number = data?.cccd_number ?? this.tryDecrypt(identity.cccdNumberEnc);
+          const { code, source } = resolveProvince(address, number);
+          await this.identityRepo.update(identity.id, { provinceCode: code, provinceSource: source });
+          updated++;
+        }
+      }
+      if (updated) this.logger.log(`Province computed for ${updated} existing profile(s)`);
+    } catch (err) {
+      this.logger.error(`Province backfill failed: ${(err as Error).message}`);
+    }
+  }
+
+  private province(address: string | null | undefined, cccdNumber: string | null | undefined) {
+    const { code, source } = resolveProvince(address, cccdNumber);
+    return { provinceCode: code, provinceSource: source };
+  }
 
   /* ── Helper: Get or create temp KYC record for session ── */
   private async getKycSession(userId: string): Promise<Identity | null> {
@@ -70,6 +135,15 @@ export class KycService {
     return this.config.get<string>('aiService.url') ?? 'http://localhost:8000';
   }
 
+  private get aiKey(): string {
+    return this.config.get<string>('aiService.apiKey') ?? '';
+  }
+
+  private _hasher?: AnchorHasher;
+  private get hasher(): AnchorHasher {
+    return (this._hasher ??= AnchorHasher.fromConfig(this.config.get<string>('anchorHashKey'), this.key));
+  }
+
   private get key(): string {
     return this.config.get<string>('aes.secretKey') ?? 'fallback_key_32_chars_minimum!!!';
   }
@@ -80,52 +154,25 @@ export class KycService {
     if (!frontFile) throw new BadRequestException('Thiếu ảnh mặt trước CCCD');
 
     let aiData: CCCDData;
-    let warning: string | null = null;
-
     try {
       const form = new FormData();
       form.append('file', fs.createReadStream(frontFile.path), {
         filename:    frontFile.originalname,
         contentType: frontFile.mimetype,
       });
-      const resp = await firstValueFrom(
-        this.http.post<{ success: boolean; data: CCCDData; error?: string; warning?: string }>(
-          `${this.aiUrl}/api/cccd/scan`, form,
-          { headers: form.getHeaders(), timeout: 30_000 },
-        ),
+      const resp = await this.callAi<{ success: boolean; data: CCCDData; error: string | null }>(
+        '/api/cccd/scan', form, 60_000,
       );
-      if (!resp.data.success) throw new BadRequestException(resp.data.error ?? 'OCR thất bại');
-      aiData  = resp.data.data;
-      warning = resp.data.warning ?? null;
+      if (!resp.success) throw new BadRequestException(resp.error ?? 'OCR thất bại');
+      aiData = resp.data;
+      await this.assertCccdNotRegistered(aiData.cccd_number, userId);
     } catch (err) {
-      if (err instanceof BadRequestException) throw err;
-      this.logger.warn(`AI service down — mock: ${err.message}`);
-      warning = 'AI service không khả dụng, dữ liệu giả được dùng để test';
-      aiData  = {
-        cccd_number:    '012345678901',
-        full_name:      'NGUYỄN VĂN A',
-        dob:            '01/01/1990',
-        gender:         'Nam',
-        hometown:       'Hà Nội',
-        address:        '123 Đường Test, Quận 1, TP.HCM',
-        expiry:         '01/01/2035',
-        ocr_confidence: 0,
-      };
+      this.rm(frontFile.path);
+      throw err;
     }
-    // Giữ ảnh CCCD để dùng làm ảnh tham chiếu khi xác minh khuôn mặt
+    // Ảnh CCCD được giữ lại làm ảnh tham chiếu khi xác minh khuôn mặt
 
-    /* Validate CCCD chưa đăng ký */
-    const all = await this.identityRepo.find();
-    for (const id of all) {
-      if (!id.cccdNumberEnc) continue;
-      try {
-        if (CryptoUtil.decrypt(id.cccdNumberEnc, this.key) === aiData.cccd_number) {
-          throw new ConflictException('CCCD này đã được đăng ký trong hệ thống');
-        }
-      } catch (e) { if (e instanceof ConflictException) throw e; }
-    }
-
-    const cccdHash = CryptoUtil.sha256(aiData.cccd_number);
+    const cccdHash = this.hasher.cccdHash(aiData.cccd_number);
     
     // Extract and persist the uploaded CCCD front image filename
     const frontFilename = frontFile.filename;
@@ -134,88 +181,236 @@ export class KycService {
     await this.saveKycSession(userId, {
       cccdDataJson: aiData,
       cccdHash: cccdHash,
+      hashVersion: CURRENT_HASH_VERSION,
       kycStep: 'cccd_done',
       kycStatus: KycStatus.PROCESSING,
       cccdFrontFilename: frontFilename,
+      faceChallengeJson: null,
+      ocrEditedFields: null,
+      ...this.province(aiData.address, aiData.cccd_number),
     });
 
-    return { success: true, message: 'Quét CCCD thành công', data: aiData, warning };
+    return { success: true, message: 'Quét CCCD thành công', data: aiData, warning: null };
+  }
+
+  /* ── Step 1b: User reviews and corrects the OCR result ─────────────── */
+
+  async confirmCCCD(userId: string, dto: ConfirmCCCDDto) {
+    const session = await this.getKycSession(userId);
+    if (!session || session.kycStep !== 'cccd_done' || !session.cccdDataJson) {
+      throw new BadRequestException('Vui lòng quét CCCD trước khi xác nhận thông tin');
+    }
+
+    const dob = parseDate(dto.dob);
+    const expiry = parseDate(dto.expiry);
+    const today = new Date();
+    if (!dob || dob >= today) throw new BadRequestException('Ngày sinh không hợp lệ');
+    if (!expiry) throw new BadRequestException('Ngày hết hạn không hợp lệ');
+    if (expiry < today) throw new BadRequestException('CCCD đã hết hạn');
+
+    // Compare against what OCR originally read, not against an earlier correction.
+    const ocr: CCCDData = session.cccdDataJson.ocr_original ?? session.cccdDataJson;
+    const confirmed: CCCDData = {
+      cccd_number: dto.cccd_number.trim(),
+      full_name:   dto.full_name.trim().replace(/\s+/g, ' '),
+      dob:         dto.dob,
+      gender:      dto.gender,
+      hometown:    dto.hometown.trim().replace(/\s+/g, ' '),
+      address:     dto.address.trim().replace(/\s+/g, ' '),
+      expiry:      dto.expiry,
+      ocr_confidence: ocr.ocr_confidence,
+    };
+    const editedFields = CCCD_FIELDS.filter(f => (ocr[f] ?? '').trim() !== confirmed[f]);
+
+    if (confirmed.cccd_number !== session.cccdDataJson.cccd_number) {
+      await this.assertCccdNotRegistered(confirmed.cccd_number, userId);
+    }
+
+    await this.saveKycSession(userId, {
+      cccdDataJson:    { ...confirmed, ocr_original: ocr },
+      ...this.province(confirmed.address, confirmed.cccd_number),
+      cccdHash:        this.hasher.cccdHash(confirmed.cccd_number),
+      hashVersion:     CURRENT_HASH_VERSION,
+      ocrEditedFields: editedFields.length ? editedFields : null,
+    });
+    if (editedFields.length) {
+      this.logger.log(`CCCD confirmed by user=${userId} with manual edits: ${editedFields.join(', ')}`);
+    }
+
+    return { success: true, data: confirmed, edited_fields: editedFields };
+  }
+
+  /**
+   * Lets a verified user correct their residence. The address is part of the v3 fingerprint, so the
+   * new hash is written to the chain and a new version is kept; the edit is flagged for review like
+   * an OCR correction. Refused while the profile is flagged as tampered (it must be restored first).
+   */
+  async updateAddress(userId: string, address: string) {
+    const identity = await this.identityRepo.findOne({ where: { userId } });
+    if (!identity || identity.kycStep !== 'completed') {
+      throw new BadRequestException('Chỉ cập nhật được nơi thường trú sau khi hoàn tất định danh');
+    }
+    if (this.tryDecrypt(identity.addressEnc) === address) return;
+    if ((await this.integrity.check(identity)).status === 'tampered') {
+      throw new BadRequestException('Hồ sơ đang được kiểm tra do phát hiện sai lệch dữ liệu. Vui lòng liên hệ quản trị viên.');
+    }
+
+    identity.addressEnc = CryptoUtil.encrypt(address, this.key);
+    Object.assign(identity, this.province(address, this.tryDecrypt(identity.cccdNumberEnc)));
+    identity.ocrEditedFields = Array.from(new Set([...(identity.ocrEditedFields ?? []), 'address']));
+    await this.integrity.commitProfileChange(identity, 'address_updated', `user:${userId}`);
+    this.logger.log(`User=${userId} updated their residence address`);
+  }
+
+  /** Indexed lookup by hash (current and legacy scheme) instead of decrypting every record. */
+  private async assertCccdNotRegistered(cccdNumber: string, userId: string) {
+    const hashes = [this.hasher.cccdHash(cccdNumber), this.hasher.cccdHash(cccdNumber, 1)];
+    const taken = await this.identityRepo.exists({
+      where: { cccdHash: In(hashes), kycStep: 'completed', userId: Not(userId) },
+    });
+    if (taken) throw new ConflictException('CCCD này đã được đăng ký trong hệ thống');
+  }
+
+  /* ── Step 2a: Liveness challenge ───────────────────────────────────── */
+
+  async createFaceChallenge(userId: string) {
+    const session = await this.getKycSession(userId);
+    if (!session || session.kycStep !== 'cccd_done') {
+      throw new BadRequestException('Vui lòng quét CCCD trước khi xác minh khuôn mặt');
+    }
+
+    const pool = [...LIVENESS_ACTIONS];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(i + 1);
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const challenge: FaceChallenge = {
+      nonce:     crypto.randomBytes(16).toString('hex'),
+      actions:   pool.slice(0, CHALLENGE_ACTION_COUNT),
+      expiresAt: Date.now() + CHALLENGE_TTL_MS,
+    };
+    await this.saveKycSession(userId, { faceChallengeJson: challenge });
+
+    return { nonce: challenge.nonce, actions: challenge.actions, expires_at: new Date(challenge.expiresAt).toISOString() };
   }
 
   /* ── Step 2: Verify face ───────────────────────────────────────────── */
 
-  async verifyFace(selfieFile: Express.Multer.File, userId: string) {
+  async verifyFace(
+    selfieFile: Express.Multer.File | undefined,
+    frameFiles: Express.Multer.File[],
+    nonce: string,
+    frameLabels: string,
+    userId: string,
+  ) {
     if (!selfieFile) throw new BadRequestException('Thiếu ảnh selfie');
-    
-    const session = await this.getKycSession(userId);
-    this.logger.debug(`Face verify - User: ${userId}, Session step: ${session?.kycStep}`);
 
+    const session = await this.getKycSession(userId);
     if (!session || session.kycStep !== 'cccd_done') {
       throw new BadRequestException('Vui lòng quét CCCD trước khi xác minh khuôn mặt');
+    }
+
+    // The challenge is single-use: consume it before doing any work.
+    const challenge = session.faceChallengeJson as FaceChallenge | null;
+    await this.saveKycSession(userId, { faceChallengeJson: null });
+    if (!challenge || !this.sameNonce(challenge.nonce, nonce)) {
+      throw new BadRequestException('Phiên xác minh không hợp lệ. Vui lòng bắt đầu lại.');
+    }
+    if (Date.now() > challenge.expiresAt) {
+      throw new BadRequestException('Phiên xác minh đã hết hạn. Vui lòng bắt đầu lại.');
+    }
+    const labels = frameLabels.split(',').map(s => s.trim()).filter(Boolean);
+    if (labels.length !== frameFiles.length
+        || [...labels].sort().join(',') !== [...challenge.actions].sort().join(',')) {
+      throw new BadRequestException('Khung hình không khớp với các hành động được yêu cầu');
     }
     if (!session.cccdFrontFilename) {
       throw new BadRequestException('Không tìm thấy ảnh CCCD. Vui lòng quét lại CCCD.');
     }
-    const refPath = path.join(
-      process.cwd(), 'src', 'uploads', 'cccd', session.cccdFrontFilename,
-    );
+    const refPath = uploadsDir('cccd', session.cccdFrontFilename);
     if (!fs.existsSync(refPath)) {
       throw new BadRequestException('Không tìm thấy ảnh CCCD đã upload. Vui lòng quét lại CCCD.');
     }
 
-    let faceResult: FaceResult;
-    let warning: string | null = null;
+    // The raw selfie and frames stay in memory (multer memoryStorage) and are never written to disk;
+    // only a cropped portrait is kept, encrypted, as the temporary card photo (saveFacePhoto).
+    const form = new FormData();
+    form.append('selfie', selfieFile.buffer, { filename: 'selfie.jpg', contentType: selfieFile.mimetype });
+    form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+    frameFiles.forEach((f, i) => form.append('frames', f.buffer, { filename: `frame_${i}.jpg`, contentType: f.mimetype }));
+    form.append('frame_labels', labels.join(','));
+    form.append('actions', challenge.actions.join(','));
 
-    try {
-      const form = new FormData();
-      form.append('selfie', fs.createReadStream(selfieFile.path), {
-        filename:    selfieFile.originalname,
-        contentType: selfieFile.mimetype,
-      });
-      form.append('reference', fs.createReadStream(refPath), {
-        filename: 'cccd_ref.jpg',
-        contentType: 'image/jpeg',
-      });
-
-      const resp = await firstValueFrom(
-        this.http.post<{
-          success: boolean; liveness_score: number; match_score: number;
-          is_match: boolean; face_detected: boolean; warning?: string; error?: string;
-        }>(`${this.aiUrl}/api/face/verify`, form,
-          { headers: form.getHeaders(), timeout: 60_000 }),
-      );
-      const d = resp.data;
-      if (!d.face_detected) throw new BadRequestException(d.error ?? 'Không phát hiện khuôn mặt trong ảnh');
-      if (!d.is_match && d.liveness_score < 0.15) {
-        throw new BadRequestException(`Liveness thất bại (${(d.liveness_score * 100).toFixed(1)}%). Vui lòng thử lại với ánh sáng tốt hơn.`);
-      }
-      if (!d.is_match) throw new BadRequestException(`Khuôn mặt không khớp với ảnh CCCD (${(d.match_score * 100).toFixed(1)}%)`);
-      faceResult = { matchScore: d.match_score, livenessScore: d.liveness_score, isMatch: d.is_match };
-      warning    = d.warning ?? null;
-    } catch (err) {
-      if (err instanceof BadRequestException) throw err;
-      const axiosMsg = err?.response?.data?.detail ?? err?.response?.data?.error;
-      if (axiosMsg) throw new BadRequestException(String(axiosMsg));
-      this.logger.warn(`Face AI down — using mock success: ${err.message}`);
-      warning    = 'AI service không khả dụng, sử dụng kết quả giả để test';
-      faceResult = { matchScore: 0.97, livenessScore: 0.95, isMatch: true };
-    } finally {
-      this.rm(selfieFile.path);
+    const d = await this.callAi<AiFaceVerifyResponse>('/api/face/verify', form, 90_000);
+    this.logger.log(
+      `Face verify user=${userId} success=${d.success} decision=${d.decision} ` +
+      `sim=${d.match_score} liveness=${d.liveness_score}`,
+    );
+    if (!d.success) {
+      throw new BadRequestException(d.error ?? 'Xác minh khuôn mặt thất bại');
     }
 
-    // Update session in database
-    await this.saveKycSession(userId, {
-      faceResultJson: faceResult,
-      kycStep: 'face_done',
-    });
+    const faceResult: FaceResult = {
+      matchScore:    d.match_score,
+      livenessScore: d.liveness_score,
+      isMatch:       d.is_match,
+      decision:      d.decision,
+    };
+    await this.saveKycSession(userId, { faceResultJson: faceResult, kycStep: 'face_done' });
+    await this.saveFacePhoto(session, selfieFile, refPath);
 
     return {
       success:        true,
       message:        'Xác nhận khuôn mặt thành công',
       match_score:    faceResult.matchScore,
       liveness_score: faceResult.livenessScore,
-      warning,
+      decision:       d.decision,
+      warning:        d.decision === 'REVIEW' ? 'Độ tương đồng ở mức cần kiểm tra thêm' : null,
     };
+  }
+
+  /**
+   * Keeps the verified selfie, cut to a 3:4 portrait by the AI service and encrypted, as the
+   * temporary photo of the digital ID card. Optional: a failure only means the card shows initials.
+   */
+  private async saveFacePhoto(session: Identity, selfie: Express.Multer.File, refPath: string) {
+    try {
+      const form = new FormData();
+      form.append('photo', selfie.buffer, { filename: 'selfie.jpg', contentType: selfie.mimetype });
+      form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+      const d = await this.callAi<AiPortraitResponse>('/api/face/portrait', form, 60_000);
+      if (!d.success || !d.portrait_jpeg_b64) {
+        this.logger.log(`Face photo not kept user=${session.userId}: ${d.error ?? 'no portrait'}`);
+        return;
+      }
+      await fs.promises.mkdir(photoDir(), { recursive: true });
+      const filename = `${crypto.randomUUID()}.enc`;
+      await fs.promises.writeFile(path.join(photoDir(), filename), CryptoUtil.encrypt(d.portrait_jpeg_b64, this.key));
+      this.removePhoto(session.facePhotoFilename);
+      await this.identityRepo.update(session.id, { facePhotoFilename: filename });
+    } catch (e) {
+      this.logger.warn(`Face photo not kept user=${session.userId}: ${(e as Error).message}`);
+    }
+  }
+
+  private sameNonce(expected: string, given: string): boolean {
+    const a = Buffer.from(expected);
+    const b = Buffer.from(given ?? '');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  private async callAi<T>(path: string, form: FormData, timeout: number): Promise<T> {
+    const headers = { ...form.getHeaders(), ...(this.aiKey && { 'X-Internal-Key': this.aiKey }) };
+    try {
+      const resp = await firstValueFrom(this.http.post<T>(`${this.aiUrl}${path}`, form, { headers, timeout }));
+      return resp.data;
+    } catch (err) {
+      const status = err?.response?.status;
+      const detail = err?.response?.data?.detail;
+      if (status && status < 500 && detail) throw new BadRequestException(String(detail));
+      this.logger.error(`AI service ${path} failed: ${status ?? ''} ${detail ?? err.message}`);
+      throw new ServiceUnavailableException('Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.');
+    }
   }
 
   /* ── Step 3: Complete KYC ──────────────────────────────────────────── */
@@ -228,24 +423,31 @@ export class KycService {
     }
 
     const cccdData = session.cccdDataJson as CCCDData;
-    const cccdHash = session.cccdHash;
     const faceResult = session.faceResultJson as FaceResult;
+    // Checked again here: another account may have completed the same CCCD since the scan.
+    await this.assertCccdNotRegistered(cccdData.cccd_number, userId);
+    const cccdHash = this.hasher.cccdHash(cccdData.cccd_number);
     const k = this.key;
 
     const enc = (v: string) => CryptoUtil.encrypt(v, k);
 
-    const rawData  = `${cccdData.full_name}|${cccdData.dob}|${cccdData.cccd_number}`;
-    const dataHash = CryptoUtil.sha256(rawData);
-    const did      = await this.blockchain.generateDID();
+    const dataHash = this.hasher.profileHash({
+      full_name: cccdData.full_name, dob: cccdData.dob, gender: cccdData.gender, nationality: 'Việt Nam',
+      hometown: cccdData.hometown, address: cccdData.address, cccd_number: cccdData.cccd_number, cccd_expiry: cccdData.expiry,
+    });
+    const did      = this.blockchain.generateDID();
     const kycScore = Math.round((faceResult.matchScore * 0.7 + faceResult.livenessScore * 0.3) * 100);
 
     let txHash:     string | undefined;
     let blockNum:   number | undefined;
     try {
-      const r = await this.blockchain.registerDID(did, dataHash, cccdHash);
-      txHash  = r.txHash;
-      blockNum = r.blockNumber;
-      await this.blockchain.updateKYCStatus(did, 2, kycScore);
+      const anchored = await this.blockchain.registerIdentity(did, dataHash, cccdHash, kycScore);
+      if (anchored) {
+        txHash   = anchored.txHash;
+        blockNum = anchored.blockNumber;
+      } else {
+        this.logger.warn(`Blockchain unavailable — ${did} not anchored on-chain`);
+      }
     } catch (e) { this.logger.warn(`Blockchain (non-fatal): ${e.message}`); }
 
     // Update existing session record instead of creating new one
@@ -255,11 +457,21 @@ export class KycService {
     session.genderEnc      = enc(cccdData.gender);
     session.hometownEnc    = enc(cccdData.hometown);
     session.addressEnc     = enc(cccdData.address);
+    Object.assign(session, this.province(cccdData.address, cccdData.cccd_number));
     session.nationalityEnc = enc('Việt Nam');
     session.cccdNumberEnc  = enc(cccdData.cccd_number);
     session.cccdExpiryEnc  = enc(cccdData.expiry);
     session.dataHash       = dataHash;
+    session.cccdHash       = cccdHash;
+    session.hashVersion    = CURRENT_HASH_VERSION;
     session.kycStatus      = KycStatus.VERIFIED;
+    // Profiles the automatic checks could not fully confirm go to a manager's review queue.
+    const reviewReasons = [
+      ...(faceResult.decision === 'REVIEW' ? ['face_review'] : []),
+      ...(session.ocrEditedFields?.length ? ['ocr_edited'] : []),
+    ];
+    session.reviewStatus   = reviewReasons.length ? ReviewStatus.PENDING : ReviewStatus.NONE;
+    session.reviewReasons  = reviewReasons.length ? reviewReasons : null;
     session.kycVerifiedAt  = new Date();
     session.kycScore       = kycScore;
     session.faceMatchScore = Math.round(faceResult.matchScore * 100) / 100;
@@ -269,7 +481,15 @@ export class KycService {
     session.cccdDataJson = null;
     session.faceResultJson = null;
     session.kycStep = 'completed';
-    await this.identityRepo.save(session);
+    try {
+      await this.identityRepo.save(session);
+    } catch (e) {
+      // Unique index on completed CCCD hashes: lost a race with another account.
+      if ((e as { code?: string }).code === '23505') throw new ConflictException('CCCD này đã được đăng ký trong hệ thống');
+      throw e;
+    }
+    await this.integrity.recordVersion(session, 'kyc_completed', `user:${userId}`, txHash ?? null);
+    await this.integrity.check(session).catch(() => undefined);
 
     return {
       success:      true,
@@ -279,6 +499,105 @@ export class KycService {
       block_number: blockNum ?? null,
       kyc_score:    kycScore,
     };
+  }
+
+  /* ── Card photo (ảnh thẻ) ─────────────────────────────────────────── */
+
+  private async completedIdentity(userId: string): Promise<Identity> {
+    const identity = await this.identityRepo.findOne({ where: { userId } });
+    if (!identity || identity.kycStep !== 'completed') {
+      throw new BadRequestException('Vui lòng hoàn tất định danh trước khi thêm ảnh thẻ');
+    }
+    if (identity.kycStatus === KycStatus.REJECTED) {
+      throw new BadRequestException('Hồ sơ định danh đã bị từ chối nên không cấp được thẻ');
+    }
+    return identity;
+  }
+
+  /** Refuses a change of a confirmed card photo before a year has passed since the last change. */
+  private assertCardPhotoChangeAllowed(identity: Identity) {
+    const next = nextCardPhotoChange(identity);
+    if (next) {
+      throw new BadRequestException(
+        `Ảnh thẻ chỉ được đổi 1 lần mỗi năm. Bạn có thể đổi lại từ ngày ${formatDate(next)}.`,
+      );
+    }
+  }
+
+  private removePhoto(filename: string | null) {
+    if (filename && PHOTO_NAME.test(filename)) {
+      fs.promises.unlink(path.join(photoDir(), filename)).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Step 1: the AI service checks the photo (one clear frontal face that matches the CCCD
+   * portrait) and returns it cropped to 3:4. The result is stored encrypted as "pending"
+   * and shown back to the user, who must confirm it before it goes on the card.
+   */
+  async uploadCardPhoto(userId: string, file: Express.Multer.File | undefined) {
+    if (!file) throw new BadRequestException('Vui lòng chọn ảnh');
+    const identity = await this.completedIdentity(userId);
+    this.assertCardPhotoChangeAllowed(identity);
+    const refPath = identity.cccdFrontFilename
+      ? uploadsDir('cccd', identity.cccdFrontFilename)
+      : null;
+    if (!refPath || !fs.existsSync(refPath)) {
+      throw new BadRequestException('Không tìm thấy ảnh CCCD để đối chiếu');
+    }
+
+    const form = new FormData();
+    form.append('photo', file.buffer, { filename: 'photo.jpg', contentType: file.mimetype });
+    form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+    const d = await this.callAi<AiPortraitResponse>('/api/face/portrait', form, 60_000);
+    this.logger.log(`Card photo user=${userId} success=${d.success} decision=${d.decision} sim=${d.similarity}`);
+    if (!d.success || !d.portrait_jpeg_b64) {
+      throw new BadRequestException(d.error ?? 'Ảnh không hợp lệ');
+    }
+
+    await fs.promises.mkdir(photoDir(), { recursive: true });
+    const filename = `${crypto.randomUUID()}.enc`;
+    await fs.promises.writeFile(path.join(photoDir(), filename), CryptoUtil.encrypt(d.portrait_jpeg_b64, this.key));
+    this.removePhoto(identity.cardPhotoPendingFilename);
+    await this.identityRepo.update(identity.id, { cardPhotoPendingFilename: filename });
+
+    return {
+      message: 'Ảnh hợp lệ và khớp với khuôn mặt trên CCCD. Vui lòng kiểm tra và xác nhận.',
+      preview: `data:image/jpeg;base64,${d.portrait_jpeg_b64}`,
+    };
+  }
+
+  /** Step 2: the user confirms the checked photo; it replaces the previous card photo. */
+  async confirmCardPhoto(userId: string) {
+    const identity = await this.completedIdentity(userId);
+    this.assertCardPhotoChangeAllowed(identity);
+    const pending = identity.cardPhotoPendingFilename;
+    if (!pending || !fs.existsSync(path.join(photoDir(), pending))) {
+      throw new BadRequestException('Không có ảnh chờ xác nhận. Vui lòng tải ảnh lên lại.');
+    }
+    this.removePhoto(identity.cardPhotoFilename);
+    this.removePhoto(identity.facePhotoFilename);   // the temporary photo is no longer needed
+    await this.identityRepo.update(identity.id, {
+      cardPhotoFilename: pending,
+      cardPhotoPendingFilename: null,
+      facePhotoFilename: null,
+      cardPhotoUpdatedAt: new Date(),
+    });
+    this.logger.log(`Card photo confirmed user=${userId}`);
+    return { message: 'Đã cập nhật ảnh thẻ' };
+  }
+
+  /** Decrypted JPEG of the card photo, or of the face-verification portrait until there is one; null if neither. */
+  async getCardPhoto(userId: string): Promise<Buffer | null> {
+    const identity = await this.identityRepo.findOne({ where: { userId } });
+    const filename = identity?.cardPhotoFilename ?? identity?.facePhotoFilename;
+    if (!filename || !PHOTO_NAME.test(filename)) return null;
+    try {
+      const enc = await fs.promises.readFile(path.join(photoDir(), filename), 'utf8');
+      return Buffer.from(CryptoUtil.decrypt(enc, this.key), 'base64');
+    } catch {
+      return null;
+    }
   }
 
   /* ── Get status ─────────────────────────────────────────────────────── */
@@ -303,22 +622,32 @@ export class KycService {
 
   async getProfile(userId: string) {
     const identity = await this.identityRepo.findOne({ where: { userId } });
-    if (!identity) return { kyc_status: 'pending', profile: null };
+    if (!identity) return { kyc_status: 'pending', kyc_step: 'not_started', profile: null };
 
-    const k = this.key;
-    const dec = (v: string | null) => { try { return v ? CryptoUtil.decrypt(v, k) : ''; } catch { return ''; } };
-
+    const dec = (v: string | null) => this.tryDecrypt(v);
     const dob    = dec(identity.dobEnc);
     const age    = dob ? this.calcAge(dob) : null;
+    const done   = identity.kycStep === 'completed';
 
     return {
       kyc_status:   identity.kycStatus,
-      did:          identity.did,
+      kyc_step:     identity.kycStep,
+      did:          done ? identity.did : null,
       kyc_score:    identity.kycScore,
       face_match:   identity.faceMatchScore,
       tx_hash:      identity.txHash,
+      block_number: identity.blockNumber ? Number(identity.blockNumber) : null,
+      network:      this.networkName,
       kyc_verified_at: identity.kycVerifiedAt,
-      profile: {
+      review_status: identity.reviewStatus ?? ReviewStatus.NONE,
+      // Only the outcome of a rejection is shown to the user, never internal reasons.
+      review_note:   identity.reviewStatus === ReviewStatus.REJECTED ? identity.reviewNote : null,
+      has_card_photo: done && !!identity.cardPhotoFilename,
+      // 'card': photo the user added; 'face': temporary, from the face verification; null: initials.
+      card_photo_source: !done ? null : identity.cardPhotoFilename ? 'card' : identity.facePhotoFilename ? 'face' : null,
+      card_photo_updated_at: identity.cardPhotoUpdatedAt,
+      card_photo_next_change_at: nextCardPhotoChange(identity),
+      profile: !done ? null : {
         full_name:   dec(identity.fullNameEnc),
         dob,
         age,
@@ -337,6 +666,33 @@ export class KycService {
         }),
       },
     };
+  }
+
+  /* ── Integrity check: recompute the hash and compare with DB and chain ── */
+
+  async verifyIntegrity(userId: string) {
+    const identity = await this.identityRepo.findOne({ where: { userId } });
+    if (!identity || identity.kycStep !== 'completed') {
+      throw new BadRequestException('Tài khoản chưa hoàn tất định danh');
+    }
+    const r = await this.integrity.check(identity);
+    return {
+      valid:      r.status === 'ok',
+      db_match:   r.dbMatch,
+      chain:      r.chain === 'chain_missing' ? 'not_anchored' : r.chain,
+      checked_at: r.checkedAt,
+    };
+  }
+
+  private get networkName(): string {
+    const chainId = this.config.get<number>('blockchain.chainId');
+    if (chainId === 31337) return 'Hardhat (cục bộ)';
+    if (chainId === 11155111) return 'Sepolia testnet';
+    return `Chain ${chainId}`;
+  }
+
+  private tryDecrypt(value: string | null): string {
+    try { return value ? CryptoUtil.decrypt(value, this.key) : ''; } catch { return ''; }
   }
 
   private calcAge(dob: string): number | null {

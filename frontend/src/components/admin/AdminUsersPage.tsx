@@ -1,261 +1,151 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import axios from 'axios';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { ChevronRight } from 'lucide-react';
 import AdminLayout from './AdminLayout';
-import { Search, ChevronRight } from 'lucide-react';
+import { Paginated, REVIEW_REASON_LABEL, UserRow, adminApi, apiError, formatDateTime, fullName } from '@/services/adminApi';
+import { useProvinces } from './provinces';
+import { useStaff } from './AdminLayout';
+import {
+  AccountBadge, Badge, EmptyState, ErrorBox, FilterChips, KycBadge, PageHeader, Pagination, ReviewBadge, SearchInput, TableSkeleton,
+} from './ui';
 
-interface User {
-  id: string;
-  phone: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  role: string;
-  isActive: boolean;
-  isLocked: boolean;
-  kycStatus?: string;
-  lastLoginAt: string;
-  createdAt: string;
-}
+type Mode = 'all' | 'review';
 
-export default function AdminUsersPage() {
+const KYC_OPTIONS = [
+  { key: 'all', label: 'Tất cả' }, { key: 'verified', label: 'Đã xác thực' }, { key: 'in_progress', label: 'Đang làm KYC' },
+  { key: 'not_started', label: 'Chưa làm KYC' }, { key: 'rejected', label: 'Bị từ chối' },
+] as const;
+const ACCOUNT_OPTIONS = [
+  { key: 'all', label: 'Mọi tài khoản' }, { key: 'active', label: 'Hoạt động' }, { key: 'disabled', label: 'Vô hiệu hoá' }, { key: 'locked', label: 'Tạm khoá' },
+] as const;
+const SORT_OPTIONS = [
+  { key: 'newest', label: 'Mới nhất' }, { key: 'oldest', label: 'Cũ nhất' }, { key: 'last_login', label: 'Đăng nhập gần đây' }, { key: 'name', label: 'Tên A–Z' },
+];
+
+/** User list with server-side search, filters, sorting and paging (scales to many thousands of accounts). */
+export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [users, setUsers] = useState<User[]>([]);
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const q = useMemo(() => ({
+    page: Number(params.get('page')) || 1,
+    limit: Number(params.get('limit')) || 20,
+    search: params.get('search') ?? '',
+    kyc: params.get('kyc') ?? 'all',
+    account: params.get('account') ?? 'all',
+    sort: params.get('sort') ?? 'newest',
+    province: params.get('province') ?? 'all',
+  }), [params]);
+  const me = useStaff();
+  const { items: provinces, names } = useProvinces();
+
+  const [data, setData] = useState<Paginated<UserRow> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedFilter, setSelectedFilter] = useState<string>(searchParams.get('filter') || 'all');
+
+  const update = useCallback((patch: Partial<typeof q>) => {
+    const next = { ...q, ...patch };
+    if (!('page' in patch)) next.page = 1;   // any filter change goes back to the first page
+    const sp = new URLSearchParams();
+    Object.entries(next).forEach(([k, v]) => {
+      const defaults: Record<string, string | number> = { page: 1, limit: 20, search: '', kyc: 'all', account: 'all', sort: 'newest', province: 'all' };
+      if (v !== defaults[k]) sp.set(k, String(v));
+    });
+    router.replace(`${pathname}${sp.toString() ? `?${sp}` : ''}`, { scroll: false });
+  }, [q, router, pathname]);
 
   useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        const token = localStorage.getItem('adminToken');
-        if (!token) {
-          router.push('/admin/login');
-          return;
-        }
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    adminApi.users({ ...q, review: mode === 'review' ? 'pending' : undefined, kyc: mode === 'review' ? undefined : q.kyc })
+      .then(r => { if (!cancelled) setData(r.data); })
+      .catch(err => { if (!cancelled) setError(apiError(err, 'Không tải được danh sách')); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [q, mode]);
 
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-        const response = await axios.get(
-          `${apiUrl}/api/admin/users`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            timeout: 10000,
-          }
-        );
-
-        setUsers(response.data);
-      } catch (err: any) {
-        console.error('Users error:', err);
-        setError(err.response?.data?.message || 'Lỗi khi tải dữ liệu');
-        if (err.response?.status === 401) {
-          localStorage.removeItem('adminToken');
-          router.push('/admin/login');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchUsers();
-  }, [router]);
-
-  const filteredUsers = users.filter((user) => {
-    const searchLower = searchTerm.toLowerCase();
-    const matchesSearch = (
-      user.phone?.includes(searchLower) ||
-      user.email?.includes(searchLower) ||
-      user.firstName?.toLowerCase().includes(searchLower) ||
-      user.lastName?.toLowerCase().includes(searchLower)
-    );
-
-    // Filter by KYC status
-    if (selectedFilter === 'all') return matchesSearch;
-    if (selectedFilter === 'verified') return matchesSearch && user.kycStatus === 'verified';
-    if (selectedFilter === 'pending') return matchesSearch && (user.kycStatus === 'pending' || !user.kycStatus);
-    if (selectedFilter === 'processing') return matchesSearch && user.kycStatus === 'processing';
-    if (selectedFilter === 'rejected') return matchesSearch && user.kycStatus === 'rejected';
-    if (selectedFilter === 'active') return matchesSearch && user.isActive;
-    
-    return matchesSearch;
-  });
-
-  const getKycStatusColor = (status?: string) => {
-    switch (status) {
-      case 'verified':
-        return 'bg-green-100 text-green-800';
-      case 'processing':
-        return 'bg-blue-100 text-blue-800';
-      case 'rejected':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-yellow-100 text-yellow-800';
-    }
-  };
-
-  const getFilterDisplayName = (filter: string) => {
-    switch (filter) {
-      case 'verified': return 'KYC đã xác thực';
-      case 'pending': return 'KYC chờ xác nhận';
-      case 'processing': return 'KYC đang xử lý';
-      case 'rejected': return 'KYC bị từ chối';
-      case 'active': return 'Người dùng hoạt động';
-      default: return 'Tất cả người dùng';
-    }
-  };
-
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('vi-VN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
+  const onSearch = useCallback((v: string) => update({ search: v }), [update]);
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Quản lý người dùng</h1>
-          <p className="text-gray-600 mt-2">
-            {getFilterDisplayName(selectedFilter)} - {filteredUsers.length} trong {users.length} người dùng
-          </p>
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-wrap gap-2 mb-4">
-          {[
-            { key: 'all', label: 'Tất cả' },
-            { key: 'verified', label: 'KYC đã xác thực' },
-            { key: 'pending', label: 'KYC chờ xác nhận' },
-            { key: 'processing', label: 'KYC đang xử lý' },
-            { key: 'rejected', label: 'KYC bị từ chối' },
-            { key: 'active', label: 'Hoạt động' },
-          ].map((filter) => (
-            <button
-              key={filter.key}
-              onClick={() => setSelectedFilter(filter.key)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                selectedFilter === filter.key
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              {filter.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Tìm kiếm theo tên, email, số điện thoại..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-            {error}
-          </div>
+      <div className="space-y-5">
+        {mode === 'review' ? (
+          <PageHeader title="Duyệt hồ sơ"
+            subtitle={<>Hồ sơ đã định danh nhưng cần người kiểm tra lại: khuôn mặt ở mức <b>cần xem lại</b> hoặc người dùng <b>đã sửa tay</b> thông tin CCCD. Hồ sơ cũ nhất được xếp trước.</>} />
+        ) : (
+          <PageHeader title="Người dùng" subtitle={data ? `${data.total.toLocaleString('vi-VN')} tài khoản phù hợp` : ' '} />
         )}
 
-        {/* Table */}
-        {loading ? (
-          <div className="bg-white rounded-lg shadow">
-            <div className="h-96 animate-pulse bg-gray-200" />
+        <div className="space-y-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+          <div className="flex flex-wrap gap-3">
+            <SearchInput value={q.search} onChange={onSearch} placeholder={me?.role === 'admin' ? 'Tìm theo tên, email, số điện thoại, số CCCD (12 số) hoặc DID' : 'Tìm theo tên, email, số điện thoại hoặc số CCCD (12 số)'} />
+            <select value={q.province} onChange={e => update({ province: e.target.value })} aria-label="Tỉnh/thành"
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+              <option value="all">{me?.role === 'admin' ? 'Mọi tỉnh/thành' : 'Mọi tỉnh phụ trách'}</option>
+              {me?.role === 'admin' && <option value="none">Chưa xác định tỉnh</option>}
+              {(provinces ?? []).map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
+            </select>
+            {mode === 'all' && (
+              <select value={q.sort} onChange={e => update({ sort: e.target.value })} aria-label="Sắp xếp"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+                {SORT_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </select>
+            )}
           </div>
-        ) : (
-          <div className="bg-white rounded-lg shadow overflow-hidden">
-            {filteredUsers.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
-                Không tìm thấy người dùng nào
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50 border-b">
+          {mode === 'all' && (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <FilterChips value={q.kyc} options={[...KYC_OPTIONS]} onChange={v => update({ kyc: v })} />
+              <FilterChips value={q.account} options={[...ACCOUNT_OPTIONS]} onChange={v => update({ account: v })} />
+            </div>
+          )}
+          <p className="text-xs text-gray-500">Họ tên, quê quán, địa chỉ trên CCCD được mã hoá nên không tìm được; số CCCD tìm được qua mã băm khi nhập đủ 12 chữ số.</p>
+        </div>
+
+        {error && <ErrorBox>{error}</ErrorBox>}
+
+        <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-100">
+          {loading && !data ? <TableSkeleton /> : data && data.items.length === 0 ? (
+            <EmptyState>{me?.role === 'manager' && me.provinces?.length === 0
+              ? 'Bạn chưa được phân công tỉnh/thành nào nên chưa có người dùng để quản lý. Liên hệ quản trị viên.'
+              : mode === 'review' ? 'Không có hồ sơ nào chờ duyệt.' : 'Không tìm thấy người dùng phù hợp.'}</EmptyState>
+          ) : data && (
+            <>
+              <div className={`overflow-x-auto transition-opacity ${loading ? 'opacity-50' : ''}`}>
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 text-left text-gray-600">
                     <tr>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Tên
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Email
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Điện thoại
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        KYC
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Trạng thái
-                      </th>
-                      <th className="px-6 py-3 text-left text-sm font-medium text-gray-700">
-                        Lần đăng nhập cuối
-                      </th>
-                      <th className="px-6 py-3 text-center text-sm font-medium text-gray-700">
-                        Hành động
-                      </th>
+                      <th className="px-4 py-3 font-medium">Họ tên</th>
+                      <th className="px-4 py-3 font-medium">Email / SĐT</th>
+                      <th className="px-4 py-3 font-medium">Tỉnh/thành</th>
+                      <th className="px-4 py-3 font-medium">KYC</th>
+                      {mode === 'review' ? <th className="px-4 py-3 font-medium">Lý do cần duyệt</th> : <th className="px-4 py-3 font-medium">Tài khoản</th>}
+                      <th className="px-4 py-3 font-medium">{mode === 'review' ? 'Ngày tạo' : 'Đăng nhập cuối'}</th>
+                      <th className="px-4 py-3" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y">
-                    {filteredUsers.map((user) => (
-                      <tr key={user.id} className="hover:bg-gray-50 transition">
-                        <td className="px-6 py-4 text-sm">
-                          <div className="font-medium text-gray-900">
-                            {user.firstName} {user.lastName}
-                          </div>
+                  <tbody className="divide-y divide-gray-100">
+                    {data.items.map(u => (
+                      <tr key={u.id} className="cursor-pointer hover:bg-gray-50" onClick={() => router.push(`/admin/users/${u.id}`)}>
+                        <td className="px-4 py-3 font-medium text-gray-900">{fullName(u)}</td>
+                        <td className="px-4 py-3 text-gray-600">
+                          <div>{u.email || '—'}</div>
+                          {u.phone && <div className="text-xs text-gray-500">{u.phone}</div>}
                         </td>
-                        <td className="px-6 py-4 text-sm text-gray-600">{user.email || '-'}</td>
-                        <td className="px-6 py-4 text-sm text-gray-600">{user.phone || '-'}</td>
-                        <td className="px-6 py-4 text-sm">
-                          <span
-                            className={`inline-block px-3 py-1 text-xs font-medium rounded-full ${getKycStatusColor(
-                              user.kycStatus
-                            )}`}
-                          >
-                            {user.kycStatus || 'pending'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-sm">
-                          <div className="flex items-center space-x-2">
-                            <div
-                              className={`w-2 h-2 rounded-full ${
-                                user.isActive ? 'bg-green-500' : 'bg-gray-300'
-                              }`}
-                            />
-                            <span className="text-gray-600">
-                              {user.isActive ? 'Hoạt động' : 'Không hoạt động'}
-                            </span>
-                            {user.isLocked && (
-                              <span className="text-red-600 text-xs">(Bị khóa)</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600">
-                          {user.lastLoginAt
-                            ? formatDate(user.lastLoginAt)
-                            : 'Chưa từng'}
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          <Link
-                            href={`/admin/users/${user.id}`}
-                            className="inline-flex items-center text-blue-600 hover:text-blue-800 transition"
-                          >
-                            <ChevronRight className="w-4 h-4" />
+                        <td className="px-4 py-3 text-gray-700">{u.provinceCode ? names.get(u.provinceCode) ?? u.provinceCode : <span className="text-gray-400">Chưa xác định</span>}</td>
+                        <td className="px-4 py-3"><div className="flex flex-wrap gap-1.5"><KycBadge status={u.kycStatus} step={u.kycStep} /><ReviewBadge status={u.reviewStatus} />{u.integrityStatus === 'tampered' && <Badge tone="red">Dữ liệu bị sửa</Badge>}</div></td>
+                        {mode === 'review' ? (
+                          <td className="px-4 py-3"><div className="flex flex-wrap gap-1.5">{(u.reviewReasons ?? []).map(r => <Badge key={r} tone="orange">{REVIEW_REASON_LABEL[r] ?? r}</Badge>)}</div></td>
+                        ) : (
+                          <td className="px-4 py-3"><AccountBadge isActive={u.isActive} isLocked={u.isLocked} /></td>
+                        )}
+                        <td className="px-4 py-3 text-gray-600">{formatDateTime(mode === 'review' ? u.createdAt : u.lastLoginAt)}</td>
+                        <td className="px-4 py-3 text-right">
+                          <Link href={`/admin/users/${u.id}`} onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-800">
+                            {mode === 'review' ? 'Duyệt' : 'Chi tiết'}<ChevronRight className="h-4 w-4" />
                           </Link>
                         </td>
                       </tr>
@@ -263,9 +153,11 @@ export default function AdminUsersPage() {
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
-        )}
+              <Pagination page={data.page} pages={data.pages} total={data.total} limit={data.limit}
+                onPage={p => update({ page: p })} onLimit={l => update({ limit: l })} />
+            </>
+          )}
+        </div>
       </div>
     </AdminLayout>
   );

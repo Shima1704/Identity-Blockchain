@@ -1,0 +1,13 @@
+venv
+.env
+.env.*
+!.env.example
+__pycache__
+**/__pycache__
+.pytest_cache
+.eval_cache
+test_cards
+uploads
+models/*.onnx
+tests
+scripts

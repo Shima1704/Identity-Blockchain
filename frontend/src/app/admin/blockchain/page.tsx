@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import AdminBlockchainPage from '@/components/admin/AdminBlockchainPage';
 
 export const metadata: Metadata = {
-  title: 'Blockchain Records - Admin Dashboard',
+  title: 'Bản ghi Blockchain – VNChain',
   description: 'View all blockchain records and DID information',
 };
 

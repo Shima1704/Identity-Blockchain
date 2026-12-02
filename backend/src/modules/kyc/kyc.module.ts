@@ -6,12 +6,14 @@ import { KycService } from './kyc.service';
 import { Identity } from '../../database/entities/identity.entity';
 import { User } from '../../database/entities/user.entity';
 import { BlockchainModule } from '../../blockchain/blockchain.module';
+import { IntegrityModule } from '../integrity/integrity.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Identity, User]),
     HttpModule,
     BlockchainModule,
+    IntegrityModule,
   ],
   controllers: [KycController],
   providers: [KycService],

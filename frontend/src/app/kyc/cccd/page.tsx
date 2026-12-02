@@ -17,7 +17,10 @@ import {
   ImagePlus,
   X,
   AlertCircle,
+  PencilLine,
 } from "lucide-react";
+import { CCCD_FIELDS, OCR_FIELD_LABELS, toForm, validateField, type CCCDField, type CCCDForm } from "@/utils/cccdFields";
+import { getErrorMessage } from "@/utils/error";
 
 /* ─────────────────────────────────────────
    Types
@@ -31,14 +34,67 @@ interface CardState {
   error: string | null;
 }
 
-interface ExtractedInfo {
-  id: string;
-  name: string;
-  dob: string;
-  gender: string;
-  hometown: string;
-  address: string;
-  expiry: string;
+/* ─────────────────────────────────────────
+   Review form: the user checks every OCR field and fixes misreads
+───────────────────────────────────────── */
+function ReviewForm({ ocr, form, onChange }: {
+  ocr: APICCCDData;
+  form: CCCDForm;
+  onChange: (field: CCCDField, value: string) => void;
+}) {
+  const inputClass = (error: string | null) =>
+    `w-full rounded-lg bg-black border px-3 py-2 text-sm text-white placeholder-white/20 outline-none transition-colors focus:border-white/40 ${error ? "border-red-500/60" : "border-white/10"}`;
+
+  return (
+    <div className="divide-y divide-white/5">
+      {CCCD_FIELDS.map(field => {
+        const original = (ocr[field] ?? "").trim();
+        const edited = form[field].trim() !== original;
+        const error = validateField(field, form[field]);
+        const multiline = field === "address" || field === "hometown";
+        return (
+          <div key={field} className="px-5 py-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={`f-${field}`} className="text-xs text-white/50">{OCR_FIELD_LABELS[field]}</label>
+              {edited && (
+                <div className="flex items-center gap-2">
+                  <span className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400">
+                    <PencilLine size={10} /> Đã sửa
+                  </span>
+                  <button type="button" onClick={() => onChange(field, original)} className="text-[10px] text-white/40 underline hover:text-white/70">
+                    Khôi phục
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {field === "gender" ? (
+              <div className="grid grid-cols-2 gap-2">
+                {["Nam", "Nữ"].map(g => (
+                  <button key={g} type="button" onClick={() => onChange(field, g)}
+                    className={`rounded-lg border py-2 text-sm transition-colors ${form.gender === g ? "border-white bg-white text-black font-semibold" : "border-white/10 bg-black text-white/60 hover:bg-white/5"}`}>
+                    {g}
+                  </button>
+                ))}
+              </div>
+            ) : multiline ? (
+              <textarea id={`f-${field}`} rows={2} value={form[field]} onChange={e => onChange(field, e.target.value)}
+                className={`${inputClass(error)} resize-none`} />
+            ) : (
+              <input id={`f-${field}`} value={form[field]} onChange={e => onChange(field, e.target.value)}
+                inputMode={field === "full_name" ? "text" : "numeric"}
+                maxLength={field === "cccd_number" ? 12 : field === "dob" || field === "expiry" ? 10 : 100}
+                placeholder={field === "dob" || field === "expiry" ? "dd/mm/yyyy" : undefined}
+                className={`${inputClass(error)} ${field === "full_name" ? "uppercase" : ""} ${field === "cccd_number" ? "font-mono tracking-wider" : ""}`} />
+            )}
+
+            {error && <p className="text-[11px] text-red-400">{error}</p>}
+            {edited && original && <p className="text-[11px] text-white/30">OCR đọc được: <span className="text-white/50">{original}</span></p>}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /* ─────────────────────────────────────────
@@ -137,7 +193,7 @@ function CCCDCard({
                   <ImagePlus size={13} /> Tải lên
                 </button>
               </div>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,application/pdf" className="hidden" onChange={handleFile} />
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden" onChange={handleFile} />
             </motion.div>
           )}
 
@@ -291,12 +347,21 @@ export default function CCCDPage() {
   const [front, setFront] = useState<CardState>({ stage: "idle", preview: null, error: null });
   const [back, setBack]   = useState<CardState>({ stage: "idle", preview: null, error: null });
   const [cameraOpen, setCameraOpen] = useState<Side | null>(null);
-  const [extracted, setExtracted]   = useState<ExtractedInfo | null>(null);
+  const [ocr, setOcr]               = useState<APICCCDData | null>(null);
+  const [form, setForm]             = useState<CCCDForm | null>(null);
   const [apiWarning, setApiWarning] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const bothDone = front.stage === "done" && back.stage === "done";
+  const formValid = !!form && CCCD_FIELDS.every(f => validateField(f, form[f]) === null);
+  const editedCount = ocr && form ? CCCD_FIELDS.filter(f => form[f].trim() !== (ocr[f] ?? "").trim()).length : 0;
+
+  const updateField = (field: CCCDField, value: string) => {
+    setConfirmError(null);
+    setForm(f => f && { ...f, [field]: field === "full_name" ? value.toUpperCase() : value });
+  };
 
   /* ── Real OCR call for front; back just previews ── */
   const processImage = async (side: Side, dataUrl: string, file?: File) => {
@@ -316,15 +381,8 @@ export default function CCCDPage() {
       if (!file) throw new Error("File not available");
       const resp = await kycApi.scanCCCD(file);
       const d    = resp.data.data;
-      setExtracted({
-        id:       d.cccd_number,
-        name:     d.full_name,
-        dob:      d.dob,
-        gender:   d.gender,
-        hometown: d.hometown,
-        address:  d.address,
-        expiry:   d.expiry,
-      });
+      setOcr(d);
+      setForm(toForm(d));
       if (resp.data.warning) setApiWarning(resp.data.warning);
       set(s => ({ ...s, stage: "done" }));
     } catch (err: any) {
@@ -357,14 +415,25 @@ export default function CCCDPage() {
   const handleRetake = (side: Side) => {
     const set = side === "front" ? setFront : setBack;
     set({ stage: "idle", preview: null, error: null });
-    if (side === "front") { setExtracted(null); setApiWarning(null); }
+    if (side === "front") { setOcr(null); setForm(null); setApiWarning(null); setConfirming(false); }
   };
 
   const handleConfirm = async () => {
+    if (!form || !formValid) return;
     setSubmitting(true);
-    // Chỉ chuyển sang bước xác nhận mặt, không gọi complete
-    // complete() sẽ được gọi sau khi xác nhận khuôn mặt thành công
-    window.location.href = "/kyc/face";
+    setConfirmError(null);
+    try {
+      await kycApi.confirmCCCD({
+        ...form,
+        full_name: form.full_name.trim(),
+        hometown:  form.hometown.trim(),
+        address:   form.address.trim(),
+      });
+      window.location.href = "/kyc/face";
+    } catch (err) {
+      setConfirmError(getErrorMessage(err, "Không lưu được thông tin CCCD"));
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -425,7 +494,7 @@ export default function CCCDPage() {
           <div className="space-y-2">
             <p className="text-xs text-white/30 uppercase tracking-widest">Định dạng hỗ trợ</p>
             <div className="flex gap-2">
-              {["JPEG", "PNG", "PDF"].map(f => (
+              {["JPEG", "PNG"].map(f => (
                 <span key={f} className="rounded-lg bg-white/10 px-3 py-1 text-xs text-white/60 font-mono">{f}</span>
               ))}
               <span className="rounded-lg bg-white/10 px-3 py-1 text-xs text-white/60">tối đa 10MB</span>
@@ -467,7 +536,7 @@ export default function CCCDPage() {
                 />
 
                 {/* Status */}
-                {bothDone && extracted && (
+                {bothDone && form && (
                   <motion.div
                     initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
                     className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-4 space-y-2"
@@ -478,12 +547,12 @@ export default function CCCDPage() {
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                       {[
-                        ["Số CCCD", extracted.id ?? ""],
-                        ["Họ tên",  extracted.name ?? ""],
-                        ["Ngày sinh", extracted.dob ?? ""],
-                        ["Giới tính", extracted.gender ?? ""],
-                        ["Quê quán", extracted.hometown ?? ""],
-                        ["Hết hạn",  extracted.expiry ?? ""],
+                        ["Số CCCD", form.cccd_number],
+                        ["Họ tên",  form.full_name],
+                        ["Ngày sinh", form.dob],
+                        ["Giới tính", form.gender],
+                        ["Quê quán", form.hometown],
+                        ["Hết hạn",  form.expiry],
                       ].map(([k, v]) => (
                         <div key={k}>
                           <p className="text-xs text-white/30">{k}</p>
@@ -516,46 +585,46 @@ export default function CCCDPage() {
             )}
 
             {/* ── Confirm view ── */}
-            {confirming && extracted && (
+            {confirming && ocr && form && (
               <motion.div key="confirm" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
                 <div className="rounded-2xl bg-[#1A1A1A] border border-white/5 overflow-hidden">
                   <div className="px-5 py-4 border-b border-white/5">
                     <p className="text-sm font-medium text-white">Xác nhận thông tin CCCD</p>
-                    <p className="text-xs text-white/40 mt-0.5">Kiểm tra lại trước khi chuyển sang bước tiếp theo</p>
+                    <p className="text-xs text-white/40 mt-0.5">
+                      Đối chiếu với thẻ của bạn. Nếu hệ thống đọc sai, hãy sửa trực tiếp trong ô.
+                    </p>
                   </div>
-                  <div className="divide-y divide-white/5">
-                    {[
-                      ["Số CCCD",      extracted.id       ?? ""],
-                      ["Họ và tên",    extracted.name     ?? ""],
-                      ["Ngày sinh",    extracted.dob      ?? ""],
-                      ["Giới tính",    extracted.gender   ?? ""],
-                      ["Quê quán",     extracted.hometown ?? ""],
-                      ["Địa chỉ",      extracted.address  ?? ""],
-                      ["Ngày hết hạn", extracted.expiry   ?? ""],
-                    ].map(([k, v]) => (
-                      <div key={k} className="flex items-center justify-between px-5 py-3">
-                        <span className="text-xs text-white/40">{k}</span>
-                        <span className="text-sm text-white font-medium text-right max-w-[60%] truncate">{v}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <ReviewForm ocr={ocr} form={form} onChange={updateField} />
                 </div>
 
+                {editedCount > 0 && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-4 py-3">
+                    <p className="text-amber-400 text-xs leading-relaxed">
+                      Bạn đã sửa {editedCount} trường. Các trường sửa tay được ghi lại để quản trị viên đối chiếu với ảnh CCCD.
+                    </p>
+                  </div>
+                )}
+
+                {confirmError && (
+                  <div className="rounded-xl bg-red-500/10 border border-red-500/20 px-4 py-3">
+                    <p className="text-red-400 text-xs">{confirmError}</p>
+                  </div>
+                )}
+
                 <p className="text-center text-xs text-white/30 leading-relaxed">
-                  Thông tin sẽ được mã hóa và lưu trữ an toàn trên Blockchain.
-                  Ảnh CCCD sẽ bị xóa ngay sau khi xác minh.
+                  Thông tin sẽ được mã hóa trước khi lưu; Blockchain chỉ lưu mã băm.
                 </p>
 
                 <div className="grid grid-cols-2 gap-3">
                   <button
-                    onClick={() => setConfirming(false)}
+                    onClick={() => { setConfirming(false); handleRetake("front"); }}
                     className="h-12 rounded-xl border border-white/10 bg-black text-white/70 text-sm font-medium hover:bg-white/5 transition-all flex items-center justify-center gap-2"
                   >
                     <RotateCcw size={13} /> Chụp lại
                   </button>
                   <button
                     onClick={handleConfirm}
-                    disabled={submitting}
+                    disabled={submitting || !formValid}
                     className="h-12 rounded-xl bg-white text-black text-sm font-semibold hover:bg-white/90 active:scale-[0.98] transition-all disabled:opacity-60 flex items-center justify-center gap-2"
                   >
                     {submitting

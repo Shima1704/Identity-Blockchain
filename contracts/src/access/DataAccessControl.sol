@@ -1,194 +1,134 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
-import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 
-contract DataAccessControl is
-    Initializable,
-    AccessControlUpgradeable,
-    UUPSUpgradeable
-{
-    bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");
+/// @title VNChain data access policies
+/// @notice Records which verifier may read which identity fields of a subject, and until when.
+/// @dev Policies are written by the backend (OPERATOR_ROLE) after the subject consents off-chain.
+///      Fields are a bitmask over `Field`, e.g. (1 << uint8(Field.FullName)) | (1 << uint8(Field.Dob)).
+contract DataAccessControl is Initializable, AccessControlUpgradeable, UUPSUpgradeable {
+    bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
 
-    struct AccessPolicy {
-        string   subjectDID;
-        string   verifierDID;
-        string[] allowedFields;   // ["full_name", "dob", "nationality", ...]
-        string   purpose;
-        uint256  grantedAt;
-        uint256  expiresAt;       // 0 = không hết hạn
-        bool     isActive;
+    enum Field { FullName, Dob, Gender, Hometown, Address, Nationality, CccdNumber, CccdExpiry, KycStatus, KycScore }
+
+    uint16 public constant ALL_FIELDS = uint16((1 << (uint8(type(Field).max) + 1)) - 1);
+
+    /// @dev One storage slot.
+    struct Policy {
+        uint16 fields;
+        uint64 grantedAt;
+        uint64 expiresAt; // 0 = never expires
+        bool active;
     }
 
-    mapping(bytes32 => AccessPolicy) private _policies;
-
-    mapping(string => string[])      private _subjectVerifiers;
-
-    string[] public validFields;
+    mapping(bytes32 policyKey => Policy) private _policies;
+    mapping(bytes32 subjectKey => string[]) private _subjectVerifiers;
+    mapping(bytes32 policyKey => bool) private _listed;
 
     event AccessGranted(
-        string  indexed subjectDID,
-        string  indexed verifierDID,
-        string[]        allowedFields,
-        string          purpose,
-        uint256         expiresAt,
-        uint256         timestamp
+        string indexed subjectDID, string indexed verifierDID, uint16 fields, string purpose, uint64 expiresAt
     );
+    event AccessRevoked(string indexed subjectDID, string indexed verifierDID);
 
-    event AccessRevoked(
-        string indexed subjectDID,
-        string indexed verifierDID,
-        uint256        timestamp
-    );
-
-    event AccessChecked(
-        string indexed subjectDID,
-        string indexed verifierDID,
-        bool           granted,
-        uint256        timestamp
-    );
-
-    modifier validDID(string calldata did) {
-        require(bytes(did).length > 10, "Access: invalid DID");
-        _;
-    }
+    error EmptyDID();
+    error InvalidFields();
+    error ExpiryInPast();
+    error PolicyNotActive();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
-    constructor() { _disableInitializers(); }
+    constructor() {
+        _disableInitializers();
+    }
 
-    function initialize(address admin) public initializer {
+    function initialize(address admin, address operator) external initializer {
         __AccessControl_init();
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
-        _grantRole(ADMIN_ROLE,         admin);
-
-        // Khởi tạo danh sách trường hợp lệ
-        validFields = [
-            "full_name", "dob", "gender", "hometown",
-            "address", "nationality", "cccd_number",
-            "cccd_expiry", "kyc_status", "kyc_score"
-        ];
+        _grantRole(OPERATOR_ROLE, operator);
     }
 
-    
     function grantAccess(
-        string   calldata subjectDID,
-        string   calldata verifierDID,
-        string[] calldata allowedFields,
-        string   calldata purpose,
-        uint256           expiresAt
-    )
-        external
-        validDID(subjectDID)
-        validDID(verifierDID)
-    {
-        require(allowedFields.length > 0,     "Access: no fields specified");
-        require(allowedFields.length <= 10,   "Access: too many fields");
-        require(
-            expiresAt == 0 || expiresAt > block.timestamp,
-            "Access: expiry in past"
-        );
-
-        bytes32 key = _policyKey(subjectDID, verifierDID);
-
-        if (!_policies[key].isActive) {
-            _subjectVerifiers[subjectDID].push(verifierDID);
-        }
-
-        _policies[key] = AccessPolicy({
-            subjectDID:    subjectDID,
-            verifierDID:   verifierDID,
-            allowedFields: allowedFields,
-            purpose:       purpose,
-            grantedAt:     block.timestamp,
-            expiresAt:     expiresAt,
-            isActive:      true
-        });
-
-        emit AccessGranted(subjectDID, verifierDID, allowedFields, purpose, expiresAt, block.timestamp);
-    }
-
-
-    function revokeAccess(
-        string calldata subjectDID,
-        string calldata verifierDID
-    )
-        external
-        validDID(subjectDID)
-    {
-        bytes32 key = _policyKey(subjectDID, verifierDID);
-        require(_policies[key].isActive, "Access: policy not found or inactive");
-
-        _policies[key].isActive = false;
-
-        emit AccessRevoked(subjectDID, verifierDID, block.timestamp);
-    }
-
-
-    function hasAccess(
         string calldata subjectDID,
         string calldata verifierDID,
-        string calldata field
-    )
-        external view
+        uint16 fields,
+        string calldata purpose,
+        uint64 expiresAt
+    ) external onlyRole(OPERATOR_ROLE) {
+        if (bytes(subjectDID).length == 0 || bytes(verifierDID).length == 0) revert EmptyDID();
+        if (fields == 0 || fields & ~ALL_FIELDS != 0) revert InvalidFields();
+        if (expiresAt != 0 && expiresAt <= block.timestamp) revert ExpiryInPast();
+
+        bytes32 key = _policyKey(subjectDID, verifierDID);
+        _policies[key] = Policy({fields: fields, grantedAt: uint64(block.timestamp), expiresAt: expiresAt, active: true});
+        if (!_listed[key]) {
+            _listed[key] = true;
+            _subjectVerifiers[keccak256(bytes(subjectDID))].push(verifierDID);
+        }
+
+        emit AccessGranted(subjectDID, verifierDID, fields, purpose, expiresAt);
+    }
+
+    function revokeAccess(string calldata subjectDID, string calldata verifierDID) external onlyRole(OPERATOR_ROLE) {
+        Policy storage p = _policies[_policyKey(subjectDID, verifierDID)];
+        if (!p.active) revert PolicyNotActive();
+        p.active = false;
+        emit AccessRevoked(subjectDID, verifierDID);
+    }
+
+    function hasAccess(string calldata subjectDID, string calldata verifierDID, Field field)
+        external
+        view
         returns (bool)
     {
-        bytes32 key = _policyKey(subjectDID, verifierDID);
-        AccessPolicy storage policy = _policies[key];
-
-        if (!policy.isActive) return false;
-        if (policy.expiresAt > 0 && block.timestamp > policy.expiresAt) return false;
-
-        for (uint i = 0; i < policy.allowedFields.length; i++) {
-            if (keccak256(bytes(policy.allowedFields[i])) == keccak256(bytes(field))) {
-                return true;
-            }
-        }
-        return false;
+        Policy memory p = _policies[_policyKey(subjectDID, verifierDID)];
+        return _isLive(p) && (p.fields & (uint16(1) << uint8(field))) != 0;
     }
 
-    function getActiveVerifiers(string calldata subjectDID)
-        external view
-        returns (string[] memory activeVerifiers, string[][] memory fieldsList)
-    {
-        string[] storage allVerifiers = _subjectVerifiers[subjectDID];
-        uint256 count = 0;
-
-        // Đếm active verifiers
-        for (uint i = 0; i < allVerifiers.length; i++) {
-            bytes32 key = _policyKey(subjectDID, allVerifiers[i]);
-            AccessPolicy storage p = _policies[key];
-            if (p.isActive && (p.expiresAt == 0 || block.timestamp <= p.expiresAt)) {
-                count++;
-            }
-        }
-
-        activeVerifiers = new string[](count);
-        fieldsList      = new string[][](count);
-        uint256 idx = 0;
-
-        for (uint i = 0; i < allVerifiers.length; i++) {
-            bytes32 key = _policyKey(subjectDID, allVerifiers[i]);
-            AccessPolicy storage p = _policies[key];
-            if (p.isActive && (p.expiresAt == 0 || block.timestamp <= p.expiresAt)) {
-                activeVerifiers[idx] = allVerifiers[i];
-                fieldsList[idx]      = p.allowedFields;
-                idx++;
-            }
-        }
+    /// @notice Implementation version, bumped on every upgrade.
+    function version() external pure returns (string memory) {
+        return "1.1.0";
     }
 
-    function getPolicy(string calldata subjectDID, string calldata verifierDID)
-        external view
-        returns (AccessPolicy memory)
-    {
+    function getPolicy(string calldata subjectDID, string calldata verifierDID) external view returns (Policy memory) {
         return _policies[_policyKey(subjectDID, verifierDID)];
     }
 
-    function _policyKey(string memory a, string memory b) internal pure returns (bytes32) {
-        return keccak256(abi.encodePacked(a, "|", b));
+    /// @return verifiers Verifiers with a live policy for the subject.
+    /// @return fields The field bitmask granted to each of them.
+    function getActiveVerifiers(string calldata subjectDID)
+        external
+        view
+        returns (string[] memory verifiers, uint16[] memory fields)
+    {
+        string[] storage all = _subjectVerifiers[keccak256(bytes(subjectDID))];
+        uint256 n = all.length;
+        verifiers = new string[](n);
+        fields = new uint16[](n);
+        uint256 count;
+        for (uint256 i; i < n; ++i) {
+            Policy memory p = _policies[_policyKey(subjectDID, all[i])];
+            if (_isLive(p)) {
+                verifiers[count] = all[i];
+                fields[count] = p.fields;
+                ++count;
+            }
+        }
+        // Shrink both arrays to the number of live policies (only lowers the length).
+        assembly ("memory-safe") {
+            mstore(verifiers, count)
+            mstore(fields, count)
+        }
     }
 
-    function _authorizeUpgrade(address) internal override onlyRole(ADMIN_ROLE) {}
+    function _isLive(Policy memory p) private view returns (bool) {
+        return p.active && (p.expiresAt == 0 || block.timestamp <= p.expiresAt);
+    }
+
+    function _policyKey(string memory subjectDID, string memory verifierDID) private pure returns (bytes32) {
+        return keccak256(abi.encode(subjectDID, verifierDID));
+    }
+
+    function _authorizeUpgrade(address) internal override onlyRole(DEFAULT_ADMIN_ROLE) {}
 }

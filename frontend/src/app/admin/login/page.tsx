@@ -2,8 +2,8 @@ import { Metadata } from 'next';
 import AdminLoginPage from '@/components/admin/AdminLoginPage';
 
 export const metadata: Metadata = {
-  title: 'Admin Login - Blockchain Identity',
-  description: 'Admin dashboard login page',
+  title: 'Đăng nhập quản trị – VNChain',
+  description: 'Đăng nhập trang quản trị VNChain',
 };
 
 export default function LoginPage() {

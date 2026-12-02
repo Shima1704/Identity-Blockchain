@@ -13,7 +13,7 @@ NC='\033[0m' # No Color
 
 echo -e "${YELLOW}1. Testing Backend Connection...${NC}"
 if ! curl -s -f http://localhost:3000/api 2>/dev/null; then
-    echo -e "${RED}❌ Backend not running on port 3000${NC}"
+    echo -e "${RED} Backend not running on port 3000${NC}"
     echo "Start backend with: npm run dev"
     exit 1
 fi
@@ -35,11 +35,11 @@ echo "$LOGIN_RESPONSE" | jq '.'
 TOKEN=$(echo "$LOGIN_RESPONSE" | jq -r '.access_token' 2>/dev/null)
 
 if [ -z "$TOKEN" ] || [ "$TOKEN" == "null" ]; then
-    echo -e "${RED}❌ Login failed - no token received${NC}"
+    echo -e "${RED} Login failed - no token received${NC}"
     exit 1
 fi
 
-echo -e "${GREEN}✅ Login successful${NC}"
+echo -e "${GREEN} Login successful${NC}"
 echo ""
 
 echo -e "${YELLOW}3. Testing Dashboard Endpoint...${NC}"

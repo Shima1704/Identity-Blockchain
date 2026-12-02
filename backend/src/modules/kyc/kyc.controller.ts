@@ -1,10 +1,10 @@
 import {
-  Controller, Post, Get, UseGuards,
-  UseInterceptors, UploadedFile, HttpCode, HttpStatus,
+  Controller, Post, Get, UseGuards, Body,
+  UseInterceptors, UploadedFile, UploadedFiles, HttpCode, HttpStatus,
   Param, Res, BadRequestException, ForbiddenException, NotFoundException,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage, memoryStorage } from 'multer';
 import { extname, join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -19,26 +19,30 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../../database/entities/user.entity';
 import { CCCDData } from './kyc.types';
+import { ConfirmCCCDDto, VerifyFaceDto } from './kyc.dto';
+import { ensureUploadsDir, uploadsDir } from '../../common/uploads';
 
 const multerStorage = diskStorage({
-  destination: join(process.cwd(), 'src', 'uploads', 'cccd'),
+  destination: (_req, _file, cb) => cb(null, ensureUploadsDir('cccd')),
   filename: (_req, file, cb) => {
     cb(null, `${uuidv4()}${extname(file.originalname)}`);
   },
 });
 
-const faceStorage = diskStorage({
-  destination: join(process.cwd(), 'src', 'uploads', 'faces'),
-  filename: (_req, file, cb) => {
-    cb(null, `selfie_${uuidv4()}${extname(file.originalname)}`);
-  },
-});
+const imageFilter = (_req, file, cb) => {
+  if (['image/jpeg', 'image/png'].includes(file.mimetype)) cb(null, true);
+  else cb(new BadRequestException('Chỉ chấp nhận ảnh JPEG hoặc PNG'), false);
+};
+
+const photoFilter = (_req, file, cb) => {
+  if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) cb(null, true);
+  else cb(new BadRequestException('Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP'), false);
+};
 
 const fileFilter = (_req, file, cb) => {
-  const allowed = ['.jpg', '.jpeg', '.png', '.pdf'];
   const ext = extname(file.originalname).toLowerCase();
-  if (allowed.includes(ext)) cb(null, true);
-  else cb(new Error('Chỉ chấp nhận file JPEG, PNG hoặc PDF'), false);
+  if (['image/jpeg', 'image/png'].includes(file.mimetype) && ['.jpg', '.jpeg', '.png'].includes(ext)) cb(null, true);
+  else cb(new BadRequestException('Chỉ chấp nhận ảnh JPG hoặc PNG'), false);
 };
 
 @ApiTags('KYC')
@@ -65,22 +69,43 @@ export class KycController {
     return this.kycService.scanCCCD(file, user.id);
   }
 
+  @Post('cccd/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Xác nhận (và sửa nếu OCR sai) thông tin CCCD — Bước 1b' })
+  @ApiResponse({ status: 200, description: 'Đã lưu thông tin; trả về danh sách trường người dùng đã sửa' })
+  async confirmCCCD(@Body() dto: ConfirmCCCDDto, @CurrentUser() user: User) {
+    return this.kycService.confirmCCCD(user.id, dto);
+  }
+
+  @Post('face/challenge')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cấp thử thách liveness (nonce + 2 hành động ngẫu nhiên) — Bước 2a' })
+  async faceChallenge(@CurrentUser() user: User) {
+    return this.kycService.createFaceChallenge(user.id);
+  }
+
   @Post('face/verify')
-  @ApiOperation({ summary: 'Xác minh khuôn mặt — Bước 2' })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Xác minh liveness + so khớp khuôn mặt với CCCD — Bước 2b' })
   @ApiConsumes('multipart/form-data')
-  @ApiBody({ schema: { type: 'object', properties: { selfie: { type: 'string', format: 'binary' } } } })
+  @ApiBody({ schema: { type: 'object', properties: {
+    selfie:       { type: 'string', format: 'binary', description: 'Ảnh nhìn thẳng' },
+    frames:       { type: 'array', items: { type: 'string', format: 'binary' }, description: 'Một ảnh cho mỗi hành động' },
+    frame_labels: { type: 'string', example: 'smile,turn_left' },
+    nonce:        { type: 'string' },
+  } } })
   @ApiResponse({ status: 200, description: 'Khuôn mặt khớp với CCCD' })
   @ApiResponse({ status: 400, description: 'Khuôn mặt không khớp hoặc liveness thất bại' })
-  @UseInterceptors(FileInterceptor('selfie', {
-    storage: faceStorage,
-    fileFilter,
-    limits: { fileSize: 10 * 1024 * 1024 },
-  }))
+  @UseInterceptors(FileFieldsInterceptor(
+    [{ name: 'selfie', maxCount: 1 }, { name: 'frames', maxCount: 3 }],
+    { storage: memoryStorage(), fileFilter: imageFilter, limits: { fileSize: 5 * 1024 * 1024 } },
+  ))
   async verifyFace(
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFiles() files: { selfie?: Express.Multer.File[]; frames?: Express.Multer.File[] },
+    @Body() body: VerifyFaceDto,
     @CurrentUser() user: User,
   ) {
-    return this.kycService.verifyFace(file, user.id);
+    return this.kycService.verifyFace(files?.selfie?.[0], files?.frames ?? [], body.nonce, body.frame_labels, user.id);
   }
 
   @Post('complete')
@@ -89,6 +114,37 @@ export class KycController {
   @ApiResponse({ status: 200, description: 'KYC hoàn tất, DID đã được tạo' })
   async complete(@CurrentUser() user: User) {
     return this.kycService.completeKYC(user.id);
+  }
+
+  @Post('card-photo')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Tải ảnh thẻ: kiểm tra chất lượng, so khớp với CCCD, cắt 3:4 (chờ xác nhận)' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { photo: { type: 'string', format: 'binary' } } } })
+  @ApiResponse({ status: 200, description: 'Ảnh hợp lệ, trả về ảnh đã cắt để xem trước' })
+  @ApiResponse({ status: 400, description: 'Ảnh không đạt yêu cầu hoặc không khớp với CCCD' })
+  @UseInterceptors(FileInterceptor('photo', {
+    storage: memoryStorage(), fileFilter: photoFilter, limits: { fileSize: 8 * 1024 * 1024 },
+  }))
+  async uploadCardPhoto(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: User) {
+    return this.kycService.uploadCardPhoto(user.id, file);
+  }
+
+  @Post('card-photo/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Xác nhận ảnh thẻ vừa kiểm tra' })
+  async confirmCardPhoto(@CurrentUser() user: User) {
+    return this.kycService.confirmCardPhoto(user.id);
+  }
+
+  @Get('card-photo')
+  @ApiOperation({ summary: 'Ảnh thẻ của người dùng hiện tại (JPEG)' })
+  async cardPhoto(@CurrentUser() user: User, @Res() res: Response) {
+    const jpeg = await this.kycService.getCardPhoto(user.id);
+    if (!jpeg) throw new NotFoundException('Chưa có ảnh thẻ');
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(jpeg);
   }
 
   @Get('status')
@@ -101,6 +157,12 @@ export class KycController {
   @ApiOperation({ summary: 'Lấy thông tin cá nhân đã giải mã từ CCCD' })
   async profile(@CurrentUser() user: User) {
     return this.kycService.getProfile(user.id);
+  }
+
+  @Get('integrity')
+  @ApiOperation({ summary: 'Kiểm chứng dữ liệu: băm lại hồ sơ và so với mã băm trong DB và trên Blockchain' })
+  async integrity(@CurrentUser() user: User) {
+    return this.kycService.verifyIntegrity(user.id);
   }
 
   @Get('cccd-images/:filename')
@@ -126,7 +188,7 @@ export class KycController {
     }
 
     // 3. Construct file path and check if file exists
-    const filepath = join(process.cwd(), 'src', 'uploads', 'cccd', filename);
+    const filepath = uploadsDir('cccd', filename);
     if (!fs.existsSync(filepath)) {
       throw new NotFoundException('Image file not found');
     }

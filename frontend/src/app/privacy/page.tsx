@@ -10,7 +10,7 @@ const sections = [
     content: `VNChain thu thập các thông tin cá nhân cần thiết để thực hiện định danh số, bao gồm:
 
 • Thông tin từ Căn cước công dân (CCCD): họ tên, ngày sinh, giới tính, số CCCD, quê quán, địa chỉ thường trú, ngày hết hạn và ảnh chân dung.
-• Dữ liệu sinh trắc học: ảnh khuôn mặt được thu thập trong quá trình xác nhận liveness và face matching. Dữ liệu này chỉ được sử dụng để so khớp với ảnh trên CCCD và bị xóa ngay sau khi hoàn tất xác minh.
+• Dữ liệu sinh trắc học: ảnh khuôn mặt được thu thập khi kiểm tra người thật và so khớp khuôn mặt. Dữ liệu này chỉ được sử dụng để so khớp với ảnh trên CCCD và bị xóa ngay sau khi hoàn tất xác minh.
 • Thông tin tài khoản: số điện thoại, địa chỉ email (nếu có), mật khẩu đã được mã hóa.
 • Dữ liệu giao dịch Blockchain: mã DID, transaction hash, thời gian và loại sự kiện được ghi lên chuỗi khối.
 • Thông tin thiết bị: địa chỉ IP, loại thiết bị, hệ điều hành — phục vụ mục đích bảo mật và phát hiện gian lận.

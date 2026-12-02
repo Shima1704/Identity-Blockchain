@@ -1,0 +1,139 @@
+{
+  "date": "2026-11-16 23:52",
+  "pipeline": "YuNet 2023mar -> 5-point alignment 112x112 -> InsightFace buffalo_l w600k_r50 (flip-averaged)",
+  "quality_gate": "selfie face >= 80px and |yaw| <= 0.2 (same as the live system)",
+  "policy": {
+    "match_far": 0.0001,
+    "review_far": 0.01
+  },
+  "theta_high": 0.258,
+  "theta_low": 0.146,
+  "data": {
+    "real_people": 1,
+    "real_genuine_pairs": 0,
+    "simulated_card_people": 1544,
+    "extra_impostor_photos": 3370,
+    "selfies_without_face": 0,
+    "selfies_refused_by_quality_gate": 1418
+  },
+  "calibration_set": {
+    "genuine_pairs": 1791,
+    "impostor_pairs": 3982501,
+    "FAR_at_theta_high (impostor auto-approved)": {
+      "rate": 9.566852588360932e-05,
+      "ci95": [
+        8.653266709203628e-05,
+        0.0001057688191485473
+      ],
+      "errors": 381,
+      "n": 3982501
+    },
+    "FAR_at_theta_low (impostor not auto-rejected)": {
+      "rate": 0.009625860734247147,
+      "ci95": [
+        0.009530437286149997,
+        0.009722230230807932
+      ],
+      "errors": 38335,
+      "n": 3982501
+    },
+    "FRR_at_theta_low (genuine rejected)": {
+      "rate": 0.007816862088218872,
+      "ci95": [
+        0.004662003661394096,
+        0.013078614786495676
+      ],
+      "errors": 14,
+      "n": 1791
+    },
+    "genuine_sent_to_review": {
+      "rate": 0.0033500837520938024,
+      "ci95": [
+        0.001536229245697809,
+        0.0072899535216282875
+      ],
+      "errors": 6,
+      "n": 1791
+    },
+    "impostor_sent_to_review": {
+      "rate": 0.009530192208363538,
+      "ci95": [
+        0.009435241965045712,
+        0.00962608868471236
+      ],
+      "errors": 37954,
+      "n": 3982501
+    },
+    "genuine_scores": {
+      "min": -0.05739930644631386,
+      "p1": 0.2352137714624405,
+      "median": 0.5918680429458618
+    },
+    "impostor_scores": {
+      "max": 0.6610264778137207,
+      "p99.99": 0.25717782974243164,
+      "median": 0.004436931572854519
+    }
+  },
+  "held_out_test_set": {
+    "genuine_pairs": 1671,
+    "impostor_pairs": 3895022,
+    "FAR_at_theta_high (impostor auto-approved)": {
+      "rate": 9.83306384405531e-05,
+      "ci95": [
+        8.896389368282812e-05,
+        0.00010868347280646949
+      ],
+      "errors": 383,
+      "n": 3895022
+    },
+    "FAR_at_theta_low (impostor not auto-rejected)": {
+      "rate": 0.009494169737680557,
+      "ci95": [
+        0.00939834528735679,
+        0.009590961743689019
+      ],
+      "errors": 36980,
+      "n": 3895022
+    },
+    "FRR_at_theta_low (genuine rejected)": {
+      "rate": 0.011968880909634948,
+      "ci95": [
+        0.007761218407668882,
+        0.01841534658808952
+      ],
+      "errors": 20,
+      "n": 1671
+    },
+    "genuine_sent_to_review": {
+      "rate": 0.0017953321364452424,
+      "ci95": [
+        0.0006107475872677592,
+        0.005265390191970587
+      ],
+      "errors": 3,
+      "n": 1671
+    },
+    "impostor_sent_to_review": {
+      "rate": 0.009395839099240005,
+      "ci95": [
+        0.00930051000520383,
+        0.009492135942924659
+      ],
+      "errors": 36597,
+      "n": 3895022
+    },
+    "genuine_scores": {
+      "min": -0.08410976082086563,
+      "p1": 0.079429991543293,
+      "median": 0.594668984413147
+    },
+    "impostor_scores": {
+      "max": 0.7684012651443481,
+      "p99.99": 0.257515549659729,
+      "median": 0.004100619815289974
+    }
+  },
+  "real_cccd_genuine_scores": [],
+  "seconds": 413.2
+}

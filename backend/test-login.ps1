@@ -1,88 +1,64 @@
 #!/usr/bin/env pwsh
+# Smoke test for the admin API: login, dashboard, user list.
+# Usage:  ./test-login.ps1 [-ApiUrl http://localhost:3000] [-Username admin]
+# The password is asked for (or read from $env:ADMIN_PASSWORD); it is never stored in this file or printed.
+param(
+    [string]$ApiUrl = "http://localhost:3000",
+    [string]$Username = "admin"
+)
 
-Write-Host "=== Admin Login Test ===" -ForegroundColor Cyan
-Write-Host ""
+Write-Host "=== Admin API smoke test ===" -ForegroundColor Cyan
 
-$ApiUrl = "http://localhost:3000"
-
-# Test 1: Backend Connection
-Write-Host "1. Testing Backend Connection..." -ForegroundColor Yellow
+# 1. Backend reachable (any HTTP answer, even 401/404, means it is up)
+Write-Host "1. Backend connection..." -ForegroundColor Yellow
 try {
-    $response = Invoke-WebRequest -Uri "$ApiUrl/api" -ErrorAction SilentlyContinue
-    Write-Host "✅ Backend is running" -ForegroundColor Green
+    Invoke-WebRequest -Uri "$ApiUrl/api/auth/me" -UseBasicParsing -ErrorAction Stop | Out-Null
+    Write-Host "   Backend is running" -ForegroundColor Green
 } catch {
-    Write-Host "❌ Backend not running on port 3000" -ForegroundColor Red
-    Write-Host "Start backend with: npm run dev"
+    if ($_.Exception.Response) {
+        Write-Host "   Backend is running" -ForegroundColor Green
+    } else {
+        Write-Host "   Backend not reachable at $ApiUrl (start it with: npm run start:dev)" -ForegroundColor Red
+        exit 1
+    }
+}
+
+# 2. Admin login
+$password = $env:ADMIN_PASSWORD
+if (-not $password) {
+    $secure = Read-Host "Admin password for '$Username'" -AsSecureString
+    $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+}
+Write-Host "2. Admin login..." -ForegroundColor Yellow
+try {
+    $body = @{ username = $Username; password = $password } | ConvertTo-Json
+    $login = Invoke-RestMethod -Uri "$ApiUrl/api/admin/login" -Method POST -ContentType "application/json" -Body $body -ErrorAction Stop
+    $headers = @{ Authorization = "Bearer $($login.access_token)" }
+    Write-Host "   Login successful" -ForegroundColor Green
+} catch {
+    Write-Host "   Login failed: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
+} finally {
+    $password = $null
 }
 
-Write-Host ""
-
-# Test 2: Admin Login
-Write-Host "2. Testing Admin Login..." -ForegroundColor Yellow
+# 3. Dashboard
+Write-Host "3. Dashboard..." -ForegroundColor Yellow
 try {
-    $loginResponse = Invoke-WebRequest -Uri "$ApiUrl/api/admin/login" `
-      -Method POST `
-      -Headers @{"Content-Type" = "application/json"} `
-      -Body '{"username":"admin","password":"admin@123"}' `
-      -ErrorAction Stop
-
-    $loginData = $loginResponse.Content | ConvertFrom-Json
-    $token = $loginData.access_token
-
-    Write-Host "Response:" -ForegroundColor Green
-    Write-Host ($loginData | ConvertTo-Json | Out-String)
-    Write-Host "✅ Login successful" -ForegroundColor Green
-
+    $stats = Invoke-RestMethod -Uri "$ApiUrl/api/admin/dashboard" -Headers $headers -ErrorAction Stop
+    Write-Host ($stats | ConvertTo-Json)
 } catch {
-    Write-Host "❌ Login failed" -ForegroundColor Red
-    Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
-    exit 1
+    Write-Host "   Dashboard request failed: $($_.Exception.Message)" -ForegroundColor Red
 }
 
-Write-Host ""
-
-# Test 3: Dashboard
-Write-Host "3. Testing Dashboard Endpoint..." -ForegroundColor Yellow
+# 4. Users
+Write-Host "4. Users list..." -ForegroundColor Yellow
 try {
-    $dashResponse = Invoke-WebRequest -Uri "$ApiUrl/api/admin/dashboard" `
-      -Method GET `
-      -Headers @{"Authorization" = "Bearer $token"} `
-      -ErrorAction Stop
-
-    $dashData = $dashResponse.Content | ConvertFrom-Json
-    Write-Host "Dashboard Stats:" -ForegroundColor Green
-    Write-Host ($dashData | ConvertTo-Json | Out-String)
-
+    $users = Invoke-RestMethod -Uri "$ApiUrl/api/admin/users" -Headers $headers -ErrorAction Stop
+    Write-Host "   Users: $(@($users).Count)" -ForegroundColor Green
 } catch {
-    Write-Host "❌ Dashboard request failed" -ForegroundColor Red
-    Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "   Users request failed: $($_.Exception.Message)" -ForegroundColor Red
 }
 
 Write-Host ""
-
-# Test 4: Users List
-Write-Host "4. Testing Users List..." -ForegroundColor Yellow
-try {
-    $usersResponse = Invoke-WebRequest -Uri "$ApiUrl/api/admin/users" `
-      -Method GET `
-      -Headers @{"Authorization" = "Bearer $token"} `
-      -ErrorAction Stop
-
-    $users = $usersResponse.Content | ConvertFrom-Json
-    Write-Host "Users count: $($users.Length)" -ForegroundColor Green
-
-} catch {
-    Write-Host "❌ Users request failed" -ForegroundColor Red
-    Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
-}
-
-Write-Host ""
-Write-Host "✅ All tests completed!" -ForegroundColor Green
-Write-Host ""
-Write-Host "Your Admin Token:" -ForegroundColor Yellow
-Write-Host "$token"
-Write-Host ""
-Write-Host "Frontend URL: http://localhost:3001/admin/login" -ForegroundColor Cyan
-Write-Host "Username: admin" -ForegroundColor Cyan
-Write-Host "Password: admin@123" -ForegroundColor Cyan
+Write-Host "Done. Admin UI: http://localhost:5173/admin/login" -ForegroundColor Cyan

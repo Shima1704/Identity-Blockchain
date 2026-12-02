@@ -28,7 +28,10 @@ ai-services/.env
 # Uploaded files & user data - ignore all files but keep directories
 backend/src/uploads/cccd/*
 backend/src/uploads/faces/*
+backend/src/uploads/photos/*
 ai-services/uploads/cccd/*
+backend/src/uploads/*/*
+!backend/src/uploads/*/.gitkeep
 
 # Keep upload directories by allowing .gitkeep files
 !backend/src/uploads/cccd/.gitkeep
@@ -100,7 +103,6 @@ dist
 
 # Gatsby files
 .cache/
-public
 
 # Storybook build outputs
 .out
@@ -147,6 +149,10 @@ venv.bak/
 *.pb
 models/*.h5
 models/*.pkl
+models/*.onnx
+**/*.onnx
+ai-services/test_cards/
+ai-services/.eval_cache/
 
 # Docker
 *.tar
@@ -169,3 +175,14 @@ typechain-types/
 *.keystore
 private-keys/
 secrets/
+# Local manager credentials / exports
+*.csv
+# Vercel
+.vercel
+
+# Thesis documents (kept locally, not published)
+/SRS_eKYC_Blockchain*.docx
+/SRS_eKYC_Blockchain*.pdf
+/HLD_eKYC_Blockchain*.docx
+/HLD_eKYC_Blockchain*.pdf
+/CURRENT_WORK_STATUS.md
