@@ -1,5 +1,5 @@
 import axios from "axios";
-import { API_BASE, createRefresher, shouldRetry } from "./session";
+import { API_BASE, DIRECT_API_BASE, createRefresher, shouldRetry } from "./session";
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -31,6 +31,7 @@ api.interceptors.request.use((config) => {
     const token = readToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) config.baseURL = DIRECT_API_BASE;
   return config;
 });
 

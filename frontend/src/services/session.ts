@@ -10,6 +10,12 @@ import axios from "axios";
  */
 export const API_BASE = "";
 
+/**
+ * File uploads skip the proxy (it refuses bodies of a few MB) and go straight to the backend.
+ * They authenticate with the access token only, so they need no cookie.
+ */
+export const DIRECT_API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+
 type Store = { get: () => string | null; set: (data: any) => void };
 
 /**
