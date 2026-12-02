@@ -70,9 +70,31 @@ describe('KycService confirmCCCD', () => {
   });
 
   it('rejects impossible or expired dates', async () => {
+    const unreadDob = setup({ ...cccdDone, cccdDataJson: { ...ocr, dob: '' } });           // OCR could not read it: typed in
+    await expect(unreadDob.service.confirmCCCD(USER, { ...corrected, dob: '31/02/1990' } as any)).rejects.toThrow('Ngày sinh');
+    const expired = setup({ ...cccdDone, cccdDataJson: { ...ocr, expiry: '01/01/2001' } }); // expired card, read correctly
+    await expect(expired.service.confirmCCCD(USER, { ...corrected, expiry: '01/01/2001' } as any)).rejects.toThrow('hết hạn');
+  });
+
+  it('does not let the user change printed card data that OCR read (number, birth date, sex, origin, expiry)', async () => {
+    const changes: Record<string, string> = {
+      cccd_number: '999090000009', dob: '02/02/1990', gender: 'Nam', hometown: 'Hà Nội', expiry: '01/02/2045',
+    };
+    for (const [field, value] of Object.entries(changes)) {
+      const { service, current } = setup({ ...cccdDone, cccdDataJson: ocr });
+      await expect(service.confirmCCCD(USER, { ...corrected, [field]: value } as any)).rejects.toThrow('Không thể sửa');
+      expect(current()!.cccdDataJson).toBe(ocr);                     // nothing saved
+    }
+    // Spacing differences are not changes.
     const { service } = setup({ ...cccdDone, cccdDataJson: ocr });
-    await expect(service.confirmCCCD(USER, { ...corrected, dob: '31/02/1990' } as any)).rejects.toThrow('Ngày sinh');
-    await expect(service.confirmCCCD(USER, { ...corrected, expiry: '01/01/2001' } as any)).rejects.toThrow('hết hạn');
+    await expect(service.confirmCCCD(USER, { ...corrected, hometown: ' Phường 1;  Huế ' } as any)).resolves.toBeDefined();
+  });
+
+  it('lets the user fill in a printed field OCR could not read, flagged for review', async () => {
+    const { service, current } = setup({ ...cccdDone, cccdDataJson: { ...ocr, gender: '', expiry: '' } });
+    const res = await service.confirmCCCD(USER, { ...corrected, gender: 'Nữ', expiry: '01/02/2040' } as any);
+    expect(res.edited_fields).toEqual(expect.arrayContaining(['gender', 'expiry']));
+    expect(current()!.ocrEditedFields).toEqual(expect.arrayContaining(['gender', 'expiry']));
   });
 
   it('requires a scanned CCCD first', async () => {
@@ -80,8 +102,8 @@ describe('KycService confirmCCCD', () => {
     await expect(service.confirmCCCD(USER, corrected as any)).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('blocks changing the number to one registered by another account', async () => {
-    const { service } = setup({ ...cccdDone, cccdDataJson: ocr });
+  it('blocks a typed-in number (OCR could not read it) that another account registered', async () => {
+    const { service } = setup({ ...cccdDone, cccdDataJson: { ...ocr, cccd_number: '99909000' } });
     jest.spyOn(service as any, 'assertCccdNotRegistered').mockRejectedValue(new Error('CCCD này đã được đăng ký'));
     await expect(service.confirmCCCD(USER, { ...corrected, cccd_number: '999090000002' } as any))
       .rejects.toThrow('đã được đăng ký');

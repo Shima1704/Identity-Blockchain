@@ -14,6 +14,24 @@ export const OCR_FIELD_LABELS: Record<string, string> = {
 
 export const CCCD_FIELDS = Object.keys(OCR_FIELD_LABELS) as CCCDField[];
 
+/** Printed card data taken as read from the card: not editable (name and residence are). */
+export const LOCKED_FIELDS: CCCDField[] = ["cccd_number", "dob", "gender", "hometown", "expiry"];
+
+/**
+ * A locked field is read-only only when OCR produced a usable value; if it could not be read,
+ * the user types it in (the backend applies the same rule and flags it for review).
+ */
+export function isLocked(field: CCCDField, ocrValue: string | undefined | null): boolean {
+  if (!LOCKED_FIELDS.includes(field)) return false;
+  const v = (ocrValue ?? "").trim();
+  switch (field) {
+    case "cccd_number": return /^\d{12}$/.test(v);
+    case "gender": return v === "Nam" || v === "Nữ";
+    case "hometown": return v.length >= 2;
+    default: return parseDate(v) !== null;      // dob, expiry
+  }
+}
+
 export type CCCDForm = Record<CCCDField, string>;
 
 const DATE_RE = /^(\d{2})\/(\d{2})\/(\d{4})$/;

@@ -18,8 +18,9 @@ import {
   X,
   AlertCircle,
   PencilLine,
+  Lock,
 } from "lucide-react";
-import { CCCD_FIELDS, OCR_FIELD_LABELS, toForm, validateField, type CCCDField, type CCCDForm } from "@/utils/cccdFields";
+import { CCCD_FIELDS, LOCKED_FIELDS, OCR_FIELD_LABELS, isLocked, toForm, validateField, type CCCDField, type CCCDForm } from "@/utils/cccdFields";
 import { getErrorMessage } from "@/utils/error";
 
 /* ─────────────────────────────────────────
@@ -52,10 +53,23 @@ function ReviewForm({ ocr, form, onChange }: {
         const edited = form[field].trim() !== original;
         const error = validateField(field, form[field]);
         const multiline = field === "address" || field === "hometown";
+        const locked = isLocked(field, ocr[field]);
+        if (locked) {
+          return (
+            <div key={field} className="px-5 py-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-white/50">{OCR_FIELD_LABELS[field]}</span>
+                <span className="flex items-center gap-1 text-[10px] text-white/30"><Lock size={10} /> Theo thẻ CCCD</span>
+              </div>
+              <p className={`rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-sm text-white/80 ${field === "cccd_number" ? "font-mono tracking-wider" : ""}`}>{original}</p>
+              {error && <p className="text-[11px] text-red-400">{error}</p>}
+            </div>
+          );
+        }
         return (
           <div key={field} className="px-5 py-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={`f-${field}`} className="text-xs text-white/50">{OCR_FIELD_LABELS[field]}</label>
+              <label htmlFor={`f-${field}`} className="text-xs text-white/50">{OCR_FIELD_LABELS[field]}{LOCKED_FIELDS.includes(field) && <span className="ml-1 text-amber-400/80">· máy chưa đọc được, hãy nhập theo thẻ</span>}</label>
               {edited && (
                 <div className="flex items-center gap-2">
                   <span className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400">
@@ -591,7 +605,8 @@ export default function CCCDPage() {
                   <div className="px-5 py-4 border-b border-white/5">
                     <p className="text-sm font-medium text-white">Xác nhận thông tin CCCD</p>
                     <p className="text-xs text-white/40 mt-0.5">
-                      Đối chiếu với thẻ của bạn. Nếu hệ thống đọc sai, hãy sửa trực tiếp trong ô.
+                      Đối chiếu với thẻ của bạn. Bạn chỉ sửa được Họ và tên, Nơi thường trú; các thông tin in cố định trên thẻ
+                      được giữ theo ảnh chụp. Nếu bị đọc sai, hãy bấm Chụp lại với ảnh rõ hơn.
                     </p>
                   </div>
                   <ReviewForm ocr={ocr} form={form} onChange={updateField} />

@@ -46,6 +46,27 @@ function formatDate(d: Date): string {
 
 const CCCD_FIELDS = ['cccd_number', 'full_name', 'dob', 'gender', 'hometown', 'address', 'expiry'] as const;
 
+/** Printed card data the user may not change after the scan (name and residence stay editable). */
+const LOCKED_CCCD_FIELDS = ['cccd_number', 'dob', 'gender', 'hometown', 'expiry'] as const;
+const LOCKED_FIELD_LABEL: Record<(typeof LOCKED_CCCD_FIELDS)[number], string> = {
+  cccd_number: 'số CCCD', dob: 'ngày sinh', gender: 'giới tính', hometown: 'quê quán', expiry: 'ngày hết hạn',
+};
+
+function normalizeField(value: string | undefined | null): string {
+  return (value ?? '').trim().replace(/\s+/g, ' ');
+}
+
+/** OCR produced a usable value for this field (otherwise the user has to type it in). */
+export function ocrReadable(field: (typeof LOCKED_CCCD_FIELDS)[number], value: string): boolean {
+  switch (field) {
+    case 'cccd_number': return /^\d{12}$/.test(value);
+    case 'gender':      return value === 'Nam' || value === 'Nữ';
+    case 'hometown':    return value.length >= 2;
+    case 'dob':
+    case 'expiry':      return parseDate(value) !== null;
+  }
+}
+
 /** Parses dd/mm/yyyy; null if the date does not exist (e.g. 31/02). */
 function parseDate(value: string): Date | null {
   const [d, m, y] = value.split('/').map(Number);
@@ -210,6 +231,18 @@ export class KycService implements OnModuleInit {
 
     // Compare against what OCR originally read, not against an earlier correction.
     const ocr: CCCDData = session.cccdDataJson.ocr_original ?? session.cccdDataJson;
+
+    // Fixed card data (number, birth date, sex, place of origin, expiry) is taken as read from the
+    // card and cannot be changed; only a value OCR could not read may be typed in (then reviewed).
+    for (const f of LOCKED_CCCD_FIELDS) {
+      const read = normalizeField(ocr[f]);
+      if (ocrReadable(f, read) && normalizeField(dto[f]) !== read) {
+        throw new BadRequestException(
+          `Không thể sửa ${LOCKED_FIELD_LABEL[f]}: thông tin này lấy theo thẻ CCCD. Nếu hệ thống đọc sai, hãy chụp lại ảnh CCCD rõ hơn.`,
+        );
+      }
+    }
+
     const confirmed: CCCDData = {
       cccd_number: dto.cccd_number.trim(),
       full_name:   dto.full_name.trim().replace(/\s+/g, ' '),
