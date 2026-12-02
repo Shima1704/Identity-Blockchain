@@ -7,7 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 const BACKEND_URL = (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000").replace(/\/+$/, "");
 
-export async function proxy(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   // Never pass on values a visitor put there themselves.
   headers.delete("x-vnchain-client-ip");
@@ -22,13 +22,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const target = new URL(request.nextUrl.pathname + request.nextUrl.search, BACKEND_URL);
-  const res = NextResponse.rewrite(target, { request: { headers } });
-  // TEMPORARY diagnostics (no secret or address revealed).
-  if (request.nextUrl.pathname === "/api/health") {
-    const digest = secret ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret)))).map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 6) : "none";
-    res.headers.set("x-proxy-diag", `secret=${digest};len=${secret?.length ?? 0};ip=${ip ? "yes" : "no"};xff=${request.headers.get("x-forwarded-for") ? "yes" : "no"}`);
-  }
-  return res;
+  return NextResponse.rewrite(target, { request: { headers } });
 }
 
 export const config = { matcher: "/api/:path*" };
