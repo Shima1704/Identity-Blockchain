@@ -18,6 +18,7 @@ from .engine import DetectedFace, compare, detect_faces, embedding, embedding_of
 OUT_W, OUT_H = 600, 800          # 3:4
 FACE_HEIGHT_RATIO = 0.40         # detector box height / photo height
 FACE_CENTER_Y = 0.45             # vertical position of the face centre in the photo
+MAX_FACE_HEIGHT_RATIO = 0.62     # closest framing allowed when the photo has no room around the face
 MIN_FACE_PX = 110                # smaller faces cannot give a sharp 600×800 portrait
 MAX_ROLL_DEG = 20.0              # head tilt; the crop levels the eyes anyway
 MAX_YAW = 0.30                   # nose offset from the eye midpoint, in eye distances
@@ -68,15 +69,61 @@ def _face_gray(img: np.ndarray, f: DetectedFace) -> np.ndarray:
     return cv2.resize(gray, (160, max(1, round(160 * gray.shape[0] / gray.shape[1]))), interpolation=cv2.INTER_AREA)
 
 
-def crop_portrait(img: np.ndarray, f: DetectedFace) -> np.ndarray:
-    """Rotates the eyes level and crops a 3:4 head-and-shoulders portrait around the face."""
+def _clamp_centre(centre: float, half: float, size: float, uncovered_at_start: bool) -> float:
+    """Keeps [centre-half, centre+half] inside [1, size-1]; when it cannot fit, puts the gap at one end."""
+    lo, hi = 1.0 + half, size - 1.0 - half
+    if lo <= hi:
+        return min(max(centre, lo), hi)
+    return hi if uncovered_at_start else size / 2
+
+
+def crop_window(img_w: int, img_h: int, f: DetectedFace) -> tuple[float, float, float, float]:
+    """
+    The part of the photo that becomes the card photo: centre (x, y), width and height, before the
+    rotation that levels the eyes (the window is rotated about the face centre by the head tilt).
+
+    Ideal framing: face 40 % of the height, centred at 45 %. A close-up selfie (face large and low in
+    a landscape webcam frame) has no room for that, so the window zooms in (face up to
+    MAX_FACE_HEIGHT_RATIO of the height) and then shifts so that, rotated, it stays inside the photo
+    instead of reaching past its edges.
+    """
     x, y, w, h = f.box
     cx, cy = x + w / 2, y + h / 2
-    scale = OUT_H * FACE_HEIGHT_RATIO / h
-    m = cv2.getRotationMatrix2D((cx, cy), _roll_deg(f), scale)
-    m[0, 2] += OUT_W / 2 - cx
-    m[1, 2] += OUT_H * FACE_CENTER_Y - cy
-    return cv2.warpAffine(img, m, (OUT_W, OUT_H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    t = math.radians(_roll_deg(f))
+    cos, sin = math.cos(t), abs(math.sin(t))
+    ch = h / FACE_HEIGHT_RATIO
+    cw = ch * OUT_W / OUT_H
+    bw, bh = cw * cos + ch * sin, cw * sin + ch * cos          # bounding box of the rotated window
+    zoom = max(min(1.0, (img_w - 2) / bw, (img_h - 2) / bh), FACE_HEIGHT_RATIO / MAX_FACE_HEIGHT_RATIO)
+    cw, ch, bw, bh = cw * zoom, ch * zoom, bw * zoom, bh * zoom
+    # Ideal centre: below the face centre by (0.5 - FACE_CENTER_Y) of the height, along the tilted vertical.
+    d = (0.5 - FACE_CENTER_Y) * ch
+    wx, wy = cx - math.sin(t) * d, cy + math.cos(t) * d
+    # Whatever cannot be covered goes left/right evenly, or above the head (plain background).
+    wx = _clamp_centre(wx, bw / 2, img_w, uncovered_at_start=False)
+    wy = _clamp_centre(wy, bh / 2, img_h, uncovered_at_start=True)
+    return wx, wy, cw, ch
+
+
+def _background(img: np.ndarray) -> tuple[float, float, float]:
+    """Median colour of the photo's top band: the wall behind the head, used for any uncovered area."""
+    band = img[: max(1, img.shape[0] // 12)].reshape(-1, 3)
+    return tuple(float(v) for v in np.median(band, axis=0))
+
+
+def crop_portrait(img: np.ndarray, f: DetectedFace) -> np.ndarray:
+    """Rotates the eyes level and crops a 3:4 head-and-shoulders portrait around the face."""
+    H, W = img.shape[:2]
+    x, y, w, h = f.box
+    cx, cy = x + w / 2, y + h / 2
+    wx, wy, _, ch = crop_window(W, H, f)
+    m = cv2.getRotationMatrix2D((cx, cy), _roll_deg(f), OUT_H / ch)
+    # Rotate/scale about the face, then move the window centre to the centre of the output.
+    m[0, 2] += OUT_W / 2 - (m[0, 0] * wx + m[0, 1] * wy + m[0, 2])
+    m[1, 2] += OUT_H / 2 - (m[1, 0] * wx + m[1, 1] * wy + m[1, 2])
+    # Never stretch the edge pixels (they made vertical streaks): fill with the background colour.
+    return cv2.warpAffine(img, m, (OUT_W, OUT_H), flags=cv2.INTER_CUBIC,
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=_background(img))
 
 
 def check_portrait(img: np.ndarray, reference: np.ndarray) -> PortraitResult:

@@ -100,3 +100,53 @@ def test_portrait_without_face_is_rejected():
     blank = np.full((400, 300, 3), 200, np.uint8)
     res = check_portrait(blank, blank)
     assert not res.success and "Không tìm thấy khuôn mặt" in res.error
+
+
+def _selfie_face(x, y, w, h):
+    cx = x + w / 2
+    return DetectedFace(box=(x, y, w, h), score=0.9, right_eye=(cx - w * 0.2, y + h * 0.4), left_eye=(cx + w * 0.2, y + h * 0.4),
+                        nose=(cx, y + h * 0.6), mouth_right=(cx - w * 0.15, y + h * 0.8), mouth_left=(cx + w * 0.15, y + h * 0.8))
+
+
+def test_portrait_of_close_webcam_selfie_has_no_stretched_edges():
+    """Webcam frame 640x480 with a big face low in the frame: the bug stretched the last rows into streaks."""
+    from face_recognition.portrait import OUT_H, crop_portrait, crop_window
+
+    rng = np.random.default_rng(1)
+    img = rng.integers(0, 255, (480, 640, 3), dtype=np.uint8)
+    face = _selfie_face(220, 200, 200, 240)
+    wx, wy, cw, ch = crop_window(640, 480, face)
+    assert 0 <= wx - cw / 2 and wx + cw / 2 <= 640 and 0 <= wy - ch / 2 and wy + ch / 2 <= 480   # inside the photo
+    x, y, w, h = face.box
+    assert wx - cw / 2 <= x and x + w <= wx + cw / 2 and wy - ch / 2 <= y and y + h <= wy + ch / 2  # whole face kept
+
+    out = crop_portrait(img, face)
+    bottom = out[int(OUT_H * 0.8):].astype(np.int16)
+    # Replicated edges make every row identical; real image content does not.
+    assert np.abs(np.diff(bottom, axis=0)).mean() > 20
+
+
+def test_portrait_fills_missing_area_with_background_not_streaks():
+    from face_recognition.portrait import crop_portrait
+
+    img = np.full((300, 300, 3), (200, 210, 220), np.uint8)       # plain wall
+    img[150:300, 100:200] = (30, 60, 90)                            # dark shirt reaching the bottom edge
+    face = _selfie_face(90, 60, 120, 200)                           # face too big for any 3:4 window
+    out = crop_portrait(img, face)
+    corners = np.concatenate([out[:20, :20].reshape(-1, 3), out[:20, -20:].reshape(-1, 3)])
+    assert np.abs(corners.astype(int) - (200, 210, 220)).max() <= 3  # uncovered area = wall colour
+
+
+def test_tilted_close_selfie_window_stays_inside_after_rotation():
+    """The rotated window must not reach past the photo either (it left thin borders)."""
+    import math
+    from face_recognition.portrait import crop_window, _roll_deg
+
+    face = DetectedFace(box=(230, 190, 190, 250), score=0.9, right_eye=(280, 280), left_eye=(370, 305),
+                        nose=(325, 330), mouth_right=(290, 380), mouth_left=(360, 395))
+    wx, wy, cw, ch = crop_window(640, 480, face)
+    t = math.radians(_roll_deg(face))
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        px = wx + math.cos(t) * sx * cw / 2 - math.sin(t) * sy * ch / 2
+        py = wy + math.sin(t) * sx * cw / 2 + math.cos(t) * sy * ch / 2
+        assert -0.5 <= px <= 640.5 and -0.5 <= py <= 480.5, (px, py)
