@@ -4,16 +4,17 @@ import { ReactNode, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft, Ban, CheckCircle2, Unlock, RotateCcw, ScrollText, ShieldAlert, XCircle,
+  ArrowLeft, Ban, CheckCircle2, Unlock, RotateCcw, ScrollText, ShieldAlert, Trash2, XCircle,
 } from 'lucide-react';
 import AdminLayout, { useStaff } from './AdminLayout';
 import VNChainIdCard from '@/components/dashboard/VNChainIdCard';
 import IntegrityPanel from './IntegrityPanel';
+import PasswordInput from '@/components/shared/PasswordInput';
 import { OCR_FIELD_LABELS } from '@/utils/cccdFields';
 import { REVIEW_REASON_LABEL, UserDetail, adminApi, apiError, formatDateTime, fullName } from '@/services/adminApi';
 import { AccountBadge, ActionDialog, ErrorBox, KycBadge, ReviewBadge, useToast } from './ui';
 
-type Dialog = 'approve' | 'reject' | 'disable' | 'enable' | 'unlock' | null;
+type Dialog = 'approve' | 'reject' | 'disable' | 'enable' | 'unlock' | 'biometrics' | null;
 
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -42,6 +43,7 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
   const [user, setUser] = useState<UserDetail | null>(null);
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [adminPassword, setAdminPassword] = useState('');
   // Object URL of the card photo; staff see the VNChain digital ID card, never the real CCCD image.
   const [photo, setPhoto] = useState<string | null>(null);
 
@@ -211,6 +213,35 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
           <IntegrityPanel userId={user.id} role={me.role} integrity={id.integrity} onChanged={done} />
         )}
 
+        {id && me?.role === 'admin' && (() => {
+          const b = id.biometrics;
+          const any = b.facePhoto || b.cardPhoto || b.cccdImages;
+          const row = (label: string, kept: boolean) => (
+            <div className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="text-gray-700">{label}</span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${kept ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'}`}>{kept ? 'Đang lưu (mã hoá)' : 'Không có'}</span>
+            </div>
+          );
+          return (
+            <Section title="Dữ liệu khuôn mặt" action={any ? (
+              <button onClick={() => { setAdminPassword(''); setDialog('biometrics'); }}
+                className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-red-700 ring-1 ring-red-200 hover:bg-red-50">
+                <Trash2 className="h-4 w-4" />Xoá dữ liệu khuôn mặt
+              </button>
+            ) : undefined}>
+              <div className="divide-y divide-gray-100">
+                {row('Ảnh khuôn mặt lúc xác thực', b.facePhoto)}
+                {row('Ảnh thẻ', b.cardPhoto)}
+                {row('Ảnh CCCD (mặt trước, mặt sau)', b.cccdImages)}
+              </div>
+              <p className="mt-3 text-xs text-gray-500">
+                {any ? 'Xoá theo yêu cầu của người dùng. Thông tin định danh, kết quả KYC và bản ghi trên Blockchain được giữ nguyên.'
+                  : 'Không còn ảnh nào có khuôn mặt của người dùng được lưu.'}
+              </p>
+            </Section>
+          );
+        })()}
+
         {p && (
           <Section title="Thẻ định danh số VNChain">
             <div className="grid gap-6 xl:grid-cols-[minmax(0,560px)_1fr]">
@@ -282,6 +313,21 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
           description="Tài khoản đang bị khoá tạm do nhập sai mật khẩu nhiều lần. Chỉ mở khoá khi đã xác minh đúng chủ tài khoản."
           onClose={() => setDialog(null)}
           onConfirm={async () => { await adminApi.unlockUser(user.id); done('Đã mở khoá đăng nhập'); }} />
+      )}
+      {dialog === 'biometrics' && (
+        <ActionDialog title="Xoá dữ liệu khuôn mặt" confirmLabel="Xoá vĩnh viễn" tone="red"
+          description={<>Xoá <b>ảnh khuôn mặt lúc xác thực, ảnh thẻ và ảnh CCCD</b> của người dùng khỏi máy chủ. Không thể hoàn tác. Thẻ định danh sẽ hiện chữ viết tắt thay cho ảnh và người dùng không thể thêm ảnh thẻ nữa.</>}
+          reason={{ label: 'Lý do (không bắt buộc)', required: false, placeholder: 'Ví dụ: Người dùng yêu cầu xoá dữ liệu sinh trắc học' }}
+          confirmDisabled={!adminPassword}
+          onClose={() => setDialog(null)}
+          onConfirm={async reason => { await adminApi.deleteBiometrics(user.id, adminPassword, reason); setPhoto(null); done('Đã xoá dữ liệu khuôn mặt'); }}>
+          <div className="text-sm">
+            <label htmlFor="bio-password" className="font-medium text-gray-700">Mật khẩu quản trị viên<span className="text-red-600"> *</span></label>
+            <div className="mt-1">
+              <PasswordInput id="bio-password" value={adminPassword} onChange={setAdminPassword} variant="light" autoComplete="current-password" placeholder="Nhập lại mật khẩu để xác nhận" />
+            </div>
+          </div>
+        </ActionDialog>
       )}
       {toast.node}
     </AdminLayout>

@@ -24,6 +24,7 @@ export enum AuditAction {
   INTEGRITY_ALERT    = 'integrity_alert',     // the monitor found data that no longer matches the chain
   DATA_RESTORED      = 'data_restored',
   IDENTITY_ANCHORED  = 'identity_anchored',   // a profile written (again) to the blockchain
+  BIOMETRICS_DELETED = 'biometrics_deleted',  // face photo, card photo and CCCD images erased on request
 }
 
 @Entity('audit_logs')

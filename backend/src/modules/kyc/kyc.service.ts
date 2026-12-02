@@ -556,7 +556,7 @@ export class KycService implements OnModuleInit {
       ? uploadsDir('cccd', identity.cccdFrontFilename)
       : null;
     if (!refPath || !fs.existsSync(refPath)) {
-      throw new BadRequestException('Không tìm thấy ảnh CCCD để đối chiếu');
+      throw new BadRequestException('Không còn ảnh CCCD để đối chiếu (dữ liệu khuôn mặt đã được xoá) nên không thể thêm ảnh thẻ.');
     }
 
     const form = new FormData();
@@ -664,6 +664,8 @@ export class KycService implements OnModuleInit {
       has_card_photo: done && !!identity.cardPhotoFilename,
       // 'card': photo the user added; 'face': temporary, from the face verification; null: initials.
       card_photo_source: !done ? null : identity.cardPhotoFilename ? 'card' : identity.facePhotoFilename ? 'face' : null,
+      // false after the face data was erased: no CCCD portrait left to check a new card photo against.
+      card_photo_allowed: done && !!identity.cccdFrontFilename,
       card_photo_updated_at: identity.cardPhotoUpdatedAt,
       card_photo_next_change_at: nextCardPhotoChange(identity),
       profile: !done ? null : {

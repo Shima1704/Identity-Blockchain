@@ -181,6 +181,19 @@ export class IntegrityIssuesQueryDto extends PageQueryDto {
   status?: string;
 }
 
+export class DeleteBiometricsDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  adminPassword: string;
+
+  /** Why the data is erased (e.g. "Người dùng yêu cầu xoá"), kept in the activity log. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
+}
+
 export class AdminPasswordDto {
   @IsString()
   @MinLength(1)

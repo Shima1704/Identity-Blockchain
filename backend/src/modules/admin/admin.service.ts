@@ -24,6 +24,8 @@ import { StaffPrincipal } from './staff-auth';
 /** Encrypted card photos (written by KycService); staff see the VNChain card, never the citizen's CCCD image. */
 const photoDir = () => uploadsDir('photos');
 const PHOTO_NAME = /^[0-9a-f-]{36}\.enc$/;
+/** Names the application gives stored files (uuid + extension): nothing else is ever deleted. */
+const SAFE_FILE = /^[0-9a-f-]{36}\.(enc|jpe?g|png)$/i;
 const OUT_OF_SCOPE = 'Người dùng này không thuộc tỉnh/thành bạn phụ trách';
 
 export interface UserRow {
@@ -264,6 +266,12 @@ export class AdminService {
         chainIdsShortened: staff.role !== StaffRole.ADMIN,
         blockNumber: identity.blockNumber ? Number(identity.blockNumber) : null,
         hasCardPhoto: !!identity.cardPhotoFilename,
+        // Stored images showing the user's face (deletable on request).
+        biometrics: {
+          facePhoto: !!identity.facePhotoFilename,
+          cardPhoto: !!(identity.cardPhotoFilename || identity.cardPhotoPendingFilename),
+          cccdImages: !!(identity.cccdFrontFilename || identity.cccdBackFilename),
+        },
         photoSource: identity.cardPhotoFilename ? 'card' : identity.facePhotoFilename ? 'face' : null,
         provinceCode: identity.provinceCode,
         provinceName: identity.provinceCode ? PROVINCE_BY_CODE.get(identity.provinceCode)?.name ?? null : null,
@@ -363,6 +371,52 @@ export class AdminService {
     await this.userRepo.update(user.id, { isLocked: false, loginAttempts: 0, lockedUntil: null as unknown as Date });
     await this.audit.log(staff, AuditAction.USER_UNLOCKED, this.target(user), null, ip);
     return { message: 'Đã mở khoá đăng nhập' };
+  }
+
+  /* ── Erasing face data ───────────────────────────────────────────────── */
+
+  /**
+   * Deletes every stored image showing the user's face — the face-scan portrait, the card photo
+   * (confirmed and pending) and the CCCD images — from disk and from the profile. The identity
+   * data, its on-chain fingerprint and the KYC result stay; the card shows initials afterwards and
+   * no card photo can be added any more (nothing left to compare with).
+   */
+  async deleteBiometrics(staff: StaffPrincipal, userId: string, reason: string | undefined, ip: string | null) {
+    const { user, identity } = await this.load(staff, userId);
+    if (!identity) throw new BadRequestException('Người dùng chưa có hồ sơ định danh');
+    const files: [string, string | null][] = [
+      ['photos', identity.facePhotoFilename],
+      ['photos', identity.cardPhotoFilename],
+      ['photos', identity.cardPhotoPendingFilename],
+      ['cccd', identity.cccdFrontFilename],
+      ['cccd', identity.cccdBackFilename],
+    ];
+    const deleted = {
+      face_photo: !!identity.facePhotoFilename,
+      card_photo: !!(identity.cardPhotoFilename || identity.cardPhotoPendingFilename),
+      cccd_images: !!(identity.cccdFrontFilename || identity.cccdBackFilename),
+    };
+    if (!Object.values(deleted).some(Boolean)) {
+      return { message: 'Người dùng không còn dữ liệu khuôn mặt nào', deleted };
+    }
+    await this.identityRepo.update(identity.id, {
+      facePhotoFilename: null, cardPhotoFilename: null, cardPhotoPendingFilename: null,
+      cccdFrontFilename: null as unknown as string, cccdBackFilename: null as unknown as string,
+    });
+    let removed = 0;
+    for (const [dir, name] of files) {
+      if (!name || !SAFE_FILE.test(name)) continue;
+      try {
+        await fs.promises.unlink(uploadsDir(dir, name));
+        removed++;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.logger.warn(`Could not delete ${dir}/${name}: ${(e as Error).message}`);
+      }
+    }
+    await this.audit.log(staff, AuditAction.BIOMETRICS_DELETED, this.target(user),
+      { ...deleted, files: removed, reason: reason?.trim() || null }, ip);
+    this.logger.log(`Face data of user=${userId} deleted by ${staff.username} (${removed} file(s))`);
+    return { message: 'Đã xoá toàn bộ dữ liệu khuôn mặt của người dùng', deleted };
   }
 
   /* ── Data integrity ──────────────────────────────────────────────────── */
