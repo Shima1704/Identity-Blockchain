@@ -6,6 +6,7 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { checkEnvironment } from './config/check-env';
 import { uploadsDir } from './common/uploads';
+import { clientIpFromProxy } from './common/client-ip';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -32,6 +33,10 @@ async function bootstrap() {
   // Behind a hosting proxy the socket address is the proxy's: trust the given number of hops.
   const hops = config.get<number>('trustProxy') ?? 0;
   if (hops > 0) app.getHttpAdapter().getInstance().set('trust proxy', hops);
+  // Requests relayed by the frontend's proxy carry the visitor's address in a signed header.
+  const proxySecret = process.env.PROXY_SHARED_SECRET ?? '';
+  if (proxySecret.length >= 32) app.use(clientIpFromProxy(proxySecret));
+  else if (proxySecret) logger.warn('PROXY_SHARED_SECRET is shorter than 32 characters and is ignored.');
   app.enableCors({ origin: config.get<string[]>('corsOrigins'), credentials: true });
   app.getHttpAdapter().getInstance().disable('x-powered-by');
 
