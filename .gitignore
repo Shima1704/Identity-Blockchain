@@ -186,3 +186,6 @@ secrets/
 /HLD_eKYC_Blockchain*.docx
 /HLD_eKYC_Blockchain*.pdf
 /CURRENT_WORK_STATUS.md
+
+# TypeScript incremental build cache
+*.tsbuildinfo
