@@ -5,12 +5,26 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { checkEnvironment } from './config/check-env';
+import { uploadsDir } from './common/uploads';
+import * as fs from 'fs';
+import * as path from 'path';
 
 async function bootstrap() {
   checkEnvironment();
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
+
+  // Uploaded CCCD images and photos need a writable directory (a mounted volume in production).
+  try {
+    fs.mkdirSync(uploadsDir(), { recursive: true });
+    const probe = path.join(uploadsDir(), '.write-test');
+    fs.writeFileSync(probe, '');
+    fs.unlinkSync(probe);
+  } catch (err) {
+    logger.error(`Upload directory ${uploadsDir()} is not writable (${(err as Error).message}). ` +
+      'CCCD scans and photos will fail. On Railway add the variable RAILWAY_RUN_UID=0 (volumes are mounted as root).');
+  }
 
   // Uploaded CCCD images and card photos are never served statically: only through
   // authenticated endpoints that check ownership.

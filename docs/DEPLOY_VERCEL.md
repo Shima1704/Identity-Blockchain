@@ -1,4 +1,4 @@
-# Triển khai VNChain lên web (Vercel + Railway + Neon + Hugging Face + Sepolia)
+# Triển khai VNChain lên web (Vercel + Railway + Neon + Sepolia, AI qua Cloudflare Tunnel)
 
 ```
 Người dùng ──HTTPS──► Vercel: frontend Next.js         https://<tên>.vercel.app
@@ -7,7 +7,7 @@ Người dùng ──HTTPS──► Vercel: frontend Next.js         https://<t�
                      Railway: backend NestJS (Docker)  https://<tên>.up.railway.app
                        │ volume /data (ảnh CCCD, ảnh thẻ mã hoá)
                        ├──► Neon: PostgreSQL (DATABASE_URL, TLS)
-                       ├──► Hugging Face Space: AI service (X-Internal-Key)
+                       ├──► Máy cá nhân qua Cloudflare Tunnel: AI service (X-Internal-Key)
                        └──► Sepolia (Alchemy RPC): contract IdentityRegistry
 ```
 
@@ -17,7 +17,7 @@ Người dùng ──HTTPS──► Vercel: frontend Next.js         https://<t�
 | Vercel (Hobby) | Frontend | Miễn phí |
 | Railway (Hobby) | Backend | ≈ 5 USD/tháng |
 | Neon | PostgreSQL | Miễn phí |
-| Hugging Face Spaces (CPU basic) | AI service | Miễn phí; **tự ngủ sau ~48 giờ không dùng**, lần gọi đầu sau đó chờ 1–3 phút |
+| Máy cá nhân + Cloudflare Tunnel | AI service | Miễn phí; máy phải bật khi có người quét CCCD/khuôn mặt |
 | Alchemy + faucet | Sepolia RPC + ETH thử | Miễn phí |
 
 Làm theo **đúng thứ tự** dưới đây: mỗi bước cần địa chỉ của bước trước.
@@ -64,23 +64,24 @@ Giữ bí mật các giá trị này. **Không bao giờ đổi `AES_SECRET_KEY`
    *Không* chạy các file migration có ngày (chúng chỉ dùng để nâng cấp database cũ).
 3. *Connection details* → copy chuỗi dạng `postgresql://…@ep-….neon.tech/neondb?sslmode=require` → đây là `DATABASE_URL`.
 
-## Bước 4. AI service trên Hugging Face Space
+## Bước 4. AI service: chạy trên máy cá nhân + Cloudflare Tunnel
 
-1. [huggingface.co](https://huggingface.co) → *New Space* → SDK **Docker** (Blank), hardware **CPU basic (free)**, visibility **Public**
-   (backend không gửi token Hugging Face; dịch vụ được bảo vệ bằng `AI_SERVICE_API_KEY`, thiếu khoá thì từ chối mọi yêu cầu).
-2. *Settings → Variables and secrets → New secret*: `AI_SERVICE_API_KEY` = giá trị từ Bước 0.
-3. Đưa **nội dung thư mục `ai-services/`** (không gồm `venv`, `models/*.onnx`, `test_cards`) lên Space:
-   ```bash
-   git clone https://huggingface.co/spaces/<user>/<space> hf-space
-   # Windows (PowerShell), từ thư mục gốc của dự án: chép ai-services/ trừ những thứ không được đưa lên
-   robocopy ai-services hf-space /E /XD venv __pycache__ .pytest_cache .eval_cache test_cards uploads tests scripts /XF .env *.onnx
-   cd hf-space && git add . && git commit -m "VNChain AI service" && git push
+Hugging Face chỉ cho chạy Space Docker ở gói trả phí, nên AI service chạy ngay trên máy của bạn và được mở ra
+internet qua Cloudflare Tunnel (miễn phí, HTTPS, không mở cổng router). Frontend, backend, database và
+blockchain vẫn chạy 24/7; chỉ việc **quét CCCD / khuôn mặt / ảnh thẻ** cần máy này đang bật.
+
+1. Tải `cloudflared-windows-amd64.exe` (bản chính thức trên GitHub của Cloudflare), đổi tên thành
+   `cloudflared.exe`, đặt ở `C:\Blockchain\tools\`.
+2. Trong `ai-services/.env` điền `AI_SERVICE_API_KEY=` đúng giá trị đã đặt trên Railway (Bước 0).
+3. Mỗi lần cần dùng (ví dụ trước buổi demo):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\start-ai-public.ps1
    ```
-   Khi push, Hugging Face hỏi mật khẩu: dùng **Access Token** (Settings → Access Tokens, quyền *write*).
-4. Space tự build (~10–15 phút lần đầu: PyTorch CPU + tải model). Khi xong, mở `https://<user>-<space>.hf.space/health` → `"status": "ok"`.
-   Đây là `AI_SERVICE_URL`.
+   Script bật AI service ở chế độ bắt buộc có khoá, mở tunnel, tự kiểm tra từ phía internet và in ra địa chỉ
+   dạng `https://<ngẫu nhiên>.trycloudflare.com` (đã copy sẵn vào clipboard). Giữ cửa sổ mở; `Ctrl+C` để tắt.
+4. **Địa chỉ đổi sau mỗi lần chạy**: dán vào Railway → backend → *Variables* → `AI_SERVICE_URL` (Railway tự deploy lại ~1 phút).
 
-> Thay thế: deploy `ai-services/` lên Railway như backend (Root Directory `/ai-services`, cần gói có ≥ 4 GB RAM).
+> Thay thế chạy 24/7 (cần thẻ thanh toán): Google Cloud Run, Railway, hoặc Hugging Face PRO — đều dùng `ai-services/Dockerfile`.
 
 ## Bước 5. Backend trên Railway
 
@@ -97,7 +98,7 @@ Giữ bí mật các giá trị này. **Không bao giờ đổi `AES_SECRET_KEY`
 | `JWT_SECRET`, `AES_SECRET_KEY`, `ANCHOR_HASH_KEY`, `AI_SERVICE_API_KEY` | từ Bước 0 |
 | `ADMIN_USERNAME` | `admin` (hoặc tên khác) |
 | `ADMIN_PASSWORD_HASH` | từ Bước 0 |
-| `AI_SERVICE_URL` | `https://<user>-<space>.hf.space` |
+| `AI_SERVICE_URL` | địa chỉ `https://….trycloudflare.com` do `scripts/start-ai-public.ps1` in ra |
 | `BLOCKCHAIN_RPC_URL` | HTTPS URL Alchemy |
 | `CHAIN_ID` | `11155111` |
 | `IDENTITY_CONTRACT_ADDRESS` | địa chỉ proxy (Bước 1) |
@@ -131,12 +132,12 @@ Railway → *Variables* → `FRONTEND_URL` = `https://<tên>.vercel.app` → bac
 
 ## Cập nhật code sau này
 
-`git push` lên `main` → Vercel và Railway tự build lại. AI service: push lại lên repo của Space.
+`git push` lên `main` → Vercel và Railway tự build lại. AI service: chỉ cần chạy lại script trên máy.
 Nếu đổi entity (thêm cột/bảng): chạy file migration mới trong Neon SQL Editor **trước** khi push backend.
 
 ## Lưu ý
 
 - Model nhận diện khuôn mặt InsightFace chỉ được dùng **phi thương mại / nghiên cứu** (`docs/MODELS.md`).
 - Đây là dữ liệu cá nhân nhạy cảm (Nghị định 13/2023): ghi rõ hệ thống thử nghiệm, có trang `/privacy`, không quảng bá rộng.
-  Ảnh CCCD và khuôn mặt đi qua Hugging Face (bên thứ ba) để xử lý; không được lưu ở đó.
-- Space miễn phí ngủ khi lâu không dùng: trước buổi demo mở `…hf.space/health` một lần cho Space thức dậy.
+  Ảnh CCCD và khuôn mặt được xử lý trên máy của bạn, đi qua Cloudflare dưới dạng HTTPS.
+- Trước buổi demo: bật máy, chạy `scripts/start-ai-public.ps1`, cập nhật `AI_SERVICE_URL` trên Railway.

@@ -23,7 +23,14 @@ import { ConfirmCCCDDto, VerifyFaceDto } from './kyc.dto';
 import { ensureUploadsDir, uploadsDir } from '../../common/uploads';
 
 const multerStorage = diskStorage({
-  destination: (_req, _file, cb) => cb(null, ensureUploadsDir('cccd')),
+  // An unwritable upload directory (e.g. a volume mounted as root) must fail the request, not the process.
+  destination: (_req, _file, cb) => {
+    try {
+      cb(null, ensureUploadsDir('cccd'));
+    } catch (err) {
+      cb(err as Error, '');
+    }
+  },
   filename: (_req, file, cb) => {
     cb(null, `${uuidv4()}${extname(file.originalname)}`);
   },
