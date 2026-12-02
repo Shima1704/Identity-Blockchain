@@ -62,7 +62,8 @@ export default function AdminLayout({ children, adminOnly }: AdminLayoutProps) {
 
   useEffect(() => setOpen(false), [pathname]);
 
-  const logout = () => {
+  const logout = async () => {
+    try { await adminApi.logout(); } catch {}
     clearStaffSession();
     router.push('/admin/login');
   };

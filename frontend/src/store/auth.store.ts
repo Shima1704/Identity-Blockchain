@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import { AuthUser } from "@/services/api";
+import { AuthUser, authApi, clearUserSession } from "@/services/api";
 
 interface AuthState {
   user: AuthUser | null;
@@ -24,8 +24,8 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     if (typeof window !== "undefined") {
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("user");
+      authApi.logout().catch(() => {});
+      clearUserSession();
     }
     set({ token: null, user: null });
   },

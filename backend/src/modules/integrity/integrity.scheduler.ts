@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 import { ConfigService } from '@nestjs/config';
 import { AuditService } from './audit.service';
 import { IntegrityService } from './integrity.service';
+import { SessionService } from '../../common/session/session.service';
 
 const STARTUP_DELAY_MS = 15_000;
 
@@ -20,6 +21,7 @@ export class IntegrityScheduler implements OnApplicationBootstrap, OnModuleDestr
     private readonly integrity: IntegrityService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly sessions: SessionService,
   ) {}
 
   private minutes(name: string): number {
@@ -53,6 +55,7 @@ export class IntegrityScheduler implements OnApplicationBootstrap, OnModuleDestr
       await this.run('integrity scan', () => this.integrity.scanAll());
       await this.run('auto-anchor', () => this.integrity.anchorPending());
       await this.run('activity log check', () => this.audit.verify());
+      await this.run('session cleanup', () => this.sessions.purgeExpired());
     } finally {
       this.running = false;
     }

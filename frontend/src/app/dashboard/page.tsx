@@ -8,7 +8,7 @@ import {
   ShieldQuestion, Mail, Phone, ImagePlus, ShieldX, WifiOff, RefreshCw,
 } from "lucide-react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
-import { authApi, kycApi, type AuthUser, type KycProfile, type KycStep } from "@/services/api";
+import { authApi, clearUserSession, kycApi, type AuthUser, type KycProfile, type KycStep } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 import EditAccountModal from "@/components/dashboard/EditAccountModal";
 import VNChainIdCard from "@/components/dashboard/VNChainIdCard";
@@ -281,8 +281,9 @@ export default function DashboardPage() {
     load();
   }, [load]);
 
-  const handleLogout = () => {
-    ["access_token", "user", "kyc_avatar"].forEach(k => localStorage.removeItem(k));
+  const handleLogout = async () => {
+    try { await authApi.logout(); } catch {}
+    clearUserSession();
     window.location.href = "/";
   };
 

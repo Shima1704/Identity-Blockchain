@@ -1,36 +1,59 @@
 import axios from "axios";
-
-const rawApiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-const API_BASE = rawApiBase.replace(/\/+$/, "");
+import { API_BASE, createRefresher, shouldRetry } from "./session";
 
 export const api = axios.create({
   baseURL: API_BASE,
   timeout: 30_000,
 });
 
+const readToken = () => {
+  try { return localStorage.getItem("access_token"); } catch { return null; }
+};
+
+const refreshUser = createRefresher("/api/auth/refresh", {
+  get: readToken,
+  set: (data) => {
+    try {
+      localStorage.setItem("access_token", data.access_token);
+      if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
+    } catch {}
+  },
+});
+
+/** Clears what the page keeps of the session (the cookie is cleared by /api/auth/logout). */
+export function clearUserSession() {
+  try { ["access_token", "user", "kyc_avatar"].forEach(k => localStorage.removeItem(k)); } catch {}
+}
+
 /* ── Auto-attach JWT token ─────────────────────────────────────── */
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
-    const token = localStorage.getItem("access_token");
+    const token = readToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
-/* ── Global error handling ─────────────────────────────────────── */
+/* ── Expired access token: refresh once and repeat; otherwise sign out ── */
 api.interceptors.response.use(
   (res) => res,
-  (err) => {
+  async (err) => {
     // A 401 from the sign-in endpoints means "wrong credentials", not "session expired":
     // let the form show the message instead of reloading the page.
-    const isAuthEndpoint = /\/api\/auth\/(login|register|forgot-password|reset-password)$/.test(err.config?.url ?? "");
-    if (err.response?.status === 401 && !isAuthEndpoint) {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        window.location.href = "/";
+    const isAuthEndpoint = /\/api\/auth\/(login|register|forgot-password|reset-password|refresh|logout)$/.test(err.config?.url ?? "");
+    if (typeof window === "undefined" || isAuthEndpoint || err.response?.status !== 401) return Promise.reject(err);
+
+    if (shouldRetry(err)) {
+      const sent = String(err.config.headers?.Authorization ?? "").replace(/^Bearer /, "") || null;
+      const token = await refreshUser(sent);
+      if (token) {
+        err.config.__retried = true;
+        err.config.headers.Authorization = `Bearer ${token}`;
+        return api.request(err.config);
       }
     }
+    clearUserSession();
+    window.location.href = "/";
     return Promise.reject(err);
   }
 );
@@ -83,6 +106,9 @@ export const authApi = {
     api.post<AuthResponse>('/api/auth/login', data),
 
   me: () => api.get<AuthUser>('/api/auth/me'),
+
+  /** Ends this browser's session on the server and clears the HttpOnly cookie. */
+  logout: () => api.post<{ message: string }>('/api/auth/logout', null, { timeout: 8_000 }),
 
   updateMe: (data: { currentPassword: string; email?: string; phone?: string; address?: string }) =>
     api.patch<{ message: string; user: AuthUser }>('/api/auth/me', data),

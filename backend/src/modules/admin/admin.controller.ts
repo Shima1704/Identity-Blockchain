@@ -1,6 +1,8 @@
 import {
-  Body, Controller, Get, HttpCode, HttpStatus, Ip, Param, ParseUUIDPipe, Post, Query, Res, UseGuards,
+  Body, Controller, Get, HttpCode, HttpStatus, Ip, Param, ParseUUIDPipe, Post, Query, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
+import { SessionService } from '../../common/session/session.service';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Response } from 'express';
 import { StaffRole } from '../../database/entities/staff-account.entity';
@@ -24,6 +26,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly staff: StaffService,
     private readonly audit: AuditService,
+    private readonly sessions: SessionService,
   ) {}
 
   /* ── Session ─────────────────────────────────────────────────────────── */
@@ -32,8 +35,32 @@ export class AdminController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
-  login(@Body() dto: StaffLoginDto, @Ip() ip: string) {
-    return this.staff.login(dto.username, dto.password, ip);
+  async login(@Body() dto: StaffLoginDto, @Ip() ip: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const result = await this.staff.login(dto.username, dto.password, ip);
+    await this.sessions.open('staff', result.staff.id, req, res, this.staff.sessionFingerprint(result.staff.id));
+    return result;
+  }
+
+  /** New access token from the HttpOnly refresh cookie (replaced at the same time). */
+  @Post('refresh')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const session = await this.sessions.rotate('staff', req, res);
+    const result = session && (await this.staff.refreshAccess(session.subjectId, session.fingerprint));
+    if (!result) {
+      if (session) await this.sessions.revokeAll('staff', session.subjectId);
+      throw new UnauthorizedException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    }
+    return result;
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.sessions.close('staff', req, res);
+    return { message: 'Đã đăng xuất' };
   }
 
   @Get('me')
@@ -48,8 +75,14 @@ export class AdminController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   @AllowDuringPasswordChange()
   @HttpCode(HttpStatus.OK)
-  changePassword(@CurrentStaff() me: StaffPrincipal, @Body() dto: ChangeOwnPasswordDto, @Ip() ip: string) {
-    return this.staff.changeOwnPassword(me, dto, ip);
+  async changePassword(
+    @CurrentStaff() me: StaffPrincipal, @Body() dto: ChangeOwnPasswordDto, @Ip() ip: string,
+    @Req() req: Request, @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.staff.changeOwnPassword(me, dto, ip);
+    // Every other session was revoked; this browser continues with a fresh one.
+    await this.sessions.open('staff', me.id, req, res);
+    return result;
   }
 
   /** Messages from the administrator (warnings, account deletion). */

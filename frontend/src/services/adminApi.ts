@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000").replace(/\/+$/, "");
+import { API_BASE, createRefresher, shouldRetry } from "./session";
 const TOKEN_KEY = "adminToken";
 const PROFILE_KEY = "staffProfile";
 
@@ -261,23 +261,41 @@ export function hasStaffToken(): boolean {
 
 const http = axios.create({ baseURL: `${API_BASE}/api/admin`, timeout: 20_000 });
 
+const readStaffToken = () => {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+};
+
+const refreshStaff = createRefresher("/api/admin/refresh", {
+  get: readStaffToken,
+  set: (data) => saveStaffSession(data.access_token, data.staff),
+});
+
 http.interceptors.request.use(config => {
-  try {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-  } catch {}
+  const token = readStaffToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 http.interceptors.response.use(
   res => res,
-  err => {
+  async err => {
     const url: string = err.config?.url ?? "";
-    // 401 outside the login/password forms means the session ended (expired, disabled, password reset).
-    if (err.response?.status === 401 && !/^\/?(login|me\/password)$/.test(url) && typeof window !== "undefined") {
-      clearStaffSession();
-      window.location.href = "/admin/login?expired=1";
+    // 401 outside the login/password forms means the access token expired (refresh it once) or
+    // the session ended (expired, disabled, password reset).
+    if (err.response?.status !== 401 || /^\/?(login|me\/password|refresh|logout)$/.test(url) || typeof window === "undefined") {
+      return Promise.reject(err);
     }
+    if (shouldRetry(err)) {
+      const sent = String(err.config.headers?.Authorization ?? "").replace(/^Bearer /, "") || null;
+      const token = await refreshStaff(sent);
+      if (token) {
+        err.config.__retried = true;
+        err.config.headers.Authorization = `Bearer ${token}`;
+        return http.request(err.config);
+      }
+    }
+    clearStaffSession();
+    window.location.href = "/admin/login?expired=1";
     return Promise.reject(err);
   },
 );
@@ -289,6 +307,8 @@ export const adminApi = {
   login: (username: string, password: string) =>
     http.post<{ access_token: string; staff: StaffProfile }>("/login", { username, password }),
   me: () => http.get<StaffProfile>("/me"),
+  /** Ends this browser's staff session on the server and clears the HttpOnly cookie. */
+  logout: () => http.post<{ message: string }>("/logout", null, { timeout: 8_000 }),
   changePassword: (currentPassword: string, newPassword: string) =>
     http.post<{ message: string; access_token: string; staff: StaffProfile }>("/me/password", { currentPassword, newPassword }),
 

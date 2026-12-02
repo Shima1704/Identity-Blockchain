@@ -22,7 +22,7 @@ import { StaffGuard } from './staff-auth';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         secret: config.get('jwt.secret'),
-        signOptions: { expiresIn: config.get('admin.tokenExpiresIn') || '8h' },
+        signOptions: { expiresIn: config.get('admin.tokenExpiresIn') || '15m' },
       }),
     }),
     BlockchainModule,

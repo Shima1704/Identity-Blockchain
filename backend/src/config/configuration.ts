@@ -8,11 +8,13 @@ export default () => ({
   admin: {
     username: process.env.ADMIN_USERNAME || 'admin',
     passwordHash: process.env.ADMIN_PASSWORD_HASH || '',
-    tokenExpiresIn: process.env.ADMIN_JWT_EXPIRES_IN || '8h',
+    /** Access token of staff; the session itself lives in a refresh-token cookie (SessionService). */
+    tokenExpiresIn: process.env.ADMIN_JWT_EXPIRES_IN || '15m',
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'fallback_secret',
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    /** Access token of citizens; renewed through the refresh-token cookie. */
+    expiresIn: process.env.JWT_EXPIRES_IN || '15m',
   },
   /**
    * Express "trust proxy": how many reverse proxies sit in front of the backend (Railway, Render,

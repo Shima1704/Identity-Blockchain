@@ -87,7 +87,7 @@ describe('StaffService.login', () => {
 
   it('signs a manager in with a manager token and logs it', async () => {
     const log = audit();
-    const service = new StaffService(repoFor() as any, notes() as any, jwt, config as any, log as any);
+    const service = new StaffService(repoFor() as any, notes() as any, jwt, config as any, log as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     const res = await service.login('LAN', 'Correct-Pass-1', '127.0.0.1');
     expect(res.staff).toMatchObject({ role: 'manager', mustChangePassword: true });
     expect(jwt.verify(res.access_token)).toMatchObject({ sub: 'm1', role: 'manager', kind: 'staff' });
@@ -95,14 +95,14 @@ describe('StaffService.login', () => {
   });
 
   it('locks the account for 15 minutes after 5 wrong passwords', async () => {
-    const service = new StaffService(repoFor() as any, notes() as any, jwt, config as any, audit() as any);
+    const service = new StaffService(repoFor() as any, notes() as any, jwt, config as any, audit() as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     for (let i = 0; i < 4; i++) await expect(service.login('lan', 'wrong', null)).rejects.toThrow('không đúng');
     await expect(service.login('lan', 'wrong', null)).rejects.toThrow('tạm khoá 15 phút');
     await expect(service.login('lan', 'Correct-Pass-1', null)).rejects.toThrow('Tài khoản tạm khoá');
   });
 
   it('refuses unknown and disabled accounts', async () => {
-    const service = new StaffService(repoFor() as any, notes() as any, jwt, config as any, audit() as any);
+    const service = new StaffService(repoFor() as any, notes() as any, jwt, config as any, audit() as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     await expect(service.login('nobody', 'x', null)).rejects.toThrow('Tên đăng nhập hoặc mật khẩu không đúng');
     stored.isActive = false;
     await expect(service.login('lan', 'Correct-Pass-1', null)).rejects.toThrow('vô hiệu hoá');
@@ -121,7 +121,7 @@ describe('AdminService.review', () => {
     const userRepo = { findOne: jest.fn(async () => user) };
     const blockchain = { updateKycStatus: jest.fn(async () => ({ txHash: '0xabc', blockNumber: 9 })) };
     const log = audit();
-    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, blockchain as any, log as any, { recordVersion: jest.fn(async () => undefined) } as any);
+    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, blockchain as any, log as any, { recordVersion: jest.fn(async () => undefined) } as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     return { service, blockchain, log, current: () => saved };
   }
   const verified = { userId: 'u1', did: 'did:vnchain:0x1', kycStep: 'completed', kycStatus: KycStatus.VERIFIED, kycScore: 85, txHash: '0xtx', reviewStatus: ReviewStatus.PENDING, reviewReasons: ['ocr_edited'], provinceCode: '048' };
@@ -178,7 +178,7 @@ describe('StaffService provinces', () => {
       save: jest.fn(async (x: any) => { const s = { id: `s${saved.length}`, ...x }; saved.push(s); return s; }),
     };
     const log = audit();
-    return { service: new StaffService(repo as any, notes() as any, jwt, config as any, log as any), saved, log, repo };
+    return { service: new StaffService(repo as any, notes() as any, jwt, config as any, log as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any)), saved, log, repo };
   }
 
   it('reuses the username of a deleted manager; the old record keeps an archived name', async () => {
@@ -248,7 +248,7 @@ describe('StaffService.delete', () => {
     const n = notes();
     const log = audit();
     const config = { get: (k: string) => (k === 'admin' ? { username: 'admin', passwordHash: adminHash } : '8h') };
-    const service = new StaffService(repo as any, n as any, jwt, config as any, log as any);
+    const service = new StaffService(repo as any, n as any, jwt, config as any, log as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     return { service, repo, n, log, set: (v: any) => { stored = v; }, current: () => stored };
   }
   const manager = async () => ({
@@ -294,7 +294,7 @@ describe('DID and transaction hash visibility', () => {
   const service = new AdminService(
     { findOne: jest.fn(async () => ({ id: 'u1', email: 'a@b.c' })) } as any,
     { findOne: jest.fn(async () => ({ ...identity })) } as any,
-    { get: () => 'k'.repeat(32) } as any, {} as any, audit() as any, {} as any,
+    { get: () => 'k'.repeat(32) } as any, {} as any, audit() as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any),
   );
   const manager = { id: 'm1', username: 'ql.danang', fullName: 'QL', role: StaffRole.MANAGER, mustChangePassword: false, provinces: ['048'] };
   const admin = { ...manager, id: 'admin', role: StaffRole.ADMIN, provinces: null };
@@ -350,7 +350,7 @@ describe('Deleting a user account', () => {
     const userRepo = { findOne: jest.fn(async () => ({ id: 'u1', email: 'doanmh@gmail.com' })), manager };
     const identityRepo = { findOne: jest.fn(async () => identity) };
     const log = audit();
-    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, {} as any, log as any, {} as any);
+    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, {} as any, log as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     return { service, queries, log };
   }
 

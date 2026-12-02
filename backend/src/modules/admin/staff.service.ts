@@ -14,6 +14,7 @@ import { StaffNotification, StaffNotificationKind } from '../../database/entitie
 import { PROVINCES, PROVINCE_BY_CODE, normalizePlace } from '../../common/provinces';
 import { ChangeOwnPasswordDto, CreateStaffDto, DeleteStaffDto, NotifyStaffDto, StaffListQueryDto } from './admin.dto';
 import { AuditService, escapeLike } from '../integrity/audit.service';
+import { SessionService, credentialFingerprint } from '../../common/session/session.service';
 import { Paginated, paginate } from './pagination';
 import { ROOT_ADMIN_NAME, StaffPrincipal, StaffTokenPayload } from './staff-auth';
 
@@ -38,6 +39,7 @@ export class StaffService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly audit: AuditService,
+    private readonly sessions: SessionService,
   ) {}
 
   private get admin(): AdminConfig {
@@ -45,7 +47,7 @@ export class StaffService {
   }
 
   private sign(payload: StaffTokenPayload): string {
-    return this.jwt.sign(payload, { expiresIn: this.config.get<string>('admin.tokenExpiresIn') ?? '8h' });
+    return this.jwt.sign(payload, { expiresIn: this.config.get<string>('admin.tokenExpiresIn') ?? '15m' });
   }
 
   /* ── Sign-in (root administrator and managers share one form) ─────────── */
@@ -105,6 +107,28 @@ export class StaffService {
     };
   }
 
+  /**
+   * The root administrator's sessions are bound to ADMIN_PASSWORD_HASH: changing it in the
+   * configuration ends them. Managers' sessions are revoked explicitly when their password changes.
+   */
+  sessionFingerprint(subjectId: string): string | null {
+    return subjectId === ADMIN_SUBJECT ? credentialFingerprint(this.admin.passwordHash ?? '') : null;
+  }
+
+  /** New access token for a refreshed staff session, if the account may still sign in. */
+  async refreshAccess(subjectId: string, fingerprint: string | null) {
+    if (subjectId === ADMIN_SUBJECT) {
+      if (!this.admin.passwordHash || fingerprint !== this.sessionFingerprint(ADMIN_SUBJECT)) return null;
+      return { access_token: this.sign(adminTokenPayload(this.admin.username) as StaffTokenPayload), staff: this.rootAdmin() };
+    }
+    const staff = await this.repo.findOne({ where: { id: subjectId } });
+    if (!staff || staff.deletedAt || !staff.isActive) return null;
+    return {
+      access_token: this.sign({ sub: staff.id, username: staff.username, role: StaffRole.MANAGER, kind: 'staff' }),
+      staff: this.principal(staff),
+    };
+  }
+
   async changeOwnPassword(me: StaffPrincipal, dto: ChangeOwnPasswordDto, ip: string | null) {
     if (me.id === ADMIN_SUBJECT) {
       throw new BadRequestException('Mật khẩu của quản trị viên gốc được đặt trong cấu hình máy chủ (ADMIN_PASSWORD_HASH).');
@@ -124,6 +148,7 @@ export class StaffService {
       mustChangePassword: false,
       passwordChangedAt: changedAt,
     });
+    await this.sessions.revokeAll('staff', staff.id);   // the controller opens a new one for this browser
     await this.audit.log(me, AuditAction.PASSWORD_CHANGED, { type: 'staff', id: staff.id, label: staff.username }, null, ip);
     return {
       message: 'Đã đổi mật khẩu',
@@ -246,6 +271,7 @@ export class StaffService {
     staff.isActive = active;
     if (!active) staff.passwordChangedAt = new Date();   // ends current sessions
     await this.repo.save(staff);
+    if (!active) await this.sessions.revokeAll('staff', staff.id);
     await this.audit.log(me, active ? AuditAction.STAFF_ENABLED : AuditAction.STAFF_DISABLED,
       { type: 'staff', id: staff.id, label: staff.username }, reason ? { reason } : null, ip);
     return this.view(staff);
@@ -260,6 +286,7 @@ export class StaffService {
       failedLogins: 0,
       lockedUntil: null,
     });
+    await this.sessions.revokeAll('staff', staff.id);
     await this.audit.log(me, AuditAction.STAFF_PASSWORD_RESET, { type: 'staff', id: staff.id, label: staff.username }, null, ip);
     return { message: `Đã đặt mật khẩu tạm cho ${staff.username}. Người này phải đổi mật khẩu ở lần đăng nhập tới.` };
   }
@@ -312,6 +339,7 @@ export class StaffService {
       isActive: false, deletedAt: now, deletedReason: dto.reason, deletedBy: me.username,
       passwordChangedAt: now,   // ends every open session at once
     });
+    await this.sessions.revokeAll('staff', staff.id);
     await this.audit.log(me, AuditAction.STAFF_DELETED, { type: 'staff', id: staff.id, label: staff.username },
       { reason: dto.reason, provinces: provinceNames(staff.provinceCodes ?? []) }, ip);
     this.logger.log(`Manager ${staff.username} deleted by ${me.username}`);

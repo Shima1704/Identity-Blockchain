@@ -10,6 +10,7 @@ import { MailService } from '../../common/mail.service';
 import { RegisterDto, UpdateAccountDto } from './auth.dto';
 import { KycService } from '../kyc/kyc.service';
 import { User } from '../../database/entities/user.entity';
+import { SessionService } from '../../common/session/session.service';
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 30;
@@ -35,6 +36,7 @@ export class AuthService {
     private config: ConfigService,
     private mail: MailService,
     private kyc: KycService,
+    private sessions: SessionService,
   ) {}
 
   /** Emails a single-use reset link. Only the SHA-256 of the token is stored. */
@@ -64,6 +66,8 @@ export class AuthService {
       throw new BadRequestException('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.');
     }
     await this.usersService.resetPassword(user.id, password);
+    // Whoever knew the old password may hold a session: end them all.
+    await this.sessions.revokeAll('user', user.id);
     this.logger.log(`Password reset completed for user=${user.id}`);
     return { message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.' };
   }
@@ -100,6 +104,13 @@ export class AuthService {
       user: this.usersService.sanitize(user),
       access_token: this.signUser(user),
     };
+  }
+
+  /** New access token for the owner of a refreshed session, if the account is still usable. */
+  async accessTokenFor(userId: string): Promise<{ access_token: string; user: ReturnType<UsersService['sanitize']> } | null> {
+    const user = await this.usersService.findById(userId);
+    if (!user || !user.isActive) return null;
+    return { access_token: this.signUser(user), user: this.usersService.sanitize(user) };
   }
 
   private signUser(user: User): string {

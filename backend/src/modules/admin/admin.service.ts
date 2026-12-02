@@ -18,6 +18,7 @@ import { User } from '../../database/entities/user.entity';
 import { IntegrityIssuesQueryDto, ProvinceQueryDto, ReviewDecisionDto, UserListQueryDto } from './admin.dto';
 import { AuditService, escapeLike } from '../integrity/audit.service';
 import { IntegrityService } from '../integrity/integrity.service';
+import { SessionService } from '../../common/session/session.service';
 import { Paginated, paginate } from './pagination';
 import { StaffPrincipal } from './staff-auth';
 
@@ -58,6 +59,7 @@ export class AdminService {
     private readonly blockchain: BlockchainService,
     private readonly audit: AuditService,
     private readonly integrity: IntegrityService,
+    private readonly sessions: SessionService,
   ) {}
 
   private get aesKey(): string {
@@ -355,6 +357,7 @@ export class AdminService {
     if (user.isActive === active) return { message: 'Không có thay đổi', isActive: active };
     if (!active && (!reason || reason.length < 5)) throw new BadRequestException('Vui lòng nhập lý do vô hiệu hoá (ít nhất 5 ký tự)');
     await this.userRepo.update(user.id, { isActive: active });
+    if (!active) await this.sessions.revokeAll('user', user.id);   // signed out everywhere at once
     await this.audit.log(staff, active ? AuditAction.USER_ENABLED : AuditAction.USER_DISABLED, this.target(user),
       reason ? { reason } : null, ip);
     return { message: active ? 'Đã kích hoạt lại tài khoản' : 'Đã vô hiệu hoá tài khoản', isActive: active };
@@ -392,6 +395,7 @@ export class AdminService {
       }
       await m.query('DELETE FROM users WHERE id = $1', [user.id]);
     });
+    await this.sessions.deleteAll('user', user.id);
 
     let removed = 0;
     for (const [dir, name] of files) {

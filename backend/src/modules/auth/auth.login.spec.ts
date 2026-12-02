@@ -32,7 +32,7 @@ function setup(existing: Record<string, any> | null, passwordOk = false) {
   const contact = jest.fn(async (_id: string, changes: any) => ({ ...existing, ...changes }));
   Object.assign(users, { updateContact: contact });
   const config = { get: jest.fn((k: string) => (k === 'admin' ? ADMIN : undefined)) };
-  const service = new AuthService(users as any, jwt as any, config as any, mail as any, kyc as any);
+  const service = new AuthService(users as any, jwt as any, config as any, mail as any, kyc as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
   return { service, users, jwt, mail, kyc, contact };
 }
 
