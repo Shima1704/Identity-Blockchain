@@ -72,6 +72,32 @@ def test_merge_boxes_on_same_row_but_not_distant_columns():
     assert lines == ["Số 1, Đà Nẵng", "Có giá trị", "Hà Nội"] or lines == ["Có giá trị", "Số 1, Đà Nẵng", "Hà Nội"]
 
 
+def test_expiry_glued_to_label_with_lost_digit_is_not_replaced_by_birth_date():
+    # Thẻ mẫu: "đến" dính vào ngày và OCR làm mất chữ số "1" của ngày 19.
+    lines = [
+        "Số / No.: 999075000001",
+        "Ngày sinh / Date of birth: 19/03/1975",
+        "Có giá trị đến19/03/2035",
+        "co pio d0n] 9/03/2035",
+    ]
+    fields = extract_cccd_fields(lines[:2] + lines[3:])
+    assert fields["dob"] == "19/03/1975"
+    assert fields["expiry"] == "19/03/2035"      # sinh nhật tuổi 60, khôi phục chữ số bị mất
+    assert check_expiry(fields["expiry"])
+    assert extract_cccd_fields(lines[:3])["expiry"] == "19/03/2035"   # dính liền chữ "đến"
+
+
+def test_unreadable_expiry_is_left_empty_not_set_to_birth_date():
+    fields = extract_cccd_fields(["Số / No.: 999075000001", "Ngày sinh / Date of birth: 05/11/1990", "Có giá trị đến ???"])
+    assert fields["dob"] == "05/11/1990"
+    assert fields["expiry"] == ""
+
+
+def test_dates_are_assigned_by_year_not_by_position():
+    fields = extract_cccd_fields(["Có giá trị đến: 07/08/2040", "Ngày sinh / Date of birth: 07/08/2000"])
+    assert (fields["dob"], fields["expiry"]) == ("07/08/2000", "07/08/2040")
+
+
 def test_check_expiry():
     assert check_expiry("01/01/2099")
     assert not check_expiry("01/01/2000")

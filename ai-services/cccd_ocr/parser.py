@@ -42,6 +42,42 @@ def _is_value(candidate: str) -> bool:
     return len(candidate) >= 2 and not _SKIP_LABELS.search(candidate) and not re.match(r'^[\d/\-\s]+$', candidate)
 
 
+# Ngày dạng d/m/yyyy, kể cả khi dính liền chữ phía trước ("đến19/03/2035") hoặc OCR làm mất một chữ số của ngày.
+_DATE = re.compile(r'(?<!\d)(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})(?!\d)')
+
+# CCCD hết hạn đúng ngày sinh nhật ở tuổi 25, 40 hoặc 60 (Luật Căn cước công dân, Điều 21).
+_RENEWAL_AGES = (25, 40, 60)
+
+
+def _dob_and_expiry(text: str) -> tuple[str, str]:
+    """Ngày sinh = ngày có năm nhỏ nhất, ngày hết hạn = ngày có năm lớn nhất trên mặt trước.
+
+    Chỉ đọc được một ngày thì để trống ngày hết hạn (người dùng tự nhập), không bao giờ lấy ngày sinh thay vào.
+    """
+    found = []
+    for d, mth, y in _DATE.findall(text):
+        try:
+            found.append(date(int(y), int(mth), int(d)))
+        except ValueError:
+            continue
+    if not found:
+        return "", ""
+    dob = min(found, key=lambda x: x.year)
+    later = [x for x in found if x.year > dob.year]
+    if not later:
+        return dob.strftime("%d/%m/%Y"), ""
+    expiry = max(later, key=lambda x: x.year)
+    # OCR làm mất chữ số đầu của ngày hết hạn ("19" → "9"): ngày hết hạn là sinh nhật ở tuổi 25/40/60,
+    # nên khi tháng trùng tháng sinh và ngày đọc được là phần cuối của ngày sinh thì dùng ngày sinh.
+    if (expiry.year - dob.year in _RENEWAL_AGES and expiry.month == dob.month and expiry.day != dob.day
+            and str(dob.day).endswith(str(expiry.day))):
+        try:
+            expiry = expiry.replace(day=dob.day)
+        except ValueError:
+            pass
+    return dob.strftime("%d/%m/%Y"), expiry.strftime("%d/%m/%Y")
+
+
 def extract_cccd_fields(ocr_lines: list[str]) -> dict:
     """Phân tích các dòng OCR của CCCD gắn chip (mặt trước, nhãn song ngữ)."""
     text = "\n".join(ocr_lines)
@@ -63,11 +99,7 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
             result["cccd_number"] = m.group(1)
             break
 
-    # Ngày đầu tiên ở mặt trước là ngày sinh, ngày cuối cùng là ngày hết hạn.
-    all_dates = re.findall(r'\b(\d{2}/\d{2}/\d{4})\b', text)
-    if all_dates:
-        result["dob"] = all_dates[0]
-        result["expiry"] = all_dates[-1]
+    result["dob"], result["expiry"] = _dob_and_expiry(text)
 
     for line in lines:
         if re.search(r'\bN[uữ]\b|\bFemale\b|\bnu\b', line, re.IGNORECASE):
