@@ -60,7 +60,7 @@ Giữ bí mật các giá trị này. **Không bao giờ đổi `AES_SECRET_KEY`
 ## Bước 3. Database Neon
 
 1. [neon.tech](https://neon.tech) → *New project*, region **AWS Asia Pacific (Singapore)**, Postgres 15+.
-2. Mở **SQL Editor**, dán toàn bộ `docs/migrations/0000_full_schema.sql` → *Run* (tạo đủ 7 bảng).
+2. Mở **SQL Editor**, dán toàn bộ `docs/migrations/0000_full_schema.sql` → *Run* (tạo đủ 10 bảng).
    *Không* chạy các file migration có ngày (chúng chỉ dùng để nâng cấp database cũ).
 3. *Connection details* → copy chuỗi dạng `postgresql://…@ep-….neon.tech/neondb?sslmode=require` → đây là `DATABASE_URL`.
 
@@ -127,7 +127,7 @@ Railway → *Variables* → `FRONTEND_URL` = `https://<tên>.vercel.app` → bac
 
 1. Mở trang Vercel trên điện thoại: đăng ký → quét CCCD → quét khuôn mặt (camera phải bật được, nhờ HTTPS) → hoàn tất → thêm ảnh thẻ.
 2. Trang hoàn tất có mã giao dịch; tra trên `https://sepolia.etherscan.io/tx/<mã>`.
-3. `https://<tên>.vercel.app/admin/login` bằng mật khẩu admin mới; `admin@123` phải bị từ chối.
+3. `https://<tên>.vercel.app/admin/login` bằng mật khẩu admin đã tạo hash ở Bước 0.
 4. Admin → *Tài khoản quản lý* → tạo quản lý cho 63 tỉnh (tạo hàng loạt) → lưu file mật khẩu ở nơi an toàn.
 5. Admin → *Toàn vẹn dữ liệu* → *Kiểm chứng nhật ký* → nguyên vẹn.
 

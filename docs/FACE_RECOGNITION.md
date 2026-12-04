@@ -9,7 +9,7 @@ Trình duyệt (MediaPipe FaceLandmarker, chạy local)        Backend NestJS   
                                                                                              EasyOCR + YuNet (ảnh chân dung)
 2. POST /api/kyc/face/challenge        ───────────────►  nonce 128-bit, 2 hành động ngẫu nhiên,
                                                          hết hạn sau 120s, dùng 1 lần
-3. Đứng yên nhìn thẳng → chụp ảnh "neutral" (selfie)
+3. Đứng yên nhìn thẳng → chọn khung nét nhất làm ảnh "neutral" (selfie, cũng là ảnh thẻ tạm)
    Làm từng hành động → chụp 1 khung khi hành động được nhận diện thật
 4. POST /api/kyc/face/verify (selfie + frames + nonce) ►  kiểm tra nonce/hạn/khung  ──────►  /api/face/verify
                                                          ảnh chỉ nằm trong RAM               - đúng 1 khuôn mặt mỗi khung
@@ -37,7 +37,7 @@ rồi phát hiện lại để điểm mốc chính xác hơn. Giấy phép mode
 | < 0.146 | `REJECT` | Từ chối |
 
 Ngưỡng được đo bằng `ai-services/scripts/evaluate_thresholds.py` (FAR 0,01% cho `MATCH`, FAR 1% cho `REJECT`),
-xem [docs/evaluation/THRESHOLDS.md](docs/evaluation/THRESHOLDS.md). Model, phiên bản và giấy phép: [docs/MODELS.md](docs/MODELS.md).
+xem [evaluation/THRESHOLDS.md](evaluation/THRESHOLDS.md). Model, phiên bản và giấy phép: [MODELS.md](MODELS.md).
 
 ## Mã nguồn
 

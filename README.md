@@ -60,8 +60,11 @@ quản trị đều bị phát hiện bằng cách đối chiếu với Blockcha
 | Blockchain | Solidity 0.8.24, Hardhat, OpenZeppelin (UUPS) | Ethereum Sepolia qua Alchemy |
 | Email | Brevo HTTP API (hoặc SMTP khi chạy ở máy) | Brevo |
 
-Chi tiết model AI và giấy phép: [docs/MODELS.md](docs/MODELS.md). Cách chọn ngưỡng so khớp khuôn mặt (đo FAR/FRR):
-[docs/evaluation/THRESHOLDS.md](docs/evaluation/THRESHOLDS.md).
+Tài liệu chi tiết:
+- Thiết kế cơ sở dữ liệu và hợp đồng thông minh: [docs/architecture/database-design.md](docs/architecture/database-design.md)
+- Luồng nhận diện khuôn mặt và OCR CCCD: [docs/FACE_RECOGNITION.md](docs/FACE_RECOGNITION.md)
+- Model AI và giấy phép: [docs/MODELS.md](docs/MODELS.md)
+- Cách chọn ngưỡng so khớp khuôn mặt (đo FAR/FRR): [docs/evaluation/THRESHOLDS.md](docs/evaluation/THRESHOLDS.md)
 
 ## Bảo mật và quyền riêng tư
 
@@ -96,9 +99,7 @@ cd ai-services && python -m venv venv && venv/Scripts/pip install -r requirement
 ### 2. Cơ sở dữ liệu
 
 ```bash
-docker run -d --name identity_postgres \
-  -e POSTGRES_DB=identity_db -e POSTGRES_USER=identity_user -e POSTGRES_PASSWORD=identity_pass \
-  -p 5432:5432 postgres:15-alpine
+docker compose up -d     # PostgreSQL 15 tại localhost:5432 (docker-compose.yml)
 ```
 
 Ở môi trường phát triển, backend tự tạo bảng (`DB_SYNCHRONIZE=true`). Với database mới trên production, chạy

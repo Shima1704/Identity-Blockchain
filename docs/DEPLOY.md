@@ -1,13 +1,14 @@
 # Triển khai VNChain
 
-Danh sách việc cần làm khi đưa hệ thống lên môi trường thật (server/testnet).
+Danh sách việc cần làm khi đưa hệ thống lên môi trường thật (server/testnet), dùng cho máy chủ riêng (VPS).
+Hướng dẫn từng bước với Vercel + Railway + Neon + Sepolia (cách đang chạy hiện tại): [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
 
 ## 1. Smart contract
 
 ```bash
 cd contracts
 cp .env.example .env   # SEPOLIA_RPC_URL, PRIVATE_KEY, ADMIN_ADDRESS, BACKEND_WALLET
-npx hardhat test       # 23 test phải pass
+npx hardhat test test/IdentityRegistry.test.js test/CredentialRegistry.test.js test/DataAccessControl.test.js   # 25 test phải pass
 npx hardhat run scripts/deploy.js --network sepolia
 ```
 
@@ -16,7 +17,8 @@ npx hardhat run scripts/deploy.js --network sepolia
   Nạp ETH testnet cho ví này để trả phí gas (mỗi lần định danh ≈ 172.000 gas).
 - Script tự kiểm tra quyền sau khi deploy và ghi địa chỉ vào `deployments/addresses.<chainId>.json`.
 - Nâng cấp contract sau này (giữ nguyên dữ liệu): `npx hardhat run scripts/upgrade.js --network sepolia`
-  bằng ví admin. Giữ lại thư mục `contracts/.openzeppelin/` (chứa thông tin layout bộ nhớ của proxy).
+  bằng ví admin (chỉ IdentityRegistry: `scripts/upgrade-identity.js`). Giữ lại thư mục `contracts/.openzeppelin/`
+  (chứa thông tin layout bộ nhớ của proxy). Từ **v1.3.0** ví backend được thu hồi DID khi xoá tài khoản.
 - Đo gas: `npx hardhat run scripts/gas-report.js`.
 
 ## 2. Backend (`backend/.env`, mẫu ở `.env.example`)
@@ -31,7 +33,10 @@ npx hardhat run scripts/deploy.js --network sepolia
 | `AI_SERVICE_API_KEY` | ≥ 16 ký tự, trùng với `ai-services/.env` |
 | `FRONTEND_URL` | Domain thật của frontend (CORS + link trong email) |
 | `IDENTITY_CONTRACT_ADDRESS`, `OPERATOR_PRIVATE_KEY`, `BLOCKCHAIN_RPC_URL`, `CHAIN_ID` | Từ bước 1; khóa là của `BACKEND_WALLET` |
-| `SMTP_*` | Gmail App Password (gửi email quên mật khẩu) |
+| `BREVO_API_KEY`, `MAIL_FROM` | Gửi email (quên mật khẩu, xác nhận đổi email/SĐT, thông báo xoá tài khoản) qua API Brevo. Dùng khi máy chủ chặn SMTP |
+| `SMTP_*` | Thay cho Brevo khi máy chủ cho phép SMTP (ví dụ Gmail App Password) |
+| `PROXY_SHARED_SECRET` | ≥ 32 ký tự, **giống hệt** trên frontend: để backend biết IP thật của người dùng khi request đi qua proxy của frontend |
+| `TRUST_PROXY` | Số lớp reverse proxy đứng trước backend (ví dụ `1` sau Nginx/Railway) |
 | `INTEGRITY_SCAN_MINUTES` | Chu kỳ tự đối chiếu mọi hồ sơ và nhật ký với Blockchain (mặc định 60; `0` = tắt) |
 | `AUDIT_ANCHOR_MINUTES` | Chu kỳ neo điểm cuối nhật ký hoạt động lên Blockchain (mặc định 60; `0` = tắt). Mỗi lần neo là 1 giao dịch (tốn gas), chỉ gửi khi nhật ký có mục mới |
 
@@ -55,7 +60,12 @@ Khi `DB_SYNCHRONIZE=false`, chạy các file trong `docs/migrations/` theo thứ
 ```bash
 psql -U identity_user -d identity_db -f docs/migrations/2026-11-24_timestamptz.sql
 psql -U identity_user -d identity_db -f docs/migrations/2026-11-25_integrity.sql
+psql -U identity_user -d identity_db -f docs/migrations/2026-12-02_refresh_tokens.sql
+psql -U identity_user -d identity_db -f docs/migrations/2026-12-02_contact_changes.sql
+psql -U identity_user -d identity_db -f docs/migrations/2026-12-04_blocked_identities.sql
 ```
+
+Database **mới hoàn toàn** thì chỉ chạy `docs/migrations/0000_full_schema.sql`, không chạy các file có ngày.
 
 `2026-11-25_integrity.sql` cần contract **v1.2.0** (hàm `anchorAuditLog`): chạy `scripts/upgrade.js` trước. Khi khởi động,
 backend tự xâu chuỗi các mục nhật ký cũ và nâng mã băm hồ sơ cũ (v1/v2) lên v3 — chỉ với hồ sơ còn khớp chuỗi.
@@ -76,13 +86,19 @@ backend tự xâu chuỗi các mục nhật ký cũ và nâng mã băm hồ sơ 
 ## 4. Frontend
 
 ```bash
-# .env.production: NEXT_PUBLIC_API_URL=https://api.<domain>
-npm ci && npm run lint && npm run build && npm start
+# .env.production
+#   NEXT_PUBLIC_API_URL=https://api.<domain>   (địa chỉ backend; file tải lên đi thẳng tới đây)
+#   PROXY_SHARED_SECRET=<giống backend>
+npm ci && npm run build && npm start
 ```
+
+Trình duyệt gọi `/api/*` của chính frontend; `src/proxy.ts` chuyển tiếp tới backend, nên cookie phiên đăng nhập là cookie
+bên thứ nhất.
 
 ## 5. Kiểm tra sau khi triển khai
 
 1. Đăng ký → quét CCCD → quét khuôn mặt → hoàn tất → thêm ảnh thẻ → dashboard.
 2. Trang hoàn tất có mã giao dịch; dashboard admin, mục "Bản ghi Blockchain" tăng 1.
-3. Đăng nhập admin bằng mật khẩu mới; mật khẩu cũ `admin@123` phải bị từ chối.
-4. Quên mật khẩu: email đến trong vòng vài giây.
+3. Đăng nhập trang quản trị `/admin/login` bằng mật khẩu đã tạo hash.
+4. Quên mật khẩu và đổi email: email đến trong vòng vài giây (xem cả mục Spam).
+5. Trang `/admin/integrity`: hồ sơ vừa tạo ở trạng thái "Khớp Blockchain".

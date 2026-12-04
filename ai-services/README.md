@@ -8,12 +8,11 @@ app_port: 7860
 pinned: false
 ---
 
-# VNChain AI service
+# Dịch vụ AI của VNChain
 
-OCR of the Vietnamese CCCD card, face matching (InsightFace w600k_r50), active liveness and
-anti-spoofing, used by the VNChain backend. Every endpoint except `/health` requires the
-`X-Internal-Key` header (secret `AI_SERVICE_API_KEY`); the Docker image refuses all requests
-when the secret is missing.
+OCR thẻ CCCD, so khớp khuôn mặt (InsightFace w600k_r50), kiểm tra người thật chủ động và chống giả mạo, phục vụ
+backend VNChain. Mọi endpoint trừ `/health` đều cần header `X-Internal-Key` (khoá bí mật `AI_SERVICE_API_KEY`);
+Docker image từ chối mọi request khi thiếu khoá.
 
-The block above configures a Hugging Face Space (Docker SDK). The face model is licensed for
-non-commercial research only (see `docs/MODELS.md` in the main repository).
+Khối cấu hình ở đầu file dành cho Hugging Face Space (Docker SDK). Model khuôn mặt chỉ được dùng cho nghiên cứu phi
+thương mại (xem `docs/MODELS.md` trong repo chính). Kiến trúc và cách vận hành: `docs/FACE_RECOGNITION.md`.
