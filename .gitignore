@@ -189,3 +189,6 @@ secrets/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Next.js tự sinh lại file này khi chạy dev/build
+frontend/next-env.d.ts
