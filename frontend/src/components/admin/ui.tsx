@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, X, CheckCircle2, AlertCircle } from 'lucide-react';
 
 /* ── Tiêu đề trang ───────────────────────────────────────────────────── */
@@ -88,6 +88,131 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
       {text && (
         <button type="button" onClick={() => { setText(''); onChange(''); }} aria-label="Xoá tìm kiếm"
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700"><X className="h-4 w-4" /></button>
+      )}
+    </div>
+  );
+}
+
+/* ── Ô chọn có tìm kiếm (ví dụ chọn tỉnh/thành) ───────────────────────── */
+
+/** Chữ thường, bỏ dấu ("Đà Nẵng" → "da nang") để gõ không dấu vẫn tìm được. */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
+}
+
+export interface SelectOption { value: string; label: string }
+
+/**
+ * Khớp khi đoạn đã gõ nằm ở đầu một từ của tên ("nang", "ha noi", "vũng") hoặc là chữ cái đầu các từ
+ * ("hcm", "hn", "brvt"). Gõ có dấu thì so đúng dấu ("Hà" không ra "Hải Phòng"), gõ không dấu thì bỏ qua dấu.
+ */
+function matches(label: string, query: string): boolean {
+  const raw = query.toLowerCase().trim().replace(/\s+/g, ' ');
+  if (!raw) return true;
+  const accented = fold(raw) !== raw;
+  const norm = (s: string) => (accented ? s.toLowerCase() : fold(s));
+  const name = ` ${norm(label).replace(/[\-.()/]+/g, ' ').replace(/\s+/g, ' ')}`;
+  if (name.includes(` ${norm(raw)}`)) return true;
+  const initials = fold(label).split(/[\s\-.()/]+/).filter(Boolean).map(w => w[0]).join('');
+  const q = fold(raw);
+  return !q.includes(' ') && q.length >= 2 && initials.startsWith(q);
+}
+
+/**
+ * Thay cho <select> khi danh sách dài: bấm vào rồi gõ để lọc (không cần dấu), dùng phím ↑ ↓ để chọn,
+ * Enter để xác nhận, Esc để đóng. Các lựa chọn đứng đầu `pinned` (ví dụ "Mọi tỉnh/thành") luôn hiện.
+ */
+export function SearchableSelect({ value, options, onChange, ariaLabel, pinned = 0, placeholder = 'Gõ để tìm…' }: {
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  pinned?: number;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const id = useId();
+
+  const selected = options.find(o => o.value === value);
+  const shown = useMemo(() => {
+    const head = query ? [] : options.slice(0, pinned);
+    return [...head, ...options.slice(pinned).filter(o => matches(o.label, query)), ...(query ? options.slice(0, pinned).filter(o => matches(o.label, query)) : [])];
+  }, [options, pinned, query]);
+
+  // Đóng khi bấm ra ngoài.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!boxRef.current?.contains(e.target as Node)) close(); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  // Giữ mục đang chọn trong vùng nhìn thấy khi dùng phím mũi tên.
+  useEffect(() => {
+    if (open) listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
+  function openList() {
+    setOpen(true);
+    setQuery('');
+    setActive(Math.max(0, options.findIndex(o => o.value === value)));
+  }
+  function close() {
+    setOpen(false);
+    setQuery('');
+  }
+  function choose(o: SelectOption) {
+    if (o.value !== value) onChange(o.value);
+    close();
+    inputRef.current?.blur();
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'Enter')) { e.preventDefault(); openList(); return; }
+    if (!open) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(shown.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (shown[active]) choose(shown[active]); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab') close();
+  }
+
+  return (
+    <div ref={boxRef} className="relative w-full sm:w-56">
+      <input
+        ref={inputRef}
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open && shown[active] ? `${id}-${active}` : undefined}
+        value={open ? query : selected?.label ?? ''}
+        placeholder={open ? (selected?.label ?? placeholder) : placeholder}
+        onFocus={() => { if (!open) openList(); }}
+        onClick={() => { if (!open) openList(); }}
+        onChange={e => { setQuery(e.target.value); setActive(0); if (!open) setOpen(true); }}
+        onKeyDown={onKeyDown}
+        className="w-full cursor-pointer rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm focus:cursor-text focus:outline-none focus:ring-2 focus:ring-blue-600"
+      />
+      <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+      {open && (
+        <ul ref={listRef} id={`${id}-list`} role="listbox" aria-label={ariaLabel}
+          className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg">
+          {shown.length === 0 && <li className="px-3 py-2 text-gray-500">Không tìm thấy “{query}”</li>}
+          {shown.map((o, i) => (
+            <li key={o.value} id={`${id}-${i}`} data-index={i} role="option" aria-selected={o.value === value}
+              onMouseDown={e => { e.preventDefault(); choose(o); }}
+              onMouseEnter={() => setActive(i)}
+              className={`cursor-pointer px-3 py-2 ${i === active ? 'bg-blue-50 text-blue-800' : 'text-gray-800'} ${o.value === value ? 'font-semibold' : ''}`}>
+              {o.label}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

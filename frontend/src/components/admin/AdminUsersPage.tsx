@@ -9,7 +9,7 @@ import { Paginated, REVIEW_REASON_LABEL, UserRow, adminApi, apiError, formatDate
 import { useProvinces } from './provinces';
 import { useStaff } from './AdminLayout';
 import {
-  AccountBadge, Badge, EmptyState, ErrorBox, FilterChips, KycBadge, PageHeader, Pagination, ReviewBadge, SearchInput, TableSkeleton, useToast,
+  AccountBadge, Badge, EmptyState, ErrorBox, FilterChips, KycBadge, PageHeader, Pagination, ReviewBadge, SearchInput, SearchableSelect, TableSkeleton, useToast,
 } from './ui';
 
 type Mode = 'all' | 'review';
@@ -96,12 +96,13 @@ export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
         <div className="space-y-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
           <div className="flex flex-wrap gap-3">
             <SearchInput value={q.search} onChange={onSearch} placeholder={me?.role === 'admin' ? 'Tìm theo tên, email, số điện thoại, số CCCD (12 số) hoặc DID' : 'Tìm theo tên, email, số điện thoại hoặc số CCCD (12 số)'} />
-            <select value={q.province} onChange={e => update({ province: e.target.value })} aria-label="Tỉnh/thành"
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
-              <option value="all">{me?.role === 'admin' ? 'Mọi tỉnh/thành' : 'Mọi tỉnh phụ trách'}</option>
-              {me?.role === 'admin' && <option value="none">Chưa xác định tỉnh</option>}
-              {(provinces ?? []).map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
-            </select>
+            <SearchableSelect value={q.province} onChange={v => update({ province: v })} ariaLabel="Tỉnh/thành"
+              pinned={me?.role === 'admin' ? 2 : 1}
+              options={[
+                { value: 'all', label: me?.role === 'admin' ? 'Mọi tỉnh/thành' : 'Mọi tỉnh phụ trách' },
+                ...(me?.role === 'admin' ? [{ value: 'none', label: 'Chưa xác định tỉnh' }] : []),
+                ...(provinces ?? []).map(p => ({ value: p.code, label: p.name })),
+              ]} />
             {mode === 'all' && (
               <select value={q.sort} onChange={e => update({ sort: e.target.value })} aria-label="Sắp xếp"
                 className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">

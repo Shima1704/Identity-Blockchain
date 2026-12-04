@@ -8,7 +8,7 @@ import PasswordInput from '@/components/shared/PasswordInput';
 import AdminLayout from './AdminLayout';
 import { Paginated, StaffRow, adminApi, apiError, clearProvinceCache, formatDateTime } from '@/services/adminApi';
 import { ProvinceChips, ProvincePicker, useProvinces } from './provinces';
-import { ActionDialog, Badge, EmptyState, ErrorBox, FilterChips, PageHeader, Pagination, SearchInput, TableSkeleton, useToast } from './ui';
+import { ActionDialog, Badge, EmptyState, ErrorBox, FilterChips, PageHeader, Pagination, SearchInput, SearchableSelect, TableSkeleton, useToast } from './ui';
 
 /** Mật khẩu tạm ngẫu nhiên đáp ứng chính sách (chữ hoa, chữ thường, chữ số, ≥ 10 ký tự). */
 function tempPassword(): string {
@@ -80,11 +80,8 @@ export default function AdminStaffPage() {
 
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
           <SearchInput value={search} onChange={onSearch} placeholder="Tìm theo tên đăng nhập hoặc họ tên" />
-          <select value={province} onChange={e => { setProvince(e.target.value); setPage(1); }} aria-label="Lọc theo tỉnh"
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
-            <option value="all">Mọi tỉnh/thành</option>
-            {(provinces ?? []).map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
-          </select>
+          <SearchableSelect value={province} onChange={v => { setProvince(v); setPage(1); }} ariaLabel="Lọc theo tỉnh" pinned={1}
+            options={[{ value: 'all', label: 'Mọi tỉnh/thành' }, ...(provinces ?? []).map(p => ({ value: p.code, label: p.name }))]} />
           <FilterChips value={status} onChange={v => { setStatus(v); setPage(1); }}
             options={[{ key: 'all', label: 'Tất cả' }, { key: 'active', label: 'Hoạt động' }, { key: 'disabled', label: 'Vô hiệu hoá' }, { key: 'deleted', label: 'Đã xoá' }]} />
         </div>
