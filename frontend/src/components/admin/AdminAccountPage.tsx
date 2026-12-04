@@ -59,11 +59,7 @@ export default function AdminAccountPage() {
           </dl>
         )}
 
-        {me?.role === 'admin' ? (
-          <p className="rounded-xl bg-white p-5 text-sm text-gray-700 shadow-sm ring-1 ring-gray-100">
-            Mật khẩu của quản trị viên gốc được đặt trong cấu hình máy chủ (biến <code className="rounded bg-gray-100 px-1">ADMIN_PASSWORD_HASH</code>, tạo bằng lệnh <code className="rounded bg-gray-100 px-1">npm run admin:hash</code>), không đổi được trên trang này.
-          </p>
-        ) : (
+        {me?.role === 'admin' ? null : (
           <form onSubmit={submit} className="space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-gray-100" noValidate>
             <h2 className="flex items-center gap-2 font-semibold text-gray-900"><KeyRound className="h-4 w-4" />Đổi mật khẩu</h2>
             <label className="block text-sm"><span className="mb-1 block font-medium text-gray-700">Mật khẩu hiện tại</span>
