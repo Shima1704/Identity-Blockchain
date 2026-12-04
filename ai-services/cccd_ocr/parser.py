@@ -1,4 +1,6 @@
+import difflib
 import re
+import unicodedata
 from datetime import date, datetime
 
 
@@ -78,6 +80,70 @@ def _dob_and_expiry(text: str) -> tuple[str, str]:
     return dob.strftime("%d/%m/%Y"), expiry.strftime("%d/%m/%Y")
 
 
+# 63 tỉnh/thành in trên CCCD (cùng danh sách với backend/src/common/provinces.ts).
+_PROVINCES = (
+    "Hà Nội|Hà Giang|Cao Bằng|Bắc Kạn|Tuyên Quang|Lào Cai|Điện Biên|Lai Châu|Sơn La|Yên Bái|Hòa Bình|Thái Nguyên|"
+    "Lạng Sơn|Quảng Ninh|Bắc Giang|Phú Thọ|Vĩnh Phúc|Bắc Ninh|Hải Dương|Hải Phòng|Hưng Yên|Thái Bình|Hà Nam|Nam Định|"
+    "Ninh Bình|Thanh Hóa|Nghệ An|Hà Tĩnh|Quảng Bình|Quảng Trị|Thừa Thiên Huế|Đà Nẵng|Quảng Nam|Quảng Ngãi|Bình Định|"
+    "Phú Yên|Khánh Hòa|Ninh Thuận|Bình Thuận|Kon Tum|Gia Lai|Đắk Lắk|Đắk Nông|Lâm Đồng|Bình Phước|Tây Ninh|Bình Dương|"
+    "Đồng Nai|Bà Rịa - Vũng Tàu|Hồ Chí Minh|Long An|Tiền Giang|Bến Tre|Trà Vinh|Vĩnh Long|Đồng Tháp|An Giang|Kiên Giang|"
+    "Cần Thơ|Hậu Giang|Sóc Trăng|Bạc Liêu|Cà Mau"
+).split("|")
+
+
+def _fold(text: str) -> str:
+    """Chữ thường, bỏ dấu, bỏ ký tự không phải chữ/số (để so gần đúng)."""
+    t = unicodedata.normalize("NFD", text.lower()).replace("đ", "d")
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]", "", t)
+
+
+_PROVINCE_FOLDED = {_fold(p): p for p in _PROVINCES}
+_PROVINCE_PREFIX = re.compile(r'^\s*((?:T[iỉ]nh|Th[aà]nh\s*ph[oố]|TP\.?)\s+)', re.IGNORECASE)
+
+
+def _fix_province(value: str) -> str:
+    """Sửa tên tỉnh ở đoạn cuối của quê quán / nơi thường trú theo danh sách 63 tỉnh.
+
+    OCR hay đọc sai dấu hoặc một chữ cái của tên tỉnh ("Thừa Thiên Htê", "Huể"); chỉ thay khi đoạn cuối gần
+    đúng với đúng một tên tỉnh (so khi đã bỏ dấu), nên địa chỉ đúng không bị đụng tới.
+    """
+    if not value:
+        return value
+    parts = value.split(",")
+    last = parts[-1]
+    m = _PROVINCE_PREFIX.match(last)
+    prefix = m.group(1) if m else ""
+    name = last[len(prefix):].strip() if m else last.strip()
+    folded = _fold(name)
+    if len(folded) < 3:
+        return value
+    if folded in _PROVINCE_FOLDED:
+        best, score = _PROVINCE_FOLDED[folded], 1.0
+    else:
+        scored = sorted(((difflib.SequenceMatcher(None, folded, k).ratio(), v) for k, v in _PROVINCE_FOLDED.items()), reverse=True)
+        (score, best), runner = scored[0], scored[1][0]
+        if score < 0.8 or score - runner < 0.1:
+            return value
+    lead = " " if len(parts) > 1 else ""
+    parts[-1] = f"{lead}{prefix.strip() + ' ' if prefix else ''}{best}"
+    return ",".join(parts)
+
+
+def _value_after_label(line: str, label: str) -> str:
+    """Phần giá trị nằm cùng dòng sau nhãn, kể cả khi nhãn tiếng Anh bị OCR đọc méo và thiếu dấu hai chấm."""
+    if ":" in line:
+        rest = line.rsplit(":", 1)[1]
+    else:
+        m = re.search(label, line, re.IGNORECASE)
+        rest = line[m.end():] if m else ""
+        # Bỏ nhãn tiếng Anh đi sau ("Place of residence", "Place ofrsden?"…), đọc méo cũng được.
+        rest = re.sub(r"^\s*/?\s*Place\s*of\S*(?:\s+[a-z]+\??)?", "", rest, flags=re.IGNORECASE)
+    rest = rest.strip(" '\"`?")
+    # "Tổ11" → "Tổ 11": OCR hay bỏ khoảng trắng giữa chữ và số.
+    return _clean(re.sub(r"([^\W\d_])(\d)", r"\1 \2", rest))
+
+
 def extract_cccd_fields(ocr_lines: list[str]) -> dict:
     """Phân tích các dòng OCR của CCCD gắn chip (mặt trước, nhãn song ngữ)."""
     text = "\n".join(ocr_lines)
@@ -112,10 +178,12 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
     # Giá trị của trường nằm sau nhãn trên cùng dòng, hoặc ở một trong 3 dòng tiếp theo.
     for field_name, patterns in _LABEL_PATTERNS.items():
         for i, line in enumerate(lines):
-            if not any(re.search(p, line, re.IGNORECASE) for p in patterns):
+            label = next((p for p in patterns if re.search(p, line, re.IGNORECASE)), None)
+            if not label:
                 continue
-            same_line = _clean(line.rsplit(":", 1)[1]) if ":" in line else ""
-            following = next((_clean(c) for c in lines[i + 1:i + 4] if _is_value(c)), "")
+            same_line = _value_after_label(line, label)
+            # Dòng có ngày tháng là dòng "Có giá trị đến" in ở góc trái cùng độ cao, không phải địa chỉ.
+            following = next((_clean(c) for c in lines[i + 1:i + 4] if _is_value(c) and not _DATE.search(c)), "")
             if not _is_value(same_line):
                 result[field_name] = following
             elif field_name == "address" and following:
@@ -126,6 +194,8 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
             if result[field_name]:
                 break
 
+    result["hometown"] = _fix_province(result["hometown"])
+    result["address"] = _fix_province(result["address"])
     result["full_name"] = _fix_upper_name(result["full_name"])
 
     if not result["full_name"]:

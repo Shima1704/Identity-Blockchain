@@ -98,6 +98,34 @@ def test_dates_are_assigned_by_year_not_by_position():
     assert (fields["dob"], fields["expiry"]) == ("07/08/2000", "07/08/2040")
 
 
+def test_residence_with_garbled_label_and_expiry_line_in_between():
+    # Nhãn tiếng Anh bị đọc méo, phần đầu địa chỉ dính số ("Tổ11"), dòng "Có giá trị đến" chen giữa, tên tỉnh sai chữ.
+    lines = [
+        "Số / No 999075000002",
+        "Ngày sinh / Date of birth: 02/07/1985",
+        "Quê quan Place of origin",
+        "Hải Châu, Đà Nẵng",
+        "Noi thuờng trú Place ofrsden? 'Thôn5",
+        'co pio "] d0n] 2/07/2045',
+        "Hòa Vang; Hoà Phước, Đà Nắng",
+        "Dulooekhuy",
+    ]
+    f = extract_cccd_fields(lines)
+    assert f["hometown"] == "Hải Châu, Đà Nẵng"
+    assert f["address"] == "Thôn 5, Hòa Vang, Hoà Phước, Đà Nẵng"
+    assert f["expiry"] == "02/07/2045"
+
+
+def test_province_name_is_corrected_only_when_close_to_one_province():
+    lines = ["Quê quán / Place of origin:", "Phú An, Phú Vang, Thừa Thiên Htê",
+             "Nơi thường trú / Place of residence: Số 1 Lê Lợi, Quận 1, TP. Hồ Chí Mính"]
+    f = extract_cccd_fields(lines)
+    assert f["hometown"].endswith("Thừa Thiên Huế")
+    assert f["address"].endswith("TP. Hồ Chí Minh")
+    # Một đoạn cuối không giống tỉnh nào thì giữ nguyên.
+    assert extract_cccd_fields(["Quê quán / Place of origin:", "Xã Đông Phương"])["hometown"] == "Xã Đông Phương"
+
+
 def test_check_expiry():
     assert check_expiry("01/01/2099")
     assert not check_expiry("01/01/2000")
