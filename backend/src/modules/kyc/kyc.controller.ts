@@ -60,7 +60,7 @@ export class KycController {
   constructor(private kycService: KycService) {}
 
   @Post('cccd/scan')
-  @ApiOperation({ summary: 'Quét CCCD bằng PaddleOCR — Bước 1' })
+  @ApiOperation({ summary: 'Quét CCCD bằng EasyOCR — Bước 1' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
   @ApiResponse({ status: 200, description: 'Trích xuất thông tin CCCD thành công' })

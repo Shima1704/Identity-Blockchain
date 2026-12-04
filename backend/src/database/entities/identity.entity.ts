@@ -140,7 +140,7 @@ export class Identity {
   @Column({ name: 'cccd_back_filename', type: 'text', nullable: true })
   cccdBackFilename: string;
 
-  // ── Card photo (ảnh thẻ), AES-encrypted file in uploads/photos ──
+  // ── Ảnh thẻ, file mã hoá AES trong uploads/photos ──
   @Column({ name: 'card_photo_filename', type: 'text', nullable: true })
   cardPhotoFilename: string | null;
 

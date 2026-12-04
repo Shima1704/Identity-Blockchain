@@ -1,5 +1,5 @@
 """
-Card photo ("ảnh thẻ") for the VNChain digital ID card.
+Ảnh thẻ cho thẻ định danh số VNChain.
 
 Người dùng tải lên ảnh chân dung; ảnh chỉ được nhận nếu có đúng một khuôn mặt rõ, nhìn thẳng,
 đủ sáng và khớp với ảnh chân dung trên CCCD. Ảnh được nhận sẽ được xoay thẳng và

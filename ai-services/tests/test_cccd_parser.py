@@ -81,7 +81,7 @@ def test_check_expiry():
 def test_restores_dropped_diacritics_in_name():
     from cccd_ocr.names import correct_name
 
-    # Unambiguous: MANH is not a name syllable, MẠNH is the only one with those letters.
+    # Không mơ hồ: MANH không phải âm tiết tên, MẠNH là âm tiết duy nhất có các chữ cái đó.
     assert correct_name("ĐOÀN MANH HÙNG") == "ĐOÀN MẠNH HÙNG"
     # Ambiguous without help (HÙNG / HƯNG): kept, unless re-reads agree.
     assert correct_name("NGUYỄN VĂN HUNG") == "NGUYỄN VĂN HUNG"

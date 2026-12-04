@@ -187,7 +187,7 @@ export class DeleteUserDto {
   @MaxLength(128)
   adminPassword: string;
 
-  /** Why the account is deleted (e.g. "Người dùng yêu cầu xoá"): emailed to the user and kept in the activity log. */
+  /** Lý do xoá tài khoản (ví dụ "Người dùng yêu cầu xoá"): được gửi email cho người dùng và lưu trong nhật ký hoạt động. */
   @IsString()
   @MinLength(3, { message: 'Vui lòng nhập lý do xoá (sẽ được gửi cho người dùng)' })
   @MaxLength(300)

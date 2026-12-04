@@ -1,15 +1,15 @@
 """
 Khôi phục dấu tiếng Việt mà OCR làm mất trong họ tên trên CCCD.
 
-EasyOCR regularly loses small marks such as the dot below (MẠNH → MANH) while still reporting
+EasyOCR thường làm mất dấu nhỏ như dấu nặng (MẠNH → MANH) trong khi vẫn báo
 độ tin cậy cao. Mỗi âm tiết của họ tên được đối chiếu với danh sách âm tiết dùng trong
 tên người Việt:
 
 1. âm tiết đã là âm tiết tên hợp lệ thì giữ nguyên;
 2. nếu không, dùng các lần đọc lại vùng họ tên (xem engine.read_name_variants) cho ra âm tiết
    hợp lệ có cùng các chữ cái, theo đa số;
-3. otherwise, if exactly one name syllable has those letters (MANH → MẠNH), it is used;
-4. otherwise (e.g. HUNG → HÙNG or HƯNG) the OCR text is left for the user to correct.
+3. nếu không, khi có đúng một âm tiết tên có các chữ cái đó (MANH → MẠNH) thì dùng âm tiết đó;
+4. nếu không nữa (ví dụ HUNG → HÙNG hoặc HƯNG) thì giữ nguyên chữ OCR để người dùng tự sửa.
 """
 
 import re

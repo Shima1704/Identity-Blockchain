@@ -83,7 +83,7 @@ async function captureFrame(video: HTMLVideoElement, m: FaceMetrics | null = nul
 const STEP_NAMES = ["Nhìn thẳng", ...Object.values(ACTION_TEXT).map(a => a.label)];
 const STEP_RE = new RegExp(`(${STEP_NAMES.join("|")})`, "g");
 
-/** Renders a message with the capture-step names (Mỉm cười, Quay đầu sang trái…) in bold. */
+/** Hiển thị thông báo có tên các bước chụp (Mỉm cười, Quay đầu sang trái…) in đậm. */
 function StepText({ text }: { text: string }) {
   return <>{text.split(STEP_RE).map((part, i) => (STEP_NAMES.includes(part) ? <strong key={i} className="font-semibold text-white">{part}</strong> : part))}</>;
 }

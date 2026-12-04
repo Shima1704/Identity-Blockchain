@@ -538,7 +538,7 @@ export class KycService implements OnModuleInit {
     };
   }
 
-  /* ── Card photo (ảnh thẻ) ─────────────────────────────────────────── */
+  /* ── Ảnh thẻ ──────────────────────────────────────────────────────── */
 
   private async completedIdentity(userId: string): Promise<Identity> {
     const identity = await this.identityRepo.findOne({ where: { userId } });

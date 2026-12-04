@@ -78,7 +78,7 @@ def _scan_cccd(img: np.ndarray) -> dict:
     lines, confidence, raw = cccd_ocr.read_text_detailed(img)
     fields = cccd_ocr.extract_cccd_fields(lines)
     if fields["full_name"]:
-        # OCR drops small diacritics (MẠNH → MANH); re-read the name and restore them.
+        # OCR làm mất dấu nhỏ (MẠNH → MANH); đọc lại vùng họ tên và khôi phục dấu.
         variants = cccd_ocr.read_name_variants(img, raw, fields["full_name"])
         fields["full_name"] = cccd_ocr.correct_name(fields["full_name"], variants)
     fields["ocr_confidence"] = confidence
@@ -182,7 +182,7 @@ async def verify_face(
     return await run_in_threadpool(_verify, selfie_img, ref_img, frame_imgs, action_list)
 
 
-# ─── Card photo (ảnh thẻ) ─────────────────────────────────────────────────────
+# ─── Ảnh thẻ ───────────────────────────────────────────────────────────────────
 
 @app.post("/api/face/portrait", dependencies=[Depends(require_internal_key)])
 async def card_portrait(

@@ -35,7 +35,7 @@ def ocr_status() -> str:
 def merge_into_lines(results: list) -> list[str]:
     """Ghép các ô EasyOCR nằm cạnh nhau trên cùng một hàng thành một dòng chữ.
 
-    EasyOCR often splits a value such as "Đà Nẵng" into separate boxes; only boxes that overlap
+    EasyOCR hay tách một giá trị như "Đà Nẵng" thành nhiều ô riêng; chỉ những ô chồng lên nhau
     theo chiều dọc và cách nhau một khoảng ngang nhỏ mới được ghép, để hai cột của
     thẻ không bị dính vào nhau.
     """
@@ -87,7 +87,7 @@ def _sharpen(img: np.ndarray) -> np.ndarray:
     return cv2.addWeighted(img, 1.6, cv2.GaussianBlur(img, (0, 0), 2), -0.6, 0)
 
 
-# Small marks (the dot below in Ạ, Ộ…) are found by some of these renderings and missed by others.
+# Dấu nhỏ (dấu nặng trong Ạ, Ộ…) được một số cách xử lý ảnh đọc ra và bị cách khác bỏ sót.
 _VARIANTS = [
     lambda c: _sharpen(c),
     lambda c: cv2.cvtColor(c, cv2.COLOR_BGR2GRAY),

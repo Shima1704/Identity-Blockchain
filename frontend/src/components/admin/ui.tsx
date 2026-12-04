@@ -184,7 +184,7 @@ export function ActionDialog({ title, description, confirmLabel, tone = 'blue', 
 
   return (
     // Bấm ra nền ngoài không đóng hộp thoại: bôi đen chữ rồi thả chuột ở bên ngoài
-    // it used to count as a click there and discard what was typed. Close with Huỷ (or Esc).
+    // trước đây được tính là một cú bấm ở đó và làm mất những gì đã gõ. Đóng bằng Huỷ (hoặc Esc).
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl bg-white shadow-xl">
         <div className="border-b border-gray-100 px-5 py-4">
