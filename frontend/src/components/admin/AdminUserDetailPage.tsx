@@ -44,6 +44,7 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [adminPassword, setAdminPassword] = useState('');
+  const [allowReRegister, setAllowReRegister] = useState<boolean | null>(null);
   // Object URL of the card photo; staff see the VNChain digital ID card, never the real CCCD image.
   const [photo, setPhoto] = useState<string | null>(null);
 
@@ -293,15 +294,27 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
       )}
       {dialog === 'delete' && (
         <ActionDialog title="Xoá tài khoản" confirmLabel="Xoá vĩnh viễn" tone="red"
-          description={<>Xoá <b>{user.email || user.phone}</b> và <b>toàn bộ dữ liệu</b>: thông tin CCCD, hồ sơ định danh, ảnh CCCD, ảnh khuôn mặt, ảnh thẻ. <b>Không thể hoàn tác.</b> Bản ghi mã băm trên Blockchain vẫn còn (không chứa dữ liệu cá nhân); nhật ký chỉ giữ email đã che.</>}
-          reason={{ label: 'Lý do (không bắt buộc)', required: false, placeholder: 'Ví dụ: Người dùng yêu cầu xoá tài khoản' }}
-          confirmDisabled={!adminPassword}
-          onClose={() => setDialog(null)}
+          description={<>Xoá <b>{user.email || user.phone}</b> và <b>toàn bộ dữ liệu</b>: thông tin CCCD, hồ sơ định danh, ảnh CCCD, ảnh khuôn mặt, ảnh thẻ. DID trên Blockchain bị thu hồi. <b>Không thể hoàn tác.</b>{user.email ? <> Người dùng sẽ nhận email báo lý do.</> : null}</>}
+          reason={{ label: 'Lý do xoá (gửi cho người dùng)', required: true, minLength: 3, placeholder: 'Ví dụ: Người dùng yêu cầu xoá tài khoản' }}
+          confirmDisabled={!adminPassword || allowReRegister === null}
+          onClose={() => { setDialog(null); setAllowReRegister(null); }}
           onConfirm={async reason => {
-            await adminApi.deleteUser(user.id, adminPassword, reason);
+            const { data } = await adminApi.deleteUser(user.id, adminPassword, reason, allowReRegister!);
+            try { sessionStorage.setItem('adminToast', data.message); } catch {}
             setDialog(null);
             router.replace('/admin/users?deleted=1');
           }}>
+          <fieldset className="space-y-2 text-sm">
+            <legend className="mb-1 font-medium text-gray-700">Đăng ký lại<span className="text-red-600"> *</span></legend>
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 p-3 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+              <input type="radio" name="reregister" className="mt-0.5" checked={allowReRegister === true} onChange={() => setAllowReRegister(true)} />
+              <span><b className="text-gray-900">Cho phép đăng ký lại</b><br /><span className="text-gray-500">Người dùng có thể tạo tài khoản mới bằng chính email, số điện thoại và CCCD này.</span></span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 p-3 has-[:checked]:border-red-500 has-[:checked]:bg-red-50">
+              <input type="radio" name="reregister" className="mt-0.5" checked={allowReRegister === false} onChange={() => setAllowReRegister(false)} />
+              <span><b className="text-gray-900">Không cho phép đăng ký lại</b><br /><span className="text-gray-500">Chặn email, số điện thoại và số CCCD này. Có thể gỡ chặn sau ở trang <i>Bị chặn</i>.</span></span>
+            </label>
+          </fieldset>
           <div className="text-sm">
             <label htmlFor="delete-password" className="font-medium text-gray-700">Mật khẩu quản trị viên<span className="text-red-600"> *</span></label>
             <div className="mt-1">

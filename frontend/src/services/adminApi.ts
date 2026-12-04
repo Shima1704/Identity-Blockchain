@@ -223,6 +223,17 @@ export interface AuditRow {
   createdAt: string;
 }
 
+/** A deleted account that may not register again (only a masked label is kept). */
+export interface BlockedRow {
+  id: string;
+  label: string;
+  reason: string;
+  createdBy: string;
+  createdAt: string;
+  liftedAt: string | null;
+  liftedBy: string | null;
+}
+
 /* ── Session storage ─────────────────────────────────────────────────── */
 
 export function getStaffProfile(): StaffProfile | null {
@@ -349,8 +360,11 @@ export const adminApi = {
   checkIntegrity: (id: string) => http.post<IntegrityResult>(`/users/${id}/integrity/check`),
   restoreIntegrity: (id: string, adminPassword: string) =>
     http.post<{ message: string; changed: string[]; result: IntegrityResult }>(`/users/${id}/integrity/restore`, { adminPassword }),
-  deleteUser: (id: string, adminPassword: string, reason?: string) =>
-    http.post<{ message: string; files: number }>(`/users/${id}/delete`, { adminPassword, reason: reason || undefined }),
+  /** reason is emailed to the user; allowReRegister=false blocks their email, phone and CCCD. */
+  deleteUser: (id: string, adminPassword: string, reason: string, allowReRegister: boolean) =>
+    http.post<{ message: string; files: number; emailed: boolean }>(`/users/${id}/delete`, { adminPassword, reason, allowReRegister }),
+  blocked: (all = false) => http.get<BlockedRow[]>("/blocked", { params: all ? { all: 1 } : {} }),
+  liftBlock: (id: string) => http.post<{ message: string }>(`/blocked/${id}/lift`),
   anchorIdentity: (id: string) =>
     http.post<{ message: string; txHash: string; blockNumber: number; result: IntegrityResult }>(`/users/${id}/integrity/anchor`, {}, { timeout: 60_000 }),
   verifyAuditLog: () => http.post<AuditChainCheck>("/audit/verify", {}, { timeout: 300_000 }),
@@ -419,6 +433,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   identity_anchored: "Ghi hồ sơ lên Blockchain",
   user_deleted: "Xoá tài khoản người dùng",
   contact_changed: "Đổi email / số điện thoại",
+  block_lifted: "Gỡ chặn đăng ký lại",
 };
 
 export function formatDateTime(value: string | null | undefined): string {

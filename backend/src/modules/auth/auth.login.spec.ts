@@ -54,7 +54,7 @@ function setup(existing: Record<string, any> | null, passwordOk = false) {
   const audit = { log: jest.fn(async () => undefined) };
   Object.assign(users, { findById: jest.fn(async () => existing) });
   const service = new AuthService(users as any, jwt as any, config as any, mail as any, kyc as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any),
-    changes as any, notifications as any, audit as any);
+    changes as any, notifications as any, audit as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any));
   return { service, users, jwt, mail, kyc, contact, changes, notifications, audit };
 }
 

@@ -17,6 +17,7 @@ import { ContactChange } from '../../database/entities/contact-change.entity';
 import { StaffNotification, StaffNotificationKind } from '../../database/entities/staff-notification.entity';
 import { AuditAction } from '../../database/entities/audit-log.entity';
 import { AuditService } from '../integrity/audit.service';
+import { BlocklistService } from '../../common/blocklist/blocklist.service';
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 30;
@@ -56,6 +57,7 @@ export class AuthService {
     @InjectRepository(ContactChange) private contactChanges: Repository<ContactChange>,
     @InjectRepository(StaffNotification) private notifications: Repository<StaffNotification>,
     private audit: AuditService,
+    private blocklist: BlocklistService,
   ) {}
 
   /** Emails a single-use reset link. Only the SHA-256 of the token is stored. */
@@ -100,6 +102,7 @@ export class AuthService {
     if (!dto.phone && !dto.email) {
       throw new BadRequestException('Vui lòng nhập số điện thoại hoặc email');
     }
+    await this.blocklist.assertAllowed({ email: dto.email, phone: dto.phone });
     const taken = [
       dto.email && (await this.usersService.findByEmail(dto.email)) ? 'Email' : null,
       dto.phone && (await this.usersService.findByPhone(dto.phone)) ? 'Số điện thoại' : null,
@@ -207,6 +210,7 @@ export class AuthService {
       throw new BadRequestException('Tài khoản cần có ít nhất email hoặc số điện thoại để đăng nhập');
     }
 
+    await this.blocklist.assertAllowed({ email: contact.email, phone: contact.phone });
     const contactChanges = Object.keys(contact).length > 0;
     const sendTo = contact.email ?? user.email;
     if (contactChanges && !sendTo) {
@@ -282,6 +286,7 @@ export class AuthService {
       if (req.newPhone) await this.assertPhoneFree(req.newPhone, user.id);
       contact.phone = req.newPhone;
     }
+    await this.blocklist.assertAllowed({ email: contact.email, phone: contact.phone });
     // Single use, even if the link is opened twice at the same moment.
     const claimed = await this.contactChanges.update({ id: req.id, confirmedAt: IsNull(), cancelledAt: IsNull() }, { confirmedAt: new Date() });
     if (!claimed.affected) throw invalid;

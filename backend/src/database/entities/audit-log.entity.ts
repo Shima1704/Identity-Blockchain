@@ -26,6 +26,7 @@ export enum AuditAction {
   IDENTITY_ANCHORED  = 'identity_anchored',   // a profile written (again) to the blockchain
   USER_DELETED       = 'user_deleted',        // account and all its data erased (log keeps a masked label)
   CONTACT_CHANGED    = 'contact_changed',     // a citizen confirmed a new email/phone through the emailed link
+  BLOCK_LIFTED       = 'block_lifted',        // a deleted account's email/phone/CCCD may register again
 }
 
 @Entity('audit_logs')

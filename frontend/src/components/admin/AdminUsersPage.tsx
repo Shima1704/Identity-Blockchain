@@ -49,7 +49,12 @@ export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
   // Back from deleting an account on the detail page.
   useEffect(() => {
     if (params.get('deleted') !== '1') return;
-    toast.show('Đã xoá tài khoản và toàn bộ dữ liệu của người dùng');
+    let message = 'Đã xoá tài khoản và toàn bộ dữ liệu của người dùng';
+    try {
+      message = sessionStorage.getItem('adminToast') || message;
+      sessionStorage.removeItem('adminToast');
+    } catch {}
+    toast.show(message);
     router.replace(pathname, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

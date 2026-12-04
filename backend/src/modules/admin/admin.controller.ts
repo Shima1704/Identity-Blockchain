@@ -191,7 +191,23 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   async deleteUser(@CurrentStaff() me: StaffPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DeleteUserDto, @Ip() ip: string) {
     await this.staff.assertAdminPassword(me, dto.adminPassword);
-    return this.admin.deleteUser(me, id, dto.reason, ip);
+    return this.admin.deleteUser(me, id, dto.reason, dto.allowReRegister, ip);
+  }
+
+  /** Deleted accounts not allowed to register again (email, phone and CCCD blocked). */
+  @Get('blocked')
+  @UseGuards(StaffGuard)
+  @StaffRoles(StaffRole.ADMIN)
+  listBlocked(@Query('all') all?: string) {
+    return this.admin.listBlocked(all === '1');
+  }
+
+  @Post('blocked/:id/lift')
+  @UseGuards(StaffGuard)
+  @StaffRoles(StaffRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  liftBlock(@CurrentStaff() me: StaffPrincipal, @Param('id', ParseUUIDPipe) id: string, @Ip() ip: string) {
+    return this.admin.liftBlock(me, id, ip);
   }
 
   /** Writes a profile that is missing from the blockchain. */

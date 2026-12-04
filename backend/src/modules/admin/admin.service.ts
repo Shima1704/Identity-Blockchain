@@ -19,6 +19,8 @@ import { IntegrityIssuesQueryDto, ProvinceQueryDto, ReviewDecisionDto, UserListQ
 import { AuditService, escapeLike } from '../integrity/audit.service';
 import { IntegrityService } from '../integrity/integrity.service';
 import { SessionService } from '../../common/session/session.service';
+import { BlocklistService } from '../../common/blocklist/blocklist.service';
+import { MailService } from '../../common/mail.service';
 import { Paginated, paginate } from './pagination';
 import { StaffPrincipal } from './staff-auth';
 
@@ -60,6 +62,8 @@ export class AdminService {
     private readonly audit: AuditService,
     private readonly integrity: IntegrityService,
     private readonly sessions: SessionService,
+    private readonly blocklist: BlocklistService,
+    private readonly mail: MailService,
   ) {}
 
   private get aesKey(): string {
@@ -378,7 +382,7 @@ export class AdminService {
    * the on-chain record (keyed hashes only, a blockchain cannot be edited) and the activity log, where
    * the account now appears only as a masked label.
    */
-  async deleteUser(staff: StaffPrincipal, userId: string, reason: string | undefined, ip: string | null) {
+  async deleteUser(staff: StaffPrincipal, userId: string, reason: string, allowReRegister: boolean, ip: string | null) {
     const { user, identity } = await this.load(staff, userId);
     const files: [string, string | null | undefined][] = identity ? [
       ['photos', identity.facePhotoFilename],
@@ -413,13 +417,44 @@ export class AdminService {
       }
     }
     const label = maskContact(user.email || user.phone || '');
+    const why = reason.trim();
+    if (!allowReRegister) {
+      await this.blocklist.block({
+        email: user.email, phone: user.phone, cccdHash: identity?.cccdHash ?? null, label, reason: why, by: staff.username,
+      });
+    }
+    let emailed = false;
+    if (user.email) {
+      const name = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
+      const register = `${this.config.get<string>('frontendUrl')}/register`;
+      try {
+        await this.mail.sendAccountDeleted(user.email, name, why, allowReRegister, register);
+        emailed = true;
+      } catch (e) {
+        this.logger.error(`Account-deleted email for user=${user.id} failed: ${(e as Error).message}`);
+      }
+    }
     await this.audit.log(staff, AuditAction.USER_DELETED, { type: 'user', id: user.id, label },
       {
-        had_identity: !!identity, files: removed, reason: reason?.trim() || null,
+        had_identity: !!identity, files: removed, reason: why, re_register_allowed: allowReRegister, emailed,
         ...(identity?.did ? { did: identity.did, did_revoked: chainRevoke } : {}),
       }, ip);
     this.logger.log(`User=${userId} deleted by ${staff.username} (${removed} file(s))`);
-    return { message: 'Đã xoá tài khoản và toàn bộ dữ liệu của người dùng', files: removed };
+    const notice = user.email ? (emailed ? ' Đã gửi email thông báo cho người dùng.' : ' Không gửi được email thông báo.') : '';
+    const block = allowReRegister ? '' : ' Email, số điện thoại và CCCD đã bị chặn đăng ký lại.';
+    return { message: `Đã xoá tài khoản và toàn bộ dữ liệu của người dùng.${block}${notice}`, files: removed, emailed };
+  }
+
+  /* ── Blocked accounts ───────────────────────────────────────────────── */
+
+  listBlocked(includeLifted: boolean) {
+    return this.blocklist.list(includeLifted);
+  }
+
+  async liftBlock(staff: StaffPrincipal, id: string, ip: string | null) {
+    const row = await this.blocklist.lift(id, staff.username);
+    await this.audit.log(staff, AuditAction.BLOCK_LIFTED, null, { account: row.label, reason: row.reason }, ip);
+    return { message: `Đã gỡ chặn ${row.label}: có thể đăng ký lại` };
   }
 
   /**

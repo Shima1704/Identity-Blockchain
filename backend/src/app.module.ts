@@ -14,6 +14,8 @@ import { IdentityVersion } from './database/entities/identity-version.entity';
 import { AuditAnchor } from './database/entities/audit-anchor.entity';
 import { RefreshToken } from './database/entities/refresh-token.entity';
 import { ContactChange } from './database/entities/contact-change.entity';
+import { BlockedIdentity } from './database/entities/blocked-identity.entity';
+import { BlocklistModule } from './common/blocklist/blocklist.module';
 import { SessionModule } from './common/session/session.module';
 
 import { AuthModule }       from './modules/auth/auth.module';
@@ -41,7 +43,7 @@ import { HealthController } from './health.controller';
               database: config.get<string>('database.database'),
             }),
         ssl:         config.get<boolean>('database.ssl') ? { rejectUnauthorized: true } : false,
-        entities:    [User, Identity, StaffAccount, AuditLog, StaffNotification, IdentityVersion, AuditAnchor, RefreshToken, ContactChange],
+        entities:    [User, Identity, StaffAccount, AuditLog, StaffNotification, IdentityVersion, AuditAnchor, RefreshToken, ContactChange, BlockedIdentity],
         synchronize: config.get<boolean>('database.synchronize'),
         logging:     false,
       }),
@@ -54,6 +56,7 @@ import { HealthController } from './health.controller';
       errorMessage: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.',
     }),
     SessionModule,
+    BlocklistModule,
     BlockchainModule,
     UsersModule,
     AuthModule,

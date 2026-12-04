@@ -4,8 +4,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  BarChart3, Users, Blocks, LogOut, ClipboardCheck, UserCog, ScrollText, KeyRound, Menu, X, ShieldCheck, Map, ShieldAlert,
-} from 'lucide-react';
+  BarChart3, Users, Blocks, LogOut, ClipboardCheck, UserCog, ScrollText, KeyRound, Menu, X, ShieldCheck, Map, ShieldAlert, Ban } from 'lucide-react';
 import VNChainIcon from '@/components/shared/VNChainIcon';
 import NotificationBell from './NotificationBell';
 import {
@@ -28,6 +27,7 @@ const MENU: { href: string; label: string; icon: typeof BarChart3; roles: StaffR
   { href: '/admin/staff', label: 'Tài khoản quản lý', icon: UserCog, roles: ['admin'] },
   { href: '/admin/audit', label: 'Nhật ký hoạt động', icon: ScrollText, roles: ['admin'] },
   { href: '/admin/integrity', label: 'Toàn vẹn dữ liệu', icon: ShieldAlert, roles: ['admin'] },
+  { href: '/admin/blocked', label: 'Bị chặn', icon: Ban, roles: ['admin'] },
   { href: '/admin/account', label: 'Tài khoản của tôi', icon: KeyRound, roles: ['admin', 'manager'] },
 ];
 

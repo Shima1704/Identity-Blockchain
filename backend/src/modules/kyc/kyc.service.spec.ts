@@ -29,7 +29,7 @@ function setup(record: Record<string, any> | null, aiResponse?: any, takenByOthe
   };
   const config = { get: jest.fn(() => undefined) };
   const integrity = { recordVersion: jest.fn(async () => undefined), check: jest.fn(async () => ({ status: 'not_anchored' })) };
-  const service = new KycService(identityRepo as any, http as any, config as any, {} as any, integrity as any);
+  const service = new KycService(identityRepo as any, http as any, config as any, {} as any, integrity as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any));
   return { service, http, current: () => stored, integrity };
 }
 

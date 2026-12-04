@@ -16,7 +16,7 @@ const ACTION_TONE: Record<string, Tone> = {
   staff_created: 'green', staff_disabled: 'red', staff_enabled: 'green', staff_password_reset: 'orange',
   staff_provinces_changed: 'blue', staff_deleted: 'red', staff_delete_denied: 'yellow', staff_notified: 'orange',
   integrity_alert: 'red', data_restored: 'purple', identity_anchored: 'blue', user_deleted: 'red',
-  contact_changed: 'orange',
+  contact_changed: 'orange', block_lifted: 'green',
 };
 
 const CHAIN_LABEL: Record<string, string> = {
@@ -30,6 +30,7 @@ const DETAIL_LABEL: Record<string, string> = {
   tx_hash: 'Giao dịch', block: 'Khối',
   had_identity: 'Đã có hồ sơ định danh', files: 'Số file ảnh đã xoá',
   email: 'Email', phone: 'Số điện thoại', confirmed_via: 'Xác nhận qua',
+  re_register_allowed: 'Cho phép đăng ký lại', emailed: 'Đã gửi email', did: 'DID', did_revoked: 'Thu hồi DID', account: 'Tài khoản',
 };
 
 function Details({ details }: { details: Record<string, unknown> | null }) {

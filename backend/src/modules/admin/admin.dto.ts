@@ -187,11 +187,15 @@ export class DeleteUserDto {
   @MaxLength(128)
   adminPassword: string;
 
-  /** Why the account is deleted (e.g. "Người dùng yêu cầu xoá"), kept in the activity log. */
-  @IsOptional()
+  /** Why the account is deleted (e.g. "Người dùng yêu cầu xoá"): emailed to the user and kept in the activity log. */
   @IsString()
+  @MinLength(3, { message: 'Vui lòng nhập lý do xoá (sẽ được gửi cho người dùng)' })
   @MaxLength(300)
-  reason?: string;
+  reason: string;
+
+  /** false: the email, phone and CCCD of the account cannot register again until the block is lifted. */
+  @IsBoolean({ message: 'Vui lòng chọn có cho phép đăng ký lại hay không' })
+  allowReRegister: boolean;
 }
 
 export class AdminPasswordDto {

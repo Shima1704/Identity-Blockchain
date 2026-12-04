@@ -158,6 +158,45 @@ export class MailService implements OnModuleInit {
     });
   }
 
+  /** Tells a citizen their account was deleted by the administrator, why, and that they may register again. */
+  sendAccountDeleted(to: string, name: string, reason: string, allowReRegister: boolean, registerLink: string): Promise<void> {
+    return this.deliver({
+      to,
+      subject: 'VNChain – Tài khoản của bạn đã bị xoá',
+      text: [
+        `Xin chào ${name},`,
+        '',
+        'Quản trị viên VNChain đã xoá tài khoản của bạn cùng toàn bộ dữ liệu đi kèm',
+        '(thông tin CCCD, hồ sơ định danh, ảnh CCCD, ảnh khuôn mặt, ảnh thẻ). Định danh số (DID) của bạn trên Blockchain đã được thu hồi.',
+        '',
+        `Lý do: ${reason}`,
+        '',
+        ...(allowReRegister
+          ? ['Bạn có thể đăng ký lại tài khoản bất cứ lúc nào, bằng chính email, số điện thoại và CCCD này:',
+             registerLink, 'Khi đăng ký lại, bạn cần làm lại bước xác thực CCCD và khuôn mặt.']
+          : ['Bạn KHÔNG được phép đăng ký lại tài khoản bằng email, số điện thoại và số CCCD này.',
+             'Nếu muốn được xem xét lại, hãy liên hệ quản trị viên.']),
+        '',
+        'Nếu bạn cho rằng đây là nhầm lẫn, hãy trả lời email này để được hỗ trợ.',
+      ].join('\n'),
+      html: layout(name, `
+        <p>Quản trị viên VNChain đã <b>xoá tài khoản của bạn</b> cùng toàn bộ dữ liệu đi kèm (thông tin CCCD, hồ sơ định danh,
+          ảnh CCCD, ảnh khuôn mặt, ảnh thẻ). Định danh số (DID) của bạn trên Blockchain đã được thu hồi.</p>
+        <div style="margin:20px 0;padding:14px 16px;border-left:4px solid #dc2626;background:#fef2f2;border-radius:6px">
+          <div style="font-size:12px;color:#991b1b;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Lý do</div>
+          <div style="margin-top:4px">${escapeHtml(reason)}</div>
+        </div>
+        ${allowReRegister
+          ? `<p><b>Bạn có thể đăng ký lại tài khoản bất cứ lúc nào</b>, bằng chính email, số điện thoại và CCCD này.
+          Khi đăng ký lại, bạn cần làm lại bước xác thực CCCD và khuôn mặt.</p>
+        ${button(registerLink, 'Đăng ký lại')}`
+          : `<p><b>Bạn không được phép đăng ký lại</b> tài khoản bằng email, số điện thoại và số CCCD này.
+          Nếu muốn được xem xét lại, hãy liên hệ quản trị viên.</p>`}
+        <p style="font-size:13px;color:#555">Nếu bạn cho rằng đây là nhầm lẫn, hãy trả lời email này để được hỗ trợ.</p>`),
+      devNote: `reason: ${reason} | re-register: ${allowReRegister ? 'allowed' : 'blocked'}`,
+    });
+  }
+
   sendPasswordReset(to: string, name: string, link: string, minutes: number): Promise<void> {
     return this.deliver({
       to,

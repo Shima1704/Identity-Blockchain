@@ -121,7 +121,7 @@ describe('AdminService.review', () => {
     const userRepo = { findOne: jest.fn(async () => user) };
     const blockchain = { updateKycStatus: jest.fn(async () => ({ txHash: '0xabc', blockNumber: 9 })) };
     const log = audit();
-    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, blockchain as any, log as any, { recordVersion: jest.fn(async () => undefined) } as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
+    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, blockchain as any, log as any, { recordVersion: jest.fn(async () => undefined) } as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any), ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any), ({ sendAccountDeleted: jest.fn(async () => undefined) } as any));
     return { service, blockchain, log, current: () => saved };
   }
   const verified = { userId: 'u1', did: 'did:vnchain:0x1', kycStep: 'completed', kycStatus: KycStatus.VERIFIED, kycScore: 85, txHash: '0xtx', reviewStatus: ReviewStatus.PENDING, reviewReasons: ['ocr_edited'], provinceCode: '048' };
@@ -294,7 +294,7 @@ describe('DID and transaction hash visibility', () => {
   const service = new AdminService(
     { findOne: jest.fn(async () => ({ id: 'u1', email: 'a@b.c' })) } as any,
     { findOne: jest.fn(async () => ({ ...identity })) } as any,
-    { get: () => 'k'.repeat(32) } as any, {} as any, audit() as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any),
+    { get: () => 'k'.repeat(32) } as any, {} as any, audit() as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any), ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any), ({ sendAccountDeleted: jest.fn(async () => undefined) } as any),
   );
   const manager = { id: 'm1', username: 'ql.danang', fullName: 'QL', role: StaffRole.MANAGER, mustChangePassword: false, provinces: ['048'] };
   const admin = { ...manager, id: 'admin', role: StaffRole.ADMIN, provinces: null };
@@ -350,9 +350,41 @@ describe('Deleting a user account', () => {
     const userRepo = { findOne: jest.fn(async () => ({ id: 'u1', email: 'doanmh@gmail.com' })), manager };
     const identityRepo = { findOne: jest.fn(async () => identity) };
     const log = audit();
-    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, chain as any, log as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
-    return { service, queries, log };
+    const blocklist = { assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) };
+    const mail = { sendAccountDeleted: jest.fn(async (..._a: unknown[]) => undefined) };
+    const config = { get: (k: string) => (k === 'frontendUrl' ? 'https://app.test' : 'k'.repeat(32)) };
+    const service = new AdminService(userRepo as any, identityRepo as any, config as any, chain as any, log as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any), blocklist as any, mail as any);
+    return { service, queries, log, blocklist, mail };
   }
+
+  it('emails the user the reason and says they may register again (no block)', async () => {
+    const { service, blocklist, mail } = setup({ id: 'i1', userId: 'u1', cccdHash: 'c'.repeat(64), ...names });
+    const r = await service.deleteUser(ADMIN, 'u1', '  Người dùng yêu cầu xoá ', true, null);
+    expect(blocklist.block).not.toHaveBeenCalled();
+    expect(mail.sendAccountDeleted).toHaveBeenCalledWith('doanmh@gmail.com', 'doanmh@gmail.com', 'Người dùng yêu cầu xoá', true, 'https://app.test/register');
+    expect(r.message).toContain('Đã gửi email');
+  });
+
+  it('blocks the email, phone and CCCD when re-registration is not allowed, and says so in the email', async () => {
+    const { service, blocklist, mail, log } = setup({ id: 'i1', userId: 'u1', cccdHash: 'c'.repeat(64), ...names });
+    const r = await service.deleteUser(ADMIN, 'u1', 'Gian lận giấy tờ', false, null);
+    expect(blocklist.block).toHaveBeenCalledWith(expect.objectContaining({
+      email: 'doanmh@gmail.com', cccdHash: 'c'.repeat(64), label: 'do***@gmail.com', reason: 'Gian lận giấy tờ', by: 'admin',
+    }));
+    expect(mail.sendAccountDeleted.mock.calls[0][3]).toBe(false);
+    expect(r.message).toContain('bị chặn đăng ký lại');
+    expect(log.log).toHaveBeenCalledWith(ADMIN, AuditAction.USER_DELETED, expect.anything(),
+      expect.objectContaining({ re_register_allowed: false, emailed: true }), null);
+  });
+
+  it('still deletes the account when the email cannot be sent', async () => {
+    const { service, mail, queries } = setup(null);
+    mail.sendAccountDeleted.mockRejectedValueOnce(new Error('SMTP down'));
+    const r = await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', true, null);
+    expect(queries.length).toBe(2);
+    expect(r.emailed).toBe(false);
+    expect(r.message).toContain('Không gửi được email');
+  });
 
   const onChain = (didStatus: number, revoke = jest.fn(async () => ({ txHash: '0xrevoked', blockNumber: 1 }))) => ({
     isAvailable: true,
@@ -363,7 +395,7 @@ describe('Deleting a user account', () => {
   it('revokes the DID on the blockchain before deleting, so the CCCD can register again', async () => {
     const chain = onChain(1);
     const { service, queries, log } = setup({ id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: '0xabc', ...names }, chain);
-    await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', null);
+    await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', true, null);
     expect(chain.revokeIdentity).toHaveBeenCalledWith('did:vnchain:0x1', 'ACCOUNT_DELETED');
     expect(queries.length).toBe(4);
     expect(log.log).toHaveBeenCalledWith(ADMIN, AuditAction.USER_DELETED, expect.anything(),
@@ -373,14 +405,14 @@ describe('Deleting a user account', () => {
   it('also revokes a DID registered on the chain even if its transaction hash was never saved', async () => {
     const chain = onChain(1);
     const { service } = setup({ id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: null, ...names }, chain);
-    await service.deleteUser(ADMIN, 'u1', undefined, null);
+    await service.deleteUser(ADMIN, 'u1', 'Vi phạm điều khoản', true, null);
     expect(chain.revokeIdentity).toHaveBeenCalled();
   });
 
   it('does not send a transaction for a DID already revoked', async () => {
     const chain = onChain(2);
     const { service, queries } = setup({ id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: '0xabc', ...names }, chain);
-    await service.deleteUser(ADMIN, 'u1', undefined, null);
+    await service.deleteUser(ADMIN, 'u1', 'Vi phạm điều khoản', true, null);
     expect(chain.revokeIdentity).not.toHaveBeenCalled();
     expect(queries.length).toBe(4);
   });
@@ -388,18 +420,18 @@ describe('Deleting a user account', () => {
   it('keeps the account when the DID cannot be revoked (chain down or transaction refused)', async () => {
     const anchored = { id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: '0xabc', ...names };
     const down = setup(anchored, { isAvailable: false });
-    await expect(down.service.deleteUser(ADMIN, 'u1', undefined, null)).rejects.toThrow('Không kết nối được Blockchain');
+    await expect(down.service.deleteUser(ADMIN, 'u1', 'Vi phạm điều khoản', true, null)).rejects.toThrow('Không kết nối được Blockchain');
     expect(down.queries).toEqual([]);
 
     const refused = setup(anchored, onChain(1, jest.fn(async () => { throw new Error('nonce too low'); })));
-    await expect(refused.service.deleteUser(ADMIN, 'u1', undefined, null)).rejects.toThrow('chưa xoá tài khoản');
+    await expect(refused.service.deleteUser(ADMIN, 'u1', 'Vi phạm điều khoản', true, null)).rejects.toThrow('chưa xoá tài khoản');
     expect(refused.queries).toEqual([]);
     expect(fs.readdirSync(path.join(dir, 'photos')).length).toBe(2);   // files kept too
   });
 
   it('deletes the account, the profile, its history and every stored file, and logs a masked label', async () => {
     const { service, queries, log } = setup({ id: 'i1', userId: 'u1', ...names });
-    const r = await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', '1.2.3.4');
+    const r = await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', true, '1.2.3.4');
     expect(queries.map(q => q[0].split(' ')[2])).toEqual(['identity_versions', 'identities', 'contact_changes', 'users']);
     expect(r.files).toBe(3);
     expect(fs.readdirSync(path.join(dir, 'photos'))).toEqual([]);
@@ -410,7 +442,7 @@ describe('Deleting a user account', () => {
 
   it('deletes an account that never started KYC', async () => {
     const { service, queries } = setup(null);
-    await service.deleteUser(ADMIN, 'u1', undefined, null);
+    await service.deleteUser(ADMIN, 'u1', 'Vi phạm điều khoản', true, null);
     expect(queries.map(q => q[0].split(' ')[2])).toEqual(['contact_changes', 'users']);
   });
 

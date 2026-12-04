@@ -2,6 +2,7 @@ import {
   Injectable, BadRequestException, OnModuleInit,
   ConflictException, Logger, ServiceUnavailableException,
 } from '@nestjs/common';
+import { BlocklistService } from '../../common/blocklist/blocklist.service';
 import * as crypto from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Not, Repository } from 'typeorm';
@@ -85,6 +86,7 @@ export class KycService implements OnModuleInit {
     private readonly config:     ConfigService,
     private readonly blockchain: BlockchainService,
     private readonly integrity:  IntegrityService,
+    private readonly blocklist:  BlocklistService,
   ) {}
 
   /**
@@ -297,6 +299,7 @@ export class KycService implements OnModuleInit {
 
   /** Indexed lookup by hash (current and legacy scheme) instead of decrypting every record. */
   private async assertCccdNotRegistered(cccdNumber: string, userId: string) {
+    await this.blocklist.assertAllowed({ cccdNumber });
     const hashes = [this.hasher.cccdHash(cccdNumber), this.hasher.cccdHash(cccdNumber, 1)];
     const taken = await this.identityRepo.exists({
       where: { cccdHash: In(hashes), kycStep: 'completed', userId: Not(userId) },
