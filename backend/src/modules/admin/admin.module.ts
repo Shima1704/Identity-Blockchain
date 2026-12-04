@@ -15,6 +15,7 @@ import { IntegrityModule } from '../integrity/integrity.module';
 import { StaffService } from './staff.service';
 import { StaffGuard } from './staff-auth';
 import { MailService } from '../../common/mail.service';
+import { UnfinishedAccountsService } from './unfinished-accounts.service';
 
 @Module({
   imports: [
@@ -29,7 +30,7 @@ import { MailService } from '../../common/mail.service';
     BlockchainModule,
     IntegrityModule,
   ],
-  providers: [AdminService, StaffService, StaffGuard, MailService],
+  providers: [AdminService, StaffService, StaffGuard, MailService, UnfinishedAccountsService],
   controllers: [AdminController],
 })
 export class AdminModule {}

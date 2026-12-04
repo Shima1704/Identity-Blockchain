@@ -551,6 +551,7 @@ export default function CCCDPage() {
           <div className="space-y-1">
             <h2 className="text-3xl font-medium tracking-tight text-white">Xác thực CCCD</h2>
             <p className="text-white/40 text-sm">Bước 2 / 4 — Chụp hoặc tải lên ảnh Căn cước công dân</p>
+            <p className="text-amber-300/80 text-xs">Hoàn tất các bước trong vòng 2 giờ sau khi tạo tài khoản; tài khoản bỏ dở quá 2 giờ sẽ tự động bị xoá.</p>
           </div>
 
           <AnimatePresence mode="wait">

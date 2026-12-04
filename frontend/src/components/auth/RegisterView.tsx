@@ -108,6 +108,9 @@ export default function RegisterView() {
           <div className="space-y-1.5">
             <h2 className="text-3xl font-medium tracking-tight text-white">Tạo tài khoản mới</h2>
             <p className="text-sm text-white/40">Nhập thông tin cơ bản để bắt đầu hành trình định danh số.</p>
+            <p className="text-xs text-amber-300/80">
+              Hãy chuẩn bị sẵn CCCD: bạn cần hoàn tất định danh trong vòng 2 giờ sau khi tạo tài khoản, nếu không tài khoản sẽ tự động bị xoá.
+            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>

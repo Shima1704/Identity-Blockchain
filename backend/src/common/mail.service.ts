@@ -197,6 +197,30 @@ export class MailService implements OnModuleInit {
     });
   }
 
+  sendUnfinishedAccountDeleted(to: string, name: string, hours: number, registerLink: string): Promise<void> {
+    return this.deliver({
+      to,
+      subject: 'VNChain – Tài khoản chưa hoàn tất đăng ký đã bị xoá',
+      text: [
+        `Xin chào ${name},`,
+        '',
+        `Bạn đã tạo tài khoản VNChain nhưng không hoàn tất quy trình định danh (xác thực CCCD và khuôn mặt) trong ${hours} giờ,`,
+        'nên tài khoản và mọi dữ liệu đã nhập đã được xoá tự động.',
+        '',
+        'Bạn có thể đăng ký lại bất cứ lúc nào bằng chính email, số điện thoại và CCCD này:',
+        registerLink,
+        `Hãy chuẩn bị sẵn CCCD và hoàn tất các bước trong vòng ${hours} giờ sau khi tạo tài khoản.`,
+      ].join('\n'),
+      html: layout(name, `
+        <p>Bạn đã tạo tài khoản VNChain nhưng <b>không hoàn tất quy trình định danh</b> (xác thực CCCD và khuôn mặt)
+          trong ${hours} giờ, nên tài khoản và mọi dữ liệu đã nhập đã được <b>xoá tự động</b>.</p>
+        <p>Bạn có thể đăng ký lại bất cứ lúc nào bằng chính email, số điện thoại và CCCD này.
+          Hãy chuẩn bị sẵn CCCD và hoàn tất các bước trong vòng ${hours} giờ sau khi tạo tài khoản.</p>
+        ${button(registerLink, 'Đăng ký lại')}`),
+      devNote: `unfinished account deleted after ${hours}h`,
+    });
+  }
+
   sendPasswordReset(to: string, name: string, link: string, minutes: number): Promise<void> {
     return this.deliver({
       to,

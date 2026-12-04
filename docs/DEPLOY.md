@@ -38,6 +38,7 @@ npx hardhat run scripts/deploy.js --network sepolia
 | `PROXY_SHARED_SECRET` | ≥ 32 ký tự, **giống hệt** trên frontend: để backend biết IP thật của người dùng khi request đi qua proxy của frontend |
 | `TRUST_PROXY` | Số lớp reverse proxy đứng trước backend (ví dụ `1` sau Nginx/Railway) |
 | `INTEGRITY_SCAN_MINUTES` | Chu kỳ tự đối chiếu mọi hồ sơ và nhật ký với Blockchain (mặc định 60; `0` = tắt) |
+| `UNFINISHED_ACCOUNT_HOURS` | Số giờ người dùng được bỏ dở quy trình định danh (chưa hoàn tất bước 4) trước khi tài khoản bị xoá tự động; người dùng nhận email, quản trị viên và người quản lý nhận thông báo (mặc định 2; `0` = tắt) |
 | `AUDIT_ANCHOR_MINUTES` | Chu kỳ neo điểm cuối nhật ký hoạt động lên Blockchain (mặc định 60; `0` = tắt). Mỗi lần neo là 1 giao dịch (tốn gas), chỉ gửi khi nhật ký có mục mới |
 
 ```bash
