@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { CCCD_FIELDS, LOCKED_FIELDS, OCR_FIELD_LABELS, isLocked, toForm, validateField, type CCCDField, type CCCDForm } from "@/utils/cccdFields";
 import { getErrorMessage } from "@/utils/error";
+import VNChainIcon from "@/components/shared/VNChainIcon";
 import { checkImageLight, measureLight, LIGHT_MESSAGES, type LightIssue } from "@/utils/imageQuality";
 
 /* ─────────────────────────────────────────
@@ -488,14 +489,7 @@ export default function CCCDPage() {
         <motion.div className="relative z-10 w-full max-w-xs space-y-8" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
           {/* Thương hiệu */}
           <div className="flex items-center gap-2">
-            <svg width="22" height="22" viewBox="0 0 48 48" fill="none">
-              <polygon points="24,2 44,13 44,35 24,46 4,35 4,13" fill="white" />
-              <circle cx="16" cy="24" r="5" fill="none" stroke="#1A1A1A" strokeWidth="2.5" />
-              <circle cx="32" cy="24" r="5" fill="none" stroke="#1A1A1A" strokeWidth="2.5" />
-              <line x1="21" y1="24" x2="27" y2="24" stroke="#1A1A1A" strokeWidth="2.5" />
-              <circle cx="24" cy="13" r="2.5" fill="#f5a623" />
-              <circle cx="24" cy="35" r="2.5" fill="#f5a623" />
-            </svg>
+            <VNChainIcon size={22} />
             <span className="text-xl font-semibold tracking-tight text-white">VNChain</span>
           </div>
 
