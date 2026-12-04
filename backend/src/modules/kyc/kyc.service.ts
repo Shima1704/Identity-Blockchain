@@ -177,17 +177,24 @@ export class KycService implements OnModuleInit {
     if (!frontFile) throw new BadRequestException('Thiếu ảnh mặt trước CCCD');
 
     let aiData: CCCDData;
+    let warning: string | null = null;
     try {
       const form = new FormData();
       form.append('file', fs.createReadStream(frontFile.path), {
         filename:    frontFile.originalname,
         contentType: frontFile.mimetype,
       });
-      const resp = await this.callAi<{ success: boolean; data: CCCDData; error: string | null }>(
-        '/api/cccd/scan', form, 60_000,
+      // Ảnh kém có thể cần đọc 2–3 lượt (ảnh gốc, ảnh tăng cường, ảnh xoay ngược) nên cho thời gian dài hơn.
+      const resp = await this.callAi<{
+        success: boolean; data: CCCDData & { image_quality?: unknown }; error: string | null; warning?: string | null;
+      }>(
+        '/api/cccd/scan', form, 90_000,
       );
       if (!resp.success) throw new BadRequestException(resp.error ?? 'OCR thất bại');
-      aiData = resp.data;
+      // Số đo chất lượng ảnh chỉ dùng để chẩn đoán, không lưu vào phiên KYC.
+      const { image_quality: _quality, ...fields } = resp.data;
+      aiData = fields;
+      warning = resp.warning ?? null;
       await this.assertCccdNotRegistered(aiData.cccd_number, userId);
     } catch (err) {
       this.rm(frontFile.path);
@@ -213,7 +220,7 @@ export class KycService implements OnModuleInit {
       ...this.province(aiData.address, aiData.cccd_number),
     });
 
-    return { success: true, message: 'Quét CCCD thành công', data: aiData, warning: null };
+    return { success: true, message: 'Quét CCCD thành công', data: aiData, warning };
   }
 
   /* ── Bước 1b: Người dùng xem lại và sửa kết quả OCR ─────────────────── */

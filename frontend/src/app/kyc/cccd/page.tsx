@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { kycApi, CCCDData as APICCCDData } from "@/services/api";
 import { motion, AnimatePresence } from "motion/react";
 import Webcam from "react-webcam";
@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { CCCD_FIELDS, LOCKED_FIELDS, OCR_FIELD_LABELS, isLocked, toForm, validateField, type CCCDField, type CCCDForm } from "@/utils/cccdFields";
 import { getErrorMessage } from "@/utils/error";
+import { checkImageLight, measureLight, LIGHT_MESSAGES, type LightIssue } from "@/utils/imageQuality";
 
 /* ─────────────────────────────────────────
    Kiểu dữ liệu
@@ -280,6 +281,18 @@ function CameraModal({
 }) {
   const webcamRef = useRef<Webcam>(null);
   const [ready, setReady] = useState(false);
+  const [light, setLight] = useState<LightIssue>(null);
+
+  // Đo độ sáng khung hình camera liên tục; quá tối / cháy sáng thì khoá nút chụp và hướng dẫn người dùng.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setInterval(() => {
+      const video = webcamRef.current?.video;
+      if (!video || video.readyState < 2) return;
+      setLight(measureLight(video, video.videoWidth, video.videoHeight)?.issue ?? null);
+    }, 400);
+    return () => clearInterval(timer);
+  }, [ready]);
 
   const shoot = useCallback(() => {
     const img = webcamRef.current?.getScreenshot();
@@ -303,7 +316,7 @@ function CameraModal({
               Chụp {side === "front" ? "mặt trước" : "mặt sau"} CCCD
             </p>
             <p className="text-xs text-white/40 mt-0.5">
-              Đặt CCCD vừa khít trong khung, đủ sáng
+              Đặt CCCD vừa khít trong khung, đủ sáng, không bị loá
             </p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">
@@ -331,6 +344,12 @@ function CameraModal({
               <span className="text-white/30 text-xs">Căn CCCD vào đây</span>
             </div>
           </div>
+          {ready && light && (
+            <div className="absolute inset-x-3 bottom-3 flex items-start gap-2 rounded-xl bg-amber-500/90 px-3 py-2 text-xs font-medium text-black">
+              <AlertCircle size={14} className="mt-px shrink-0" />
+              <span>{LIGHT_MESSAGES[light]}</span>
+            </div>
+          )}
           {!ready && (
             <div className="absolute inset-0 flex items-center justify-center bg-black">
               <Loader2 size={28} className="text-white/40 animate-spin" />
@@ -342,10 +361,10 @@ function CameraModal({
         <div className="p-5">
           <button
             onClick={shoot}
-            disabled={!ready}
+            disabled={!ready || !!light}
             className="w-full h-12 rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 active:scale-[0.98] transition-all disabled:opacity-40 flex items-center justify-center gap-2"
           >
-            <Camera size={16} /> Chụp ảnh
+            <Camera size={16} /> {light === "too_dark" ? "Quá tối – chưa thể chụp" : light ? "Quá chói – chưa thể chụp" : "Chụp ảnh"}
           </button>
         </div>
       </motion.div>
@@ -382,6 +401,13 @@ export default function CCCDPage() {
     const set = side === "front" ? setFront : setBack;
     set({ stage: "uploading", preview: dataUrl, error: null });
 
+    // Ảnh quá tối / cháy sáng: báo chụp lại ngay, không gửi lên máy chủ.
+    const lightError = await checkImageLight(dataUrl);
+    if (lightError) {
+      set({ stage: "error", preview: dataUrl, error: lightError });
+      return;
+    }
+
     if (side === "back") {
       // Mặt sau: chỉ xem trước, không cần OCR
       await new Promise(r => setTimeout(r, 600));
@@ -397,7 +423,7 @@ export default function CCCDPage() {
       const d    = resp.data.data;
       setOcr(d);
       setForm(toForm(d));
-      if (resp.data.warning) setApiWarning(resp.data.warning);
+      setApiWarning(resp.data.warning ?? null);
       set(s => ({ ...s, stage: "done" }));
     } catch (err: any) {
       const raw = err?.response?.data?.message || err?.response?.data?.error || err?.message || "OCR thất bại";

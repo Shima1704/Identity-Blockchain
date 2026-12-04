@@ -74,35 +74,57 @@ def require_internal_key(x_internal_key: str = Header(default="")):
 
 # ─── Quét CCCD ────────────────────────────────────────────────────────────────
 
-def _scan_cccd(img: np.ndarray) -> dict:
-    lines, confidence, raw = cccd_ocr.read_text_detailed(img)
-    fields = cccd_ocr.extract_cccd_fields(lines)
-    if fields["full_name"]:
-        # OCR làm mất dấu nhỏ (MẠNH → MANH); đọc lại vùng họ tên và khôi phục dấu.
-        variants = cccd_ocr.read_name_variants(img, raw, fields["full_name"])
-        fields["full_name"] = cccd_ocr.correct_name(fields["full_name"], variants)
-    fields["ocr_confidence"] = confidence
-    fields["portrait_detected"] = len(fr.detect_faces(img)) > 0
-    return fields
+def _scan_cccd(img: np.ndarray) -> tuple[cccd_ocr.Quality, dict | None]:
+    # Ảnh quá tối / mờ / cháy sáng / quá nhỏ: từ chối trước khi OCR (đọc tiếp dễ ra số CCCD sai).
+    quality = cccd_ocr.assess_quality(img)
+    if quality.reject:
+        return quality, None
+    fields = cccd_ocr.scan_fields(img, quality)
+    fields["portrait_detected"] = len(fr.detect_faces(quality.card)) > 0 or len(fr.detect_faces(img)) > 0
+    return quality, fields
+
+
+def _retake(reason: str, quality: cccd_ocr.Quality) -> str:
+    """Thông báo lỗi kèm nguyên nhân về ảnh (nếu đo được) để người dùng biết cách chụp lại."""
+    hint = quality.message
+    return f"{reason} {hint}" if hint else f"{reason} Vui lòng chụp lại rõ nét hơn, đủ sáng và không bị loá."
+
+
+def _quality_warning(quality: cccd_ocr.Quality) -> str | None:
+    """Ảnh đọc được nhưng chưa tốt (loá / hơi mờ): nhắc người dùng kiểm tra kỹ vì có thể sai dấu, sai chữ."""
+    if "glare" in quality.issues:
+        return "Ảnh có vùng bị loá sáng. Hãy kiểm tra kỹ thông tin bên dưới; nếu sai, hãy chụp lại và tránh đèn chiếu thẳng vào thẻ."
+    if quality.soft:
+        return "Ảnh hơi mờ. Hãy kiểm tra kỹ thông tin bên dưới; nếu sai, hãy chụp lại và giữ chắc tay khi chụp."
+    return None
 
 
 @app.post("/api/cccd/scan", dependencies=[Depends(require_internal_key)])
 async def scan_cccd(file: UploadFile = File(...)):
     img = await read_image(file)
     try:
-        fields = await run_in_threadpool(_scan_cccd, img)
+        quality, fields = await run_in_threadpool(_scan_cccd, img)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
+    if fields is None:
+        return {"success": False, "data": {"image_quality": {**quality.metrics, "issues": quality.issues}},
+                "error": quality.message, "retake": True}
     if not fields["cccd_number"]:
-        return {"success": False, "data": fields, "error": "Không đọc được số CCCD. Vui lòng chụp lại rõ nét hơn."}
+        return {"success": False, "data": fields, "error": _retake("Không đọc được số CCCD.", quality), "retake": True}
     if not re.fullmatch(r"\d{12}", fields["cccd_number"]):
         return {"success": False, "data": fields, "error": "Số CCCD phải gồm đúng 12 chữ số"}
+    # Số CCCD mã hoá năm sinh và giới tính: không khớp ngày sinh đọc được nghĩa là OCR đã đọc sai.
+    if not fields["dob"]:
+        return {"success": False, "data": fields, "error": _retake("Không đọc được ngày sinh.", quality), "retake": True}
+    if not cccd_ocr.number_matches(fields["cccd_number"], fields["dob"], fields["gender"]):
+        return {"success": False, "data": fields,
+                "error": _retake("Số CCCD đọc được không khớp với ngày sinh / giới tính trên thẻ.", quality), "retake": True}
     if fields["expiry"] and not cccd_ocr.check_expiry(fields["expiry"]):
         return {"success": False, "data": fields, "error": "CCCD đã hết hạn"}
     if not fields["portrait_detected"]:
         return {"success": False, "data": fields, "error": "Không tìm thấy ảnh chân dung trên CCCD"}
-    return {"success": True, "data": fields, "error": None}
+    return {"success": True, "data": fields, "error": None, "warning": _quality_warning(quality)}
 
 
 # ─── Xác thực khuôn mặt ───────────────────────────────────────────────────────

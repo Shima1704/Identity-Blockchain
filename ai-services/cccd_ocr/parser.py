@@ -29,7 +29,8 @@ _LABEL_PATTERNS = {
 
 
 def _clean(value: str) -> str:
-    return re.sub(r"\s+", " ", value.replace(";", ",")).strip(" ,.:")
+    value = re.sub(r"\s*(?:,\s*)+", ", ", value.replace(";", ","))   # "A,, B" → "A, B"
+    return re.sub(r"\s+", " ", value).strip(" ,.:")
 
 
 def _fix_upper_name(name: str) -> str:
@@ -58,6 +59,8 @@ def _dob_and_expiry(text: str) -> tuple[str, str]:
     """
     found = []
     for d, mth, y in _DATE.findall(text):
+        if not 1900 <= int(y) <= 2100:   # năm đọc sai ("4985") thì bỏ qua
+            continue
         try:
             found.append(date(int(y), int(mth), int(d)))
         except ValueError:
@@ -80,14 +83,16 @@ def _dob_and_expiry(text: str) -> tuple[str, str]:
     return dob.strftime("%d/%m/%Y"), expiry.strftime("%d/%m/%Y")
 
 
-# 63 tỉnh/thành in trên CCCD (cùng danh sách với backend/src/common/provinces.ts).
+# 63 tỉnh/thành in trên CCCD (cùng danh sách với backend/src/common/provinces.ts) và tên mới "Huế".
 _PROVINCES = (
     "Hà Nội|Hà Giang|Cao Bằng|Bắc Kạn|Tuyên Quang|Lào Cai|Điện Biên|Lai Châu|Sơn La|Yên Bái|Hòa Bình|Thái Nguyên|"
     "Lạng Sơn|Quảng Ninh|Bắc Giang|Phú Thọ|Vĩnh Phúc|Bắc Ninh|Hải Dương|Hải Phòng|Hưng Yên|Thái Bình|Hà Nam|Nam Định|"
     "Ninh Bình|Thanh Hóa|Nghệ An|Hà Tĩnh|Quảng Bình|Quảng Trị|Thừa Thiên Huế|Đà Nẵng|Quảng Nam|Quảng Ngãi|Bình Định|"
     "Phú Yên|Khánh Hòa|Ninh Thuận|Bình Thuận|Kon Tum|Gia Lai|Đắk Lắk|Đắk Nông|Lâm Đồng|Bình Phước|Tây Ninh|Bình Dương|"
     "Đồng Nai|Bà Rịa - Vũng Tàu|Hồ Chí Minh|Long An|Tiền Giang|Bến Tre|Trà Vinh|Vĩnh Long|Đồng Tháp|An Giang|Kiên Giang|"
-    "Cần Thơ|Hậu Giang|Sóc Trăng|Bạc Liêu|Cà Mau"
+    "Cần Thơ|Hậu Giang|Sóc Trăng|Bạc Liêu|Cà Mau|"
+    # Thành phố Huế (trực thuộc trung ương từ 2025) in trên thẻ cấp sau năm 2025.
+    "Huế"
 ).split("|")
 
 
@@ -144,6 +149,52 @@ def _value_after_label(line: str, label: str) -> str:
     return _clean(re.sub(r"([^\W\d_])(\d)", r"\1 \2", rest))
 
 
+def number_matches(number: str, dob: str, gender: str) -> bool:
+    """Số CCCD có khớp ngày sinh và giới tính không (False nghĩa là OCR đã đọc sai một trong số đó).
+
+    Cấu trúc số định danh (Nghị định 137/2015, Thông tư 07/2016/TT-BCA): 3 số mã tỉnh, 1 số mã giới tính và
+    thế kỷ sinh (0/1 = nam/nữ sinh 1900–1999, 2/3 = 2000–2099, …), 2 số cuối năm sinh, 6 số ngẫu nhiên.
+    Trường nào chưa đọc được thì bỏ qua phần kiểm tra đó.
+    """
+    if not re.fullmatch(r"\d{12}", number or ""):
+        return False
+    code = int(number[3])
+    m = re.search(r"(\d{4})$", dob or "")
+    if m:
+        year = int(m.group(1))
+        if year // 100 != 19 + code // 2 or year % 100 != int(number[4:6]):
+            return False
+    if gender in ("Nam", "Nữ") and gender != ("Nam" if code % 2 == 0 else "Nữ"):
+        return False
+    return True
+
+
+_GENDER_LABEL = re.compile(r'Gi[oớ]i\s*t[ií]nh|\bSex\b', re.IGNORECASE)
+_NATIONALITY = re.compile(r'Qu[oố]c\s*t[iị]ch|Nationality', re.IGNORECASE)
+_FEMALE = re.compile(r'\bN[uưữừứửựũ]\b|\bFemale\b', re.IGNORECASE)
+_MALE = re.compile(r'\bNam\b|\bMale\b', re.IGNORECASE)
+
+
+def _gender(lines: list[str], number: str) -> str:
+    """Giới tính đọc sau nhãn "Giới tính / Sex" (không lấy chữ "Nam" trong "Việt Nam" hay "Quảng Nam").
+
+    Không đọc được thì suy ra từ chữ số thứ 4 của số CCCD (chẵn = nam, lẻ = nữ).
+    """
+    for i, line in enumerate(lines):
+        m = _GENDER_LABEL.search(line)
+        if not m:
+            continue
+        for segment in (line[m.end():], *lines[i + 1:i + 2]):
+            segment = re.sub(r'Vi[eệê]t\s*Nam', '', _NATIONALITY.split(segment)[0], flags=re.IGNORECASE)
+            if _FEMALE.search(segment):
+                return "Nữ"
+            if _MALE.search(segment):
+                return "Nam"
+    if re.fullmatch(r"\d{12}", number):
+        return "Nam" if int(number[3]) % 2 == 0 else "Nữ"
+    return ""
+
+
 def extract_cccd_fields(ocr_lines: list[str]) -> dict:
     """Phân tích các dòng OCR của CCCD gắn chip (mặt trước, nhãn song ngữ)."""
     text = "\n".join(ocr_lines)
@@ -167,13 +218,7 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
 
     result["dob"], result["expiry"] = _dob_and_expiry(text)
 
-    for line in lines:
-        if re.search(r'\bN[uữ]\b|\bFemale\b|\bnu\b', line, re.IGNORECASE):
-            result["gender"] = "Nữ"
-            break
-        if re.search(r'\bNam\b|\bMale\b', line, re.IGNORECASE):
-            result["gender"] = "Nam"
-            break
+    result["gender"] = _gender(lines, result["cccd_number"])
 
     # Giá trị của trường nằm sau nhãn trên cùng dòng, hoặc ở một trong 3 dòng tiếp theo.
     for field_name, patterns in _LABEL_PATTERNS.items():

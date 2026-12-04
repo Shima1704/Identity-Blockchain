@@ -126,6 +126,41 @@ def test_province_name_is_corrected_only_when_close_to_one_province():
     assert extract_cccd_fields(["Quê quán / Place of origin:", "Xã Đông Phương"])["hometown"] == "Xã Đông Phương"
 
 
+def test_gender_is_read_after_its_label_not_from_viet_nam():
+    from cccd_ocr import extract_cccd_fields as parse
+
+    lines = ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Số / No.: 001199012345",
+             "Giới tính / Sex: Nữ Quốc tịch / Nationality: Việt Nam", "Quê quán: Điện Bàn, Quảng Nam"]
+    assert parse(lines)["gender"] == "Nữ"
+    assert parse(["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Giới tính / Sex:", "Nam", "Quốc tịch: Việt Nam"])["gender"] == "Nam"
+    # Không đọc được chữ giới tính: suy ra từ chữ số thứ 4 của số CCCD (lẻ = nữ).
+    assert parse(["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Số / No.: 001199012345", "Giới tính / Sex: ???"])["gender"] == "Nữ"
+
+
+def test_number_must_match_birth_year_and_gender():
+    from cccd_ocr import number_matches
+
+    assert number_matches("999085760369", "11/04/1985", "Nam")
+    assert number_matches("001304012345", "02/02/2004", "Nữ")       # 3 = nữ sinh 2000–2099
+    assert not number_matches("999085760369", "11/04/1986", "Nam")  # năm sinh lệch
+    assert not number_matches("999085760369", "11/04/1985", "Nữ")   # mã 0 là nam
+    assert not number_matches("999285760369", "11/04/1985", "Nam")  # mã 2 là sinh sau năm 2000
+    assert number_matches("999085760369", "", "")                  # chưa đọc được thì không chặn
+    assert not number_matches("99908576036", "11/04/1985", "Nam")
+
+
+def test_address_cleanup_and_new_hue_name():
+    f = extract_cccd_fields(["Quê quán / Place of origin:", "Phường Thử Nghiệm,, Hue",
+                             "Nơi thường trú / Place of residence: Số 1,  , Lê Lợi, Thừa Thiên Huế"])
+    assert f["hometown"] == "Phường Thử Nghiệm, Huế"
+    assert f["address"] == "Số 1, Lê Lợi, Thừa Thiên Huế"
+
+
+def test_impossible_years_are_ignored():
+    f = extract_cccd_fields(["Ngày sinh / Date of birth: 14/04/4985", "Có giá trị đến: 14/04/2045"])
+    assert "4985" not in f["dob"] + f["expiry"]
+
+
 def test_check_expiry():
     assert check_expiry("01/01/2099")
     assert not check_expiry("01/01/2000")
