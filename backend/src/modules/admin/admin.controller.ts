@@ -16,9 +16,9 @@ import { AllowDuringPasswordChange, CurrentStaff, StaffGuard, StaffPrincipal, St
 import { StaffService } from './staff.service';
 
 /**
- * Back office. Two roles share one login:
- *  - manager: works on user accounts (search, review queue, disable/unlock);
- *  - admin:   everything a manager can do, plus manager accounts and the activity log.
+ * Trang quản trị. Hai vai trò dùng chung một trang đăng nhập:
+ *  - manager (quản lý): xử lý tài khoản người dùng (tìm kiếm, hàng đợi duyệt, vô hiệu hoá/mở khoá);
+ *  - admin (quản trị viên): mọi việc của quản lý, cộng thêm tài khoản quản lý và nhật ký hoạt động.
  */
 @Controller('admin')
 export class AdminController {
@@ -29,7 +29,7 @@ export class AdminController {
     private readonly sessions: SessionService,
   ) {}
 
-  /* ── Session ─────────────────────────────────────────────────────────── */
+  /* ── Phiên đăng nhập ─────────────────────────────────────────────────── */
 
   @Post('login')
   @UseGuards(ThrottlerGuard)
@@ -41,7 +41,7 @@ export class AdminController {
     return result;
   }
 
-  /** New access token from the HttpOnly refresh cookie (replaced at the same time). */
+  /** Access token mới từ cookie refresh HttpOnly (cookie được thay cùng lúc). */
   @Post('refresh')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -80,12 +80,12 @@ export class AdminController {
     @Req() req: Request, @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.staff.changeOwnPassword(me, dto, ip);
-    // Every other session was revoked; this browser continues with a fresh one.
+    // Mọi phiên khác đã bị thu hồi; trình duyệt này tiếp tục với một phiên mới.
     await this.sessions.open('staff', me.id, req, res);
     return result;
   }
 
-  /** Messages from the administrator (warnings, account deletion). */
+  /** Tin nhắn từ quản trị viên (cảnh báo, xoá tài khoản). */
   @Get('me/notifications')
   @UseGuards(StaffGuard)
   @AllowDuringPasswordChange()
@@ -93,7 +93,7 @@ export class AdminController {
     return this.staff.myNotifications(me);
   }
 
-  /** Marks one notification (body.id) or all of them as read. */
+  /** Đánh dấu đã đọc một thông báo (body.id) hoặc tất cả. */
   @Post('me/notifications/read')
   @UseGuards(StaffGuard)
   @AllowDuringPasswordChange()
@@ -102,7 +102,7 @@ export class AdminController {
     return this.staff.markRead(me, id);
   }
 
-  /* ── Admin and manager ───────────────────────────────────────────────── */
+  /* ── Quản trị viên và quản lý ────────────────────────────────────────── */
 
   @Get('dashboard')
   @UseGuards(StaffGuard)
@@ -111,7 +111,7 @@ export class AdminController {
     return me.role === StaffRole.ADMIN ? { ...stats, staff: await this.staff.counts() } : stats;
   }
 
-  /** Users and pending reviews per province; for the administrator also the managers of each. */
+  /** Số người dùng và hồ sơ chờ duyệt theo tỉnh; với quản trị viên có thêm danh sách quản lý của từng tỉnh. */
   @Get('provinces')
   @UseGuards(StaffGuard)
   async provinces(@CurrentStaff() me: StaffPrincipal) {
@@ -133,7 +133,7 @@ export class AdminController {
     return this.admin.getUser(me, id, ip);
   }
 
-  /** Photo on the user's VNChain digital ID card (the back office never serves the real CCCD image). */
+  /** Ảnh trên thẻ định danh số VNChain của người dùng (trang quản trị không bao giờ trả ảnh CCCD thật). */
   @Get('users/:id/card-photo')
   @UseGuards(StaffGuard)
   async cardPhoto(@CurrentStaff() me: StaffPrincipal, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
@@ -164,7 +164,7 @@ export class AdminController {
     return this.admin.unlockUser(me, id, ip);
   }
 
-  /** Compares the profile with the blockchain now. */
+  /** So sánh hồ sơ với Blockchain ngay bây giờ. */
   @Post('users/:id/integrity/check')
   @UseGuards(StaffGuard)
   @HttpCode(HttpStatus.OK)
@@ -172,7 +172,7 @@ export class AdminController {
     return this.admin.checkIntegrity(me, id);
   }
 
-  /** Restores the last version that matches the blockchain. Requires the administrator's password. */
+  /** Khôi phục phiên bản gần nhất khớp với Blockchain. Cần mật khẩu quản trị viên. */
   @Post('users/:id/integrity/restore')
   @UseGuards(ThrottlerGuard, StaffGuard)
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
@@ -183,7 +183,7 @@ export class AdminController {
     return this.admin.restoreIntegrity(me, id, ip);
   }
 
-  /** Deletes a user account and all its data (profile, history, CCCD images, face photos). Admin password required. */
+  /** Xoá tài khoản người dùng và toàn bộ dữ liệu (hồ sơ, lịch sử, ảnh CCCD, ảnh khuôn mặt). Cần mật khẩu admin. */
   @Post('users/:id/delete')
   @UseGuards(ThrottlerGuard, StaffGuard)
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
@@ -194,7 +194,7 @@ export class AdminController {
     return this.admin.deleteUser(me, id, dto.reason, dto.allowReRegister, ip);
   }
 
-  /** Deleted accounts not allowed to register again (email, phone and CCCD blocked). */
+  /** Tài khoản đã xoá không được đăng ký lại (email, số điện thoại và CCCD bị chặn). */
   @Get('blocked')
   @UseGuards(StaffGuard)
   @StaffRoles(StaffRole.ADMIN)
@@ -210,7 +210,7 @@ export class AdminController {
     return this.admin.liftBlock(me, id, ip);
   }
 
-  /** Writes a profile that is missing from the blockchain. */
+  /** Ghi một hồ sơ còn thiếu lên Blockchain. */
   @Post('users/:id/integrity/anchor')
   @UseGuards(StaffGuard)
   @StaffRoles(StaffRole.ADMIN)
@@ -219,7 +219,7 @@ export class AdminController {
     return this.admin.anchorIdentity(me, id, ip);
   }
 
-  /** Full DIDs and transaction hashes: administrator only. */
+  /** DID đầy đủ và mã giao dịch: chỉ quản trị viên. */
   @Get('blockchain')
   @UseGuards(StaffGuard)
   @StaffRoles(StaffRole.ADMIN)
@@ -227,7 +227,7 @@ export class AdminController {
     return this.admin.listBlockchain(me, q);
   }
 
-  /* ── Admin only: manager accounts and the activity log ──────────────── */
+  /* ── Chỉ quản trị viên: tài khoản quản lý và nhật ký hoạt động ─────── */
 
   @Get('staff')
   @UseGuards(StaffGuard)
@@ -299,7 +299,7 @@ export class AdminController {
     return this.audit.list(q);
   }
 
-  /* ── Admin only: data integrity ──────────────────────────────────────── */
+  /* ── Chỉ quản trị viên: toàn vẹn dữ liệu ─────────────────────────────── */
 
   @Get('integrity')
   @UseGuards(StaffGuard)
@@ -324,7 +324,7 @@ export class AdminController {
     return this.admin.runIntegrityScan();
   }
 
-  /** Walks the activity-log hash chain and compares it with the anchors on the blockchain. */
+  /** Duyệt chuỗi mã băm của nhật ký hoạt động và so với các điểm neo trên Blockchain. */
   @Post('audit/verify')
   @UseGuards(StaffGuard)
   @StaffRoles(StaffRole.ADMIN)

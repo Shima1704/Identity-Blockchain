@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, X, CheckCircle2, AlertCircle } from 'lucide-react';
 
-/* ── Page header ─────────────────────────────────────────────────────── */
+/* ── Tiêu đề trang ───────────────────────────────────────────────────── */
 
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
@@ -17,7 +17,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   );
 }
 
-/* ── Badges ──────────────────────────────────────────────────────────── */
+/* ── Nhãn trạng thái ─────────────────────────────────────────────────── */
 
 const TONES = {
   green: 'bg-green-100 text-green-800',
@@ -54,7 +54,7 @@ export function AccountBadge({ isActive, isLocked }: { isActive: boolean; isLock
   return <Badge tone="green">Hoạt động</Badge>;
 }
 
-/* ── Filters ─────────────────────────────────────────────────────────── */
+/* ── Bộ lọc ──────────────────────────────────────────────────────────── */
 
 export function FilterChips<T extends string>({ value, options, onChange }: {
   value: T; options: { key: T; label: string }[]; onChange: (v: T) => void;
@@ -71,7 +71,7 @@ export function FilterChips<T extends string>({ value, options, onChange }: {
   );
 }
 
-/** Text input that reports its value 350 ms after the user stops typing. */
+/** Ô nhập chữ báo giá trị sau khi người dùng ngừng gõ 350 ms. */
 export function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
@@ -93,7 +93,7 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
   );
 }
 
-/* ── Pagination ──────────────────────────────────────────────────────── */
+/* ── Phân trang ──────────────────────────────────────────────────────── */
 
 export function Pagination({ page, pages, total, limit, onPage, onLimit }: {
   page: number; pages: number; total: number; limit: number; onPage: (p: number) => void; onLimit?: (l: number) => void;
@@ -129,7 +129,7 @@ export function Pagination({ page, pages, total, limit, onPage, onLimit }: {
   );
 }
 
-/* ── Table states ────────────────────────────────────────────────────── */
+/* ── Trạng thái bảng ─────────────────────────────────────────────────── */
 
 export function TableSkeleton({ rows = 8 }: { rows?: number }) {
   return (
@@ -147,13 +147,13 @@ export function ErrorBox({ children }: { children: ReactNode }) {
   return <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{children}</div>;
 }
 
-/* ── Dialog with an optional reason field ────────────────────────────── */
+/* ── Hộp thoại có ô lý do (không bắt buộc) ───────────────────────────── */
 
 export function ActionDialog({ title, description, confirmLabel, tone = 'blue', reason, onConfirm, onClose, children, confirmDisabled }: {
   title: string; description?: ReactNode; confirmLabel: string; tone?: 'blue' | 'red' | 'green';
   reason?: { label: string; required: boolean; minLength?: number; placeholder?: string };
   onConfirm: (reason: string) => Promise<void>; onClose: () => void; children?: ReactNode;
-  /** Extra condition, e.g. a required field rendered in children. */
+  /** Điều kiện thêm, ví dụ một ô bắt buộc nằm trong children. */
   confirmDisabled?: boolean;
 }) {
   const [text, setText] = useState('');
@@ -183,7 +183,7 @@ export function ActionDialog({ title, description, confirmLabel, tone = 'blue', 
   };
 
   return (
-    // Clicking the backdrop does not close the dialog: selecting text and releasing the mouse outside
+    // Bấm ra nền ngoài không đóng hộp thoại: bôi đen chữ rồi thả chuột ở bên ngoài
     // it used to count as a click there and discard what was typed. Close with Huỷ (or Esc).
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl bg-white shadow-xl">
@@ -215,7 +215,7 @@ export function ActionDialog({ title, description, confirmLabel, tone = 'blue', 
   );
 }
 
-/* ── Toast ───────────────────────────────────────────────────────────── */
+/* ── Thông báo nhanh (toast) ─────────────────────────────────────────── */
 
 export function useToast() {
   const [message, setMessage] = useState<string | null>(null);

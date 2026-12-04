@@ -1,4 +1,4 @@
-// Prints a bcrypt hash for ADMIN_PASSWORD_HASH. Usage: npm run admin:hash -- "your strong password"
+// In ra mã băm bcrypt cho ADMIN_PASSWORD_HASH. Cách dùng: npm run admin:hash -- "mật khẩu mạnh của bạn"
 const bcrypt = require('bcrypt');
 
 const password = process.argv[2];

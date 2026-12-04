@@ -1,21 +1,21 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 export enum StaffNotificationKind {
-  INTEGRITY       = 'integrity',        // data no longer matches the blockchain
-  WARNING         = 'warning',          // the administrator points out a mistake
+  INTEGRITY       = 'integrity',        // dữ liệu không còn khớp với Blockchain
+  WARNING         = 'warning',          // quản trị viên chỉ ra một sai sót
   INFO            = 'info',
-  ACCOUNT_DELETED = 'account_deleted',  // the account was deleted; the message is the reason
-  CONTACT_CHANGED = 'contact_changed',  // a citizen changed their email/phone (confirmed by email)
+  ACCOUNT_DELETED = 'account_deleted',  // tài khoản đã bị xoá; nội dung là lý do
+  CONTACT_CHANGED = 'contact_changed',  // một công dân đã đổi email/SĐT (đã xác nhận qua email)
 }
 
-/** Messages from the administrator to a manager account (shown under the bell icon). */
+/** Tin nhắn từ quản trị viên tới tài khoản quản lý (hiển thị dưới biểu tượng chuông). */
 @Entity('staff_notifications')
 @Index('idx_staff_notifications_staff', ['staffId', 'createdAt'])
 export class StaffNotification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  /** Staff account id, or "admin" for the root administrator. */
+  /** Id tài khoản nhân viên, hoặc "admin" với quản trị viên gốc. */
   @Column({ name: 'staff_id', type: 'varchar', length: 64 })
   staffId: string;
 

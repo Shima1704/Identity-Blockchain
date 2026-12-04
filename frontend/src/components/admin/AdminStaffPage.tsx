@@ -10,7 +10,7 @@ import { Paginated, StaffRow, adminApi, apiError, clearProvinceCache, formatDate
 import { ProvinceChips, ProvincePicker, useProvinces } from './provinces';
 import { ActionDialog, Badge, EmptyState, ErrorBox, FilterChips, PageHeader, Pagination, SearchInput, TableSkeleton, useToast } from './ui';
 
-/** Random temporary password that satisfies the policy (upper, lower, digit, ≥ 10 chars). */
+/** Mật khẩu tạm ngẫu nhiên đáp ứng chính sách (chữ hoa, chữ thường, chữ số, ≥ 10 ký tự). */
 function tempPassword(): string {
   const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789'];
   const all = sets.join('');
@@ -65,7 +65,7 @@ export default function AdminStaffPage() {
     setForm({ username: '', fullName: '', password: tempPassword(), provinceCodes: codes });
     setCreating(true);
   }, []);
-  // Opened from the provinces page with "?create=<code>": the dialog starts with that province.
+  // Mở từ trang tỉnh/thành với "?create=<mã>": hộp thoại bắt đầu với tỉnh đó.
   useEffect(() => {
     const code = params.get('create');
     if (code) openCreate([code]);

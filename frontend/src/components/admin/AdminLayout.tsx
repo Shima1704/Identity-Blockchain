@@ -13,7 +13,7 @@ import {
 
 interface AdminLayoutProps {
   children: ReactNode;
-  /** Pages only the root administrator may open (manager accounts, activity log). */
+  /** Các trang chỉ quản trị viên gốc được mở (tài khoản quản lý, nhật ký hoạt động). */
   adminOnly?: boolean;
 }
 
@@ -22,7 +22,7 @@ const MENU: { href: string; label: string; icon: typeof BarChart3; roles: StaffR
   { href: '/admin/reviews', label: 'Duyệt hồ sơ', icon: ClipboardCheck, roles: ['admin', 'manager'] },
   { href: '/admin/users', label: 'Người dùng', icon: Users, roles: ['admin', 'manager'] },
   { href: '/admin/provinces', label: 'Tỉnh/thành', icon: Map, roles: ['admin', 'manager'] },
-  // Full DIDs link anonymous on-chain records to real people: administrator only.
+  // DID đầy đủ nối bản ghi ẩn danh trên chuỗi với người thật: chỉ quản trị viên.
   { href: '/admin/blockchain', label: 'Bản ghi Blockchain', icon: Blocks, roles: ['admin'] },
   { href: '/admin/staff', label: 'Tài khoản quản lý', icon: UserCog, roles: ['admin'] },
   { href: '/admin/audit', label: 'Nhật ký hoạt động', icon: ScrollText, roles: ['admin'] },
@@ -31,7 +31,7 @@ const MENU: { href: string; label: string; icon: typeof BarChart3; roles: StaffR
   { href: '/admin/account', label: 'Tài khoản của tôi', icon: KeyRound, roles: ['admin', 'manager'] },
 ];
 
-/** Signed-in staff member, re-checked with the server whenever a back-office page opens. */
+/** Nhân viên đang đăng nhập, được máy chủ kiểm tra lại mỗi khi mở một trang quản trị. */
 export function useStaff(): StaffProfile | null {
   const [me, setMe] = useState<StaffProfile | null>(null);
   useEffect(() => setMe(getStaffProfile()), []);

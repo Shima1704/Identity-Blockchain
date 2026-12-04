@@ -1,10 +1,10 @@
-/** Minimum lengths, matching the backend DTOs. */
+/** Độ dài tối thiểu, khớp với các DTO của backend. */
 export const USER_PASSWORD_MIN = 8;    // RegisterDto / ResetPasswordDto
-export const STAFF_PASSWORD_MIN = 8;   // ChangeOwnPasswordDto / CreateStaffDto (back office)
+export const STAFF_PASSWORD_MIN = 8;   // ChangeOwnPasswordDto / CreateStaffDto (trang quản trị)
 
 export type PasswordRule = { label: string; test: (p: string) => boolean };
 
-/** Password policy shown under the field and checked before submitting. */
+/** Chính sách mật khẩu hiển thị dưới ô nhập và được kiểm tra trước khi gửi. */
 export function passwordRules(minLength = USER_PASSWORD_MIN): PasswordRule[] {
   return [
     { label: `Ít nhất ${minLength} ký tự`, test: p => p.length >= minLength },

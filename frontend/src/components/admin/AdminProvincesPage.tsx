@@ -11,7 +11,7 @@ import { fold, useProvinces } from './provinces';
 function downloadCsv(rows: BulkCreated[]) {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const lines = [['Mã tỉnh', 'Tỉnh/thành', 'Họ tên', 'Tên đăng nhập', 'Mật khẩu tạm'], ...rows.map(r => [r.provinceCode, r.province, r.fullName, r.username, r.password])];
-  // BOM so Excel opens the Vietnamese text as UTF-8.
+  // Thêm BOM để Excel mở chữ tiếng Việt đúng dạng UTF-8.
   const blob = new Blob(['﻿' + lines.map(l => l.map(esc).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

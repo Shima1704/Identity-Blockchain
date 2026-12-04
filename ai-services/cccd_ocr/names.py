@@ -1,13 +1,13 @@
 """
-Restores Vietnamese diacritics that OCR drops from the name on a CCCD.
+Khôi phục dấu tiếng Việt mà OCR làm mất trong họ tên trên CCCD.
 
 EasyOCR regularly loses small marks such as the dot below (MẠNH → MANH) while still reporting
-high confidence. Every syllable of the name is checked against a lexicon of syllables used in
-Vietnamese names:
+độ tin cậy cao. Mỗi âm tiết của họ tên được đối chiếu với danh sách âm tiết dùng trong
+tên người Việt:
 
-1. a syllable that is already a valid name syllable is kept;
-2. otherwise, re-reads of the name region (see engine.read_name_variants) that give a valid
-   syllable with the same letters are used, by majority;
+1. âm tiết đã là âm tiết tên hợp lệ thì giữ nguyên;
+2. nếu không, dùng các lần đọc lại vùng họ tên (xem engine.read_name_variants) cho ra âm tiết
+   hợp lệ có cùng các chữ cái, theo đa số;
 3. otherwise, if exactly one name syllable has those letters (MANH → MẠNH), it is used;
 4. otherwise (e.g. HUNG → HÙNG or HƯNG) the OCR text is left for the user to correct.
 """
@@ -57,7 +57,7 @@ for _s in NAME_SYLLABLES:
 
 
 def correct_name(name: str, variants: list[str] | None = None) -> str:
-    """Name with missing diacritics restored where the right form is unambiguous."""
+    """Họ tên đã được khôi phục dấu ở những chỗ chỉ có một cách viết đúng."""
     name = _nfc(name).strip()
     if not name or not name.isupper():
         return name
@@ -66,8 +66,8 @@ def correct_name(name: str, variants: list[str] | None = None) -> str:
     out = []
     for i, syl in enumerate(name.split()):
         base = strip_marks(syl)
-        # Only syllables that came out with no vowel marks at all are touched: OCR drops marks,
-        # it does not invent them, and a marked syllable missing from the lexicon may be a rare name.
+        # Chỉ sửa những âm tiết hoàn toàn không có dấu: OCR làm mất dấu chứ
+        # không tự thêm dấu, và một âm tiết có dấu không có trong danh sách có thể là tên hiếm.
         if syl in NAME_SYLLABLES or not re.fullmatch(r"[^\W\d_]+", syl) or base != syl.replace("Đ", "D"):
             out.append(syl)
             continue

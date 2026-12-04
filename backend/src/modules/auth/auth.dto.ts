@@ -67,7 +67,7 @@ export class ResetPasswordDto {
   password: string;
 }
 
-/** Self-service account edits. Only the fields that are sent are changed; the current password is always required. */
+/** Người dùng tự sửa tài khoản. Chỉ các trường được gửi mới thay đổi; luôn cần mật khẩu hiện tại. */
 export class UpdateAccountDto {
   @ApiProperty({ description: 'Mật khẩu hiện tại để xác nhận thay đổi' })
   @IsString()

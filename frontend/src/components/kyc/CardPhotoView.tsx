@@ -50,7 +50,7 @@ function MatchBar({ label, level }: { label: string; level: MatchLevel }) {
   );
 }
 
-/** Decodes the picked file (applying EXIF rotation) and re-encodes it as a JPEG of at most 1600 px. */
+/** Giải mã file đã chọn (áp dụng xoay theo EXIF) và mã hoá lại thành JPEG tối đa 1600 px. */
 async function prepareImage(source: Blob): Promise<Blob> {
   const url = URL.createObjectURL(source);
   try {
@@ -116,7 +116,7 @@ function Checklist({ progress, done }: { progress: number; done: boolean }) {
 export default function CardPhotoView() {
   const [card, setCard] = useState<Omit<IdCardData, "photo"> | null>(null);
   const [replacing, setReplacing] = useState(false);
-  /** Set when the card photo was changed less than a year ago: date it can be changed again. */
+  /** Được đặt khi ảnh thẻ vừa đổi chưa tới một năm: ngày được đổi lại. */
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
   const [currentPhoto, setCurrentPhoto] = useState<string | null>(null);
   const [faceScan, setFaceScan] = useState<string | null>(null);
@@ -152,10 +152,10 @@ export default function CardPhotoView() {
       .catch(() => { window.location.href = "/"; });
   }, []);
 
-  // Release the object URL of the previous original when it changes.
+  // Giải phóng object URL của ảnh gốc trước đó khi nó thay đổi.
   useEffect(() => () => { if (original?.startsWith("blob:")) URL.revokeObjectURL(original); }, [original]);
 
-  // Lights up the checklist while the server works; the real result decides the outcome.
+  // Sáng dần danh sách kiểm tra trong lúc máy chủ xử lý; kết quả thật mới quyết định.
   useEffect(() => {
     if (stage !== "checking") return;
     setProgress(0);
@@ -230,7 +230,7 @@ export default function CardPhotoView() {
     <main className="flex min-h-screen w-full bg-black p-2 selection:bg-white/30 lg:h-screen lg:p-4">
       {pickers}
 
-      {/* Left */}
+      {/* Bên trái */}
       <div className="relative hidden h-full w-[42%] flex-col justify-end overflow-hidden rounded-3xl bg-[#0a0a0a] px-12 pb-24 shadow-2xl lg:flex">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
         <div className="absolute left-1/2 top-1/3 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1a6ef5]/15 blur-3xl" />
@@ -246,7 +246,7 @@ export default function CardPhotoView() {
         </motion.div>
       </div>
 
-      {/* Right */}
+      {/* Bên phải */}
       <div className="flex flex-1 flex-col items-center overflow-y-auto px-4 py-10 sm:px-10 lg:px-14 lg:py-10">
         <div className="w-full max-w-xl space-y-6">
           <div className="flex items-center gap-2 lg:hidden"><VNChainIcon size={20} /><span className="text-lg font-semibold text-white">VNChain</span></div>

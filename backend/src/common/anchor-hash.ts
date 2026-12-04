@@ -1,20 +1,20 @@
 import { createHash, createHmac } from 'crypto';
 
 /**
- * Hashes written to the public blockchain (and used for duplicate-CCCD lookups).
+ * Các mã băm ghi lên Blockchain công khai (và dùng để tra CCCD trùng).
  *
- * v1 (legacy): plain SHA-256 of "name|dob|cccd". A CCCD number has only ~10^10 possible values,
- *              so anyone reading the chain could brute-force it back.
- * v2:          HMAC-SHA256 (ANCHOR_HASH_KEY) of "name|dob|cccd". Without the key the hash reveals nothing.
- * v3:          HMAC-SHA256 of the WHOLE profile (all eight CCCD fields), so changing any field in the
- *              database — residence, place of origin, gender, expiry… — no longer matches the chain.
+ * v1 (cũ): SHA-256 thuần của "name|dob|cccd". Số CCCD chỉ có khoảng 10^10 giá trị,
+ *              nên ai đọc chuỗi cũng có thể dò ngược ra.
+ * v2:          HMAC-SHA256 (ANCHOR_HASH_KEY) của "name|dob|cccd". Không có khoá thì mã băm không lộ gì.
+ * v3:          HMAC-SHA256 của TOÀN BỘ hồ sơ (cả tám trường CCCD), nên sửa bất kỳ trường nào trong
+ *              database — nơi thường trú, quê quán, giới tính, ngày hết hạn… — sẽ không còn khớp với chuỗi.
  *
- * Records keep the version they were written with (identities.hash_version) and are verified with it;
- * older ones are upgraded to v3 by IntegrityService once their data is confirmed untouched.
+ * Bản ghi giữ phiên bản lúc được ghi (identities.hash_version) và được kiểm tra theo phiên bản đó;
+ * bản cũ được IntegrityService nâng lên v3 khi đã xác nhận dữ liệu chưa bị sửa.
  */
 export const CURRENT_HASH_VERSION = 3;
 
-/** The identity fields covered by a v3 hash, in a fixed order. */
+/** Các trường danh tính mà mã băm v3 bao gồm, theo thứ tự cố định. */
 export interface ProfileFields {
   full_name: string;
   dob: string;
@@ -30,7 +30,7 @@ export const PROFILE_FIELDS: readonly (keyof ProfileFields)[] = [
   'full_name', 'dob', 'gender', 'nationality', 'hometown', 'address', 'cccd_number', 'cccd_expiry',
 ];
 
-/** Same text for the same values, whatever the spacing or Unicode normalisation of the input. */
+/** Cùng một chuỗi cho cùng giá trị, bất kể khoảng trắng hay dạng chuẩn hoá Unicode của đầu vào. */
 function canonical(value: string | null | undefined): string {
   return (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
 }
@@ -40,7 +40,7 @@ export class AnchorHasher {
     if (!key) throw new Error('Anchor hash key is empty');
   }
 
-  /** Development fallback: a key derived from the AES key, so no extra setting is needed locally. */
+  /** Phương án cho môi trường phát triển: khoá suy ra từ khoá AES, nên chạy ở máy không cần cấu hình thêm. */
   static fromConfig(anchorKey: string | undefined, aesKey: string): AnchorHasher {
     return new AnchorHasher(anchorKey || createHmac('sha256', aesKey).update('vnchain-anchor-hash-v2').digest('hex'));
   }
@@ -51,7 +51,7 @@ export class AnchorHasher {
       : createHmac('sha256', this.key).update(value).digest('hex');
   }
 
-  /** Keyed MAC of arbitrary text (activity-log chain). */
+  /** MAC có khoá của văn bản bất kỳ (chuỗi nhật ký hoạt động). */
   mac(value: string): string {
     return createHmac('sha256', this.key).update(value).digest('hex');
   }
@@ -60,17 +60,17 @@ export class AnchorHasher {
     return this.hash(cccdNumber.trim(), version);
   }
 
-  /** v1/v2 fingerprint: name, date of birth, CCCD number only. */
+  /** Dấu vân tay v1/v2: chỉ họ tên, ngày sinh, số CCCD. */
   dataHash(fullName: string, dob: string, cccdNumber: string, version = 2): string {
     return this.hash(`${fullName}|${dob}|${cccdNumber}`, version);
   }
 
-  /** v3 fingerprint of the whole profile. The unit separator cannot appear in the fields. */
+  /** Dấu vân tay v3 của toàn bộ hồ sơ. Ký tự phân tách đơn vị không thể xuất hiện trong các trường. */
   profileHash(p: ProfileFields): string {
     return this.mac(['vnchain-profile-v3', ...PROFILE_FIELDS.map(f => canonical(p[f]))].join('\u001f'));
   }
 
-  /** The fingerprint of a profile under the scheme a record was written with. */
+  /** Dấu vân tay của hồ sơ theo phiên bản mà bản ghi được ghi. */
   hashFor(version: number, p: ProfileFields): string {
     return version >= 3 ? this.profileHash(p) : this.dataHash(p.full_name, p.dob, p.cccd_number, version);
   }

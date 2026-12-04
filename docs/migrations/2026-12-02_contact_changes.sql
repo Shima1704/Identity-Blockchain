@@ -1,4 +1,4 @@
--- Email/phone changes confirmed by an emailed link (apply BEFORE deploying; DB_SYNCHRONIZE=false in production).
+-- Đổi email/số điện thoại được xác nhận qua link gửi trong email (chạy TRƯỚC khi deploy; production dùng DB_SYNCHRONIZE=false).
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.contact_changes (

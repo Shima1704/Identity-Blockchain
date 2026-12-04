@@ -7,18 +7,18 @@ interface Message {
   subject: string;
   text: string;
   html?: string;
-  /** What the development log prints instead of the body (e.g. the link). */
+  /** Nội dung log ở môi trường phát triển in ra thay cho phần thân email (ví dụ đường link). */
   devNote: string;
 }
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 
 /**
- * Sends the application's emails through one of:
- *  - Brevo's HTTP API (BREVO_API_KEY) — for hosts that block outgoing SMTP, such as Railway's
- *    free/hobby plans; it only needs HTTPS;
- *  - SMTP (SMTP_HOST + SMTP_USER), e.g. Gmail with an app password;
- *  - neither: the message is written to the log (development).
+ * Gửi email của ứng dụng qua một trong các cách:
+ *  - HTTP API của Brevo (BREVO_API_KEY) — cho máy chủ chặn SMTP ra ngoài, như gói
+ *    free/hobby của Railway; chỉ cần HTTPS;
+ *  - SMTP (SMTP_HOST + SMTP_USER), ví dụ Gmail với mật khẩu ứng dụng;
+ *  - không có cách nào: email được ghi vào log (môi trường phát triển).
  */
 @Injectable()
 export class MailService implements OnModuleInit {
@@ -39,14 +39,14 @@ export class MailService implements OnModuleInit {
 
     this.transporter = !this.brevoKey && host && user
       ? nodemailer.createTransport({
-          // Keep authenticated connections open so a send does not pay for TCP + TLS + login each time.
+          // Giữ kết nối đã xác thực, để mỗi lần gửi không phải trả lại chi phí TCP + TLS + đăng nhập.
           pool: true,
           maxConnections: 3,
           host,
           port: config.get<number>('mail.port'),
           secure: config.get<boolean>('mail.secure'),
           auth: { user, pass: config.get<string>('mail.pass') },
-          // Fail in seconds, not minutes, when the host blocks SMTP.
+          // Báo lỗi sau vài giây chứ không phải vài phút khi máy chủ chặn SMTP.
           connectionTimeout: 10_000,
           greetingTimeout: 10_000,
           socketTimeout: 20_000,
@@ -61,7 +61,7 @@ export class MailService implements OnModuleInit {
     }
   }
 
-  /** Logs in once at startup: surfaces bad SMTP credentials (or a blocked port) immediately. */
+  /** Đăng nhập một lần lúc khởi động: phát hiện ngay thông tin SMTP sai (hoặc cổng bị chặn). */
   async onModuleInit() {
     if (!this.transporter) return;
     try {
@@ -101,7 +101,7 @@ export class MailService implements OnModuleInit {
     this.logger.log(`[DEV MAIL] To: ${msg.to} | ${msg.subject} | ${msg.devNote}`);
   }
 
-  /** Warns the previous address, so a hijacked session cannot silently move the account to another email. */
+  /** Cảnh báo địa chỉ cũ, để một phiên bị chiếm không thể lặng lẽ chuyển tài khoản sang email khác. */
   sendEmailChanged(oldEmail: string, name: string, newEmail: string): Promise<void> {
     return this.deliver({
       to: oldEmail,
@@ -116,7 +116,7 @@ export class MailService implements OnModuleInit {
     });
   }
 
-  /** Link that applies a requested email/phone change. `changes` lines are shown to the reader. */
+  /** Link áp dụng yêu cầu đổi email/số điện thoại. Các dòng trong `changes` được hiển thị cho người đọc. */
   sendContactChangeConfirm(to: string, name: string, link: string, changes: string[], minutes: number): Promise<void> {
     return this.deliver({
       to,
@@ -142,7 +142,7 @@ export class MailService implements OnModuleInit {
     });
   }
 
-  /** Tells the current address that someone asked to move the account to another email. */
+  /** Báo cho địa chỉ hiện tại rằng có người yêu cầu chuyển tài khoản sang email khác. */
   sendEmailChangeRequested(oldEmail: string, name: string, newEmail: string): Promise<void> {
     return this.deliver({
       to: oldEmail,
@@ -158,7 +158,7 @@ export class MailService implements OnModuleInit {
     });
   }
 
-  /** Tells a citizen their account was deleted by the administrator, why, and that they may register again. */
+  /** Báo cho công dân rằng tài khoản của họ đã bị quản trị viên xoá, lý do, và có được đăng ký lại hay không. */
   sendAccountDeleted(to: string, name: string, reason: string, allowReRegister: boolean, registerLink: string): Promise<void> {
     return this.deliver({
       to,

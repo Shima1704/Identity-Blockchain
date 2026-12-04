@@ -1,9 +1,9 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
- * Contacts and CCCD of an account the administrator deleted without allowing it to register again.
- * Only keyed hashes are kept (the account's data is gone); a block is lifted, never deleted, so the
- * history stays.
+ * Thông tin liên hệ và CCCD của tài khoản mà quản trị viên đã xoá và không cho đăng ký lại.
+ * Chỉ giữ mã băm có khoá (dữ liệu của tài khoản đã bị xoá); mục chặn chỉ được gỡ, không bao giờ bị xoá, để
+ * lịch sử vẫn còn.
  */
 @Entity('blocked_identities')
 @Index('idx_blocked_email', ['emailHash'])
@@ -22,7 +22,7 @@ export class BlockedIdentity {
   @Column({ name: 'cccd_hash', type: 'varchar', length: 64, nullable: true })
   cccdHash: string | null;
 
-  /** Masked contact shown to the administrator, e.g. "do***@gmail.com". */
+  /** Thông tin liên hệ đã che hiển thị cho quản trị viên, ví dụ "do***@gmail.com". */
   @Column({ type: 'varchar', length: 150 })
   label: string;
 

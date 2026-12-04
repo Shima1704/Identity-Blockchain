@@ -5,8 +5,8 @@ import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Ini
 import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 
-/// @title VNChain verifiable credential registry
-/// @notice Issuers anchor the hash of a verifiable credential (VC) and can later revoke it.
+/// @title Sổ đăng ký chứng chỉ xác minh được của VNChain
+/// @notice Bên cấp neo mã băm của một chứng chỉ xác minh được (VC) và có thể thu hồi về sau.
 contract CredentialRegistry is Initializable, AccessControlUpgradeable, UUPSUpgradeable {
     bytes32 public constant ISSUER_ROLE = keccak256("ISSUER_ROLE");
 
@@ -16,7 +16,7 @@ contract CredentialRegistry is Initializable, AccessControlUpgradeable, UUPSUpgr
         bytes32 credentialHash;
         VCStatus status;
         uint64 issuedAt;
-        uint64 expiresAt; // 0 = never expires
+        uint64 expiresAt; // 0 = không bao giờ hết hạn
         uint64 revokedAt;
         string vcType;
         string issuerDID;
@@ -88,8 +88,8 @@ contract CredentialRegistry is Initializable, AccessControlUpgradeable, UUPSUpgr
         emit CredentialRevoked(vcId, vc.subjectDID, reason);
     }
 
-    /// @return valid True only if the credential is active, not expired and matches `hashToVerify`.
-    /// @return reason "VALID", "REVOKED", "EXPIRED" or "HASH_MISMATCH".
+    /// @return valid True chỉ khi chứng chỉ còn hiệu lực, chưa hết hạn và khớp với `hashToVerify`.
+    /// @return reason "VALID", "REVOKED", "EXPIRED" hoặc "HASH_MISMATCH".
     function verifyCredential(string calldata vcId, bytes32 hashToVerify)
         external
         view
@@ -106,7 +106,7 @@ contract CredentialRegistry is Initializable, AccessControlUpgradeable, UUPSUpgr
         return _existing(vcId);
     }
 
-    /// @notice Implementation version, bumped on every upgrade.
+    /// @notice Phiên bản của bản cài đặt, tăng sau mỗi lần nâng cấp.
     function version() external pure returns (string memory) {
         return "1.1.0";
     }

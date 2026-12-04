@@ -36,7 +36,7 @@ function setup(existing: Record<string, any> | null, passwordOk = false) {
   const contact = jest.fn(async (_id: string, changes: any) => ({ ...existing, ...changes }));
   Object.assign(users, { updateContact: contact });
   const config = { get: jest.fn((k: string) => (k === 'admin' ? ADMIN : k === 'frontendUrl' ? 'https://app.test' : undefined)) };
-  // In-memory contact_changes table (supports the IsNull() filters used by the service).
+  // Bảng contact_changes trong bộ nhớ (hỗ trợ các bộ lọc IsNull() mà service dùng).
   const rows: any[] = [];
   const match = (r: any, w: any) => Object.entries(w).every(([k, v]: [string, any]) =>
     v && typeof v === 'object' && v._type === 'isNull' ? r[k] == null : r[k] === v);
@@ -79,13 +79,13 @@ describe('AuthService.updateAccount (email/phone changes confirmed by email)', (
     const { service, contact, kyc, mail, changes } = setup(me, true);
     free(service);
     const res = await service.updateAccount(me, { currentPassword: 'ok', email: 'new@gmail.com', phone: '0987654321', address: 'Số 1 Hà Nội' });
-    expect(contact).not.toHaveBeenCalled();                       // nothing changed yet
-    expect(kyc.updateAddress).toHaveBeenCalledWith('u1', 'Số 1 Hà Nội');   // residence changes at once
+    expect(contact).not.toHaveBeenCalled();                       // chưa có gì thay đổi
+    expect(kyc.updateAddress).toHaveBeenCalledWith('u1', 'Số 1 Hà Nội');   // nơi thường trú đổi ngay
     expect(mail.sendContactChangeConfirm.mock.calls[0][0]).toBe('new@gmail.com');
     expect(mail.sendContactChangeConfirm.mock.calls[0][2]).toMatch(/^https:\/\/app\.test\/confirm-contact\?token=[a-f0-9]{64}$/);
     expect(mail.sendEmailChangeRequested).toHaveBeenCalledWith('an@gmail.com', 'Nguyễn An', 'new@gmail.com');
     expect(changes.rows[0].tokenHash).toHaveLength(64);
-    expect(changes.rows[0].tokenHash).not.toBe(tokenOf(mail));     // only the hash is stored
+    expect(changes.rows[0].tokenHash).not.toBe(tokenOf(mail));     // chỉ lưu mã băm
     expect(res.message).toContain('ne*@gmail.com');
   });
 
@@ -109,7 +109,7 @@ describe('AuthService.updateAccount (email/phone changes confirmed by email)', (
     expect(notifications.save.mock.calls[0][0].message).toContain('an@gmail.com → new@gmail.com');
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', role: 'user' }), 'contact_changed',
       expect.objectContaining({ id: 'u1' }), expect.objectContaining({ email: { from: 'an@gmail.com', to: 'new@gmail.com' } }), '203.0.113.5');
-    await expect(service.confirmContactChange(token)).rejects.toThrow('không hợp lệ');   // single use
+    await expect(service.confirmContactChange(token)).rejects.toThrow('không hợp lệ');   // chỉ dùng một lần
     expect(contact).toHaveBeenCalledTimes(1);
   });
 
@@ -118,7 +118,7 @@ describe('AuthService.updateAccount (email/phone changes confirmed by email)', (
     free(service);
     await service.updateAccount(me, { currentPassword: 'ok', phone: '0987654321' });
     const first = tokenOf(mail);
-    changes.rows[0].createdAt = new Date(Date.now() - 120_000);    // past the cooldown
+    changes.rows[0].createdAt = new Date(Date.now() - 120_000);    // đã qua thời gian chờ
     await service.updateAccount(me, { currentPassword: 'ok', phone: '0911111111' });
     await expect(service.confirmContactChange(first)).rejects.toThrow('không hợp lệ');
     const second = tokenOf(mail);

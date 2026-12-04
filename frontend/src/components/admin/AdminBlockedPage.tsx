@@ -7,7 +7,7 @@ import { ActionDialog, Badge, EmptyState, ErrorBox, FilterChips, PageHeader, Tab
 
 type Show = 'active' | 'all';
 
-/** Deleted accounts whose email, phone and CCCD may not register again; the administrator can lift a block. */
+/** Tài khoản đã xoá mà email, số điện thoại và CCCD không được đăng ký lại; quản trị viên có thể gỡ chặn. */
 export default function AdminBlockedPage() {
   const [show, setShow] = useState<Show>('active');
   const [rows, setRows] = useState<BlockedRow[] | null>(null);

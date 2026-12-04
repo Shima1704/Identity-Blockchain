@@ -16,7 +16,7 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
 
-  // Uploaded CCCD images and photos need a writable directory (a mounted volume in production).
+  // Ảnh CCCD và ảnh tải lên cần một thư mục ghi được (một volume gắn vào ở production).
   try {
     fs.mkdirSync(uploadsDir(), { recursive: true });
     const probe = path.join(uploadsDir(), '.write-test');
@@ -27,13 +27,13 @@ async function bootstrap() {
       'CCCD scans and photos will fail. On Railway add the variable RAILWAY_RUN_UID=0 (volumes are mounted as root).');
   }
 
-  // Uploaded CCCD images and card photos are never served statically: only through
-  // authenticated endpoints that check ownership.
+  // Ảnh CCCD và ảnh thẻ tải lên không bao giờ được phục vụ dạng file tĩnh: chỉ qua
+  // các endpoint có xác thực và kiểm tra quyền sở hữu.
   app.setGlobalPrefix('api');
-  // Behind a hosting proxy the socket address is the proxy's: trust the given number of hops.
+  // Đứng sau proxy của máy chủ thì địa chỉ socket là của proxy: tin số lớp proxy đã cấu hình.
   const hops = config.get<number>('trustProxy') ?? 0;
   if (hops > 0) app.getHttpAdapter().getInstance().set('trust proxy', hops);
-  // Requests relayed by the frontend's proxy carry the visitor's address in a signed header.
+  // Request do proxy của frontend chuyển tiếp mang địa chỉ của người truy cập trong một header có ký.
   const proxySecret = process.env.PROXY_SHARED_SECRET ?? '';
   if (proxySecret.length >= 32) app.use(clientIpFromProxy(proxySecret));
   else if (proxySecret) logger.warn('PROXY_SHARED_SECRET is shorter than 32 characters and is ignored.');

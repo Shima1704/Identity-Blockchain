@@ -25,7 +25,7 @@ const SORT_OPTIONS = [
   { key: 'newest', label: 'Mới nhất' }, { key: 'oldest', label: 'Cũ nhất' }, { key: 'last_login', label: 'Đăng nhập gần đây' }, { key: 'name', label: 'Tên A–Z' },
 ];
 
-/** User list with server-side search, filters, sorting and paging (scales to many thousands of accounts). */
+/** Danh sách người dùng với tìm kiếm, lọc, sắp xếp và phân trang phía máy chủ (chạy được với hàng nghìn tài khoản). */
 export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -46,7 +46,7 @@ export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const toast = useToast();
-  // Back from deleting an account on the detail page.
+  // Quay lại sau khi xoá tài khoản ở trang chi tiết.
   useEffect(() => {
     if (params.get('deleted') !== '1') return;
     let message = 'Đã xoá tài khoản và toàn bộ dữ liệu của người dùng';
@@ -61,7 +61,7 @@ export default function AdminUsersPage({ mode = 'all' }: { mode?: Mode }) {
 
   const update = useCallback((patch: Partial<typeof q>) => {
     const next = { ...q, ...patch };
-    if (!('page' in patch)) next.page = 1;   // any filter change goes back to the first page
+    if (!('page' in patch)) next.page = 1;   // đổi bất kỳ bộ lọc nào thì quay về trang đầu
     const sp = new URLSearchParams();
     Object.entries(next).forEach(([k, v]) => {
       const defaults: Record<string, string | number> = { page: 1, limit: 20, search: '', kyc: 'all', account: 'all', sort: 'newest', province: 'all' };

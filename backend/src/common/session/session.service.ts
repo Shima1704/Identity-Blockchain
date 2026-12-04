@@ -10,17 +10,17 @@ export type SessionKind = 'user' | 'staff';
 
 interface KindConfig {
   cookie: string;
-  /** Only requests under this path carry the cookie. */
+  /** Chỉ các request dưới đường dẫn này mới mang cookie. */
   path: string;
-  /** A refresh token lives this long without being used... */
+  /** Một refresh token sống được chừng này nếu không được dùng... */
   idleMs: number;
-  /** ...and the session ends after this, however often it is refreshed. */
+  /** ...và phiên kết thúc sau mốc này, dù được làm mới bao nhiêu lần. */
   maxMs: number;
 }
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** A token presented again within this window is a concurrent refresh, not a stolen copy. */
+/** Token được gửi lại trong khoảng này là một lần làm mới đồng thời, không phải bản bị đánh cắp. */
 const REUSE_GRACE_MS = 20_000;
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -31,11 +31,11 @@ export interface RotateResult {
 }
 
 /**
- * Refresh tokens (long-lived, HttpOnly cookie) behind short-lived access tokens (JWT, 15 min).
- * The cookie cannot be read by page scripts, so an XSS cannot steal the session; the access token
- * it can read expires quickly. Tokens are single-use: each refresh replaces the token, and a token
- * presented twice (a stolen copy) ends the whole session. Sessions can be ended on the server
- * (sign-out, password change, account disabled or deleted), which plain JWTs cannot.
+ * Refresh token (sống lâu, cookie HttpOnly) đứng sau access token sống ngắn (JWT, 15 phút).
+ * Script trên trang không đọc được cookie, nên XSS không đánh cắp được phiên; access token
+ * mà script đọc được thì hết hạn nhanh. Token chỉ dùng một lần: mỗi lần làm mới thay token mới, và token
+ * bị gửi hai lần (bản bị đánh cắp) làm kết thúc cả phiên. Phiên có thể bị kết thúc từ máy chủ
+ * (đăng xuất, đổi mật khẩu, tài khoản bị vô hiệu hoá hoặc xoá), điều mà JWT thuần không làm được.
  */
 @Injectable()
 export class SessionService {
@@ -52,7 +52,7 @@ export class SessionService {
       : { cookie: 'vn_srt', path: '/api/admin', idleMs: 12 * HOUR, maxMs: 12 * HOUR };
   }
 
-  /** Starts a new session and puts its refresh token in the response cookie. */
+  /** Bắt đầu phiên mới và đặt refresh token của nó vào cookie của response. */
   async open(kind: SessionKind, subjectId: string, req: Request, res: Response, fingerprint: string | null = null) {
     const k = this.kind(kind);
     const now = Date.now();
@@ -61,8 +61,8 @@ export class SessionService {
   }
 
   /**
-   * Exchanges the refresh token in the request for a new one. Returns who the session belongs to,
-   * or null when there is no valid session (the cookie is then cleared).
+   * Đổi refresh token trong request lấy token mới. Trả về chủ của phiên,
+   * hoặc null khi không có phiên hợp lệ (khi đó cookie bị xoá).
    */
   async rotate(kind: SessionKind, req: Request, res: Response): Promise<RotateResult | null> {
     const raw = this.readCookie(kind, req);
@@ -74,18 +74,18 @@ export class SessionService {
       return null;
     }
     if (row.usedAt) {
-      // Exchanged a moment ago: two tabs refreshed at once and the other one won. Its response
-      // already replaced the cookie, so refuse this request without touching the session.
+      // Vừa được đổi một lúc trước: hai tab làm mới cùng lúc và tab kia thắng. Response của nó
+      // đã thay cookie, nên từ chối request này mà không đụng tới phiên.
       if (now.getTime() - row.usedAt.getTime() < REUSE_GRACE_MS) return null;
-      // Exchanged earlier: this is a copy. End the session everywhere it is used.
+      // Đã được đổi từ trước: đây là bản sao. Kết thúc phiên ở mọi nơi đang dùng.
       await this.revokeFamily(row.familyId);
       this.logger.warn(`Refresh token reuse for ${kind}=${row.subjectId}: session revoked`);
       this.clearCookie(kind, res);
       return null;
     }
-    // Mark used only if nobody else did in the meantime (two tabs refreshing at once).
+    // Chỉ đánh dấu đã dùng nếu chưa ai làm trong lúc đó (hai tab làm mới cùng lúc).
     const claimed = await this.repo.update({ id: row.id, usedAt: IsNull() }, { usedAt: now });
-    if (!claimed.affected) return null;   // lost the same race; the winner's cookie stays
+    if (!claimed.affected) return null;   // thua cùng cuộc đua đó; cookie của bên thắng được giữ
     const k = this.kind(kind);
     const expires = new Date(Math.min(now.getTime() + k.idleMs, row.familyExpiresAt.getTime()));
     const token = await this.store(kind, row.subjectId, row.familyId, row.familyExpiresAt, row.fingerprint, req, expires);
@@ -93,7 +93,7 @@ export class SessionService {
     return { subjectId: row.subjectId, fingerprint: row.fingerprint };
   }
 
-  /** Signs out this browser: ends the session of the cookie in the request. */
+  /** Đăng xuất trình duyệt này: kết thúc phiên của cookie trong request. */
   async close(kind: SessionKind, req: Request, res: Response) {
     const raw = this.readCookie(kind, req);
     if (raw) {
@@ -103,17 +103,17 @@ export class SessionService {
     this.clearCookie(kind, res);
   }
 
-  /** Ends every session of an account (password changed, account disabled). */
+  /** Kết thúc mọi phiên của một tài khoản (đổi mật khẩu, tài khoản bị vô hiệu hoá). */
   async revokeAll(kind: SessionKind, subjectId: string) {
     await this.repo.update({ subjectType: kind, subjectId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
-  /** Removes every session row of an account (account deleted). */
+  /** Xoá mọi dòng phiên của một tài khoản (tài khoản bị xoá). */
   async deleteAll(kind: SessionKind, subjectId: string) {
     await this.repo.delete({ subjectType: kind, subjectId });
   }
 
-  /** Housekeeping: rows whose session ended more than a day ago. */
+  /** Dọn dẹp: các dòng có phiên đã kết thúc hơn một ngày. */
   async purgeExpired() {
     const r = await this.repo.delete({ familyExpiresAt: LessThan(new Date(Date.now() - DAY)) });
     return r.affected ?? 0;
@@ -139,7 +139,7 @@ export class SessionService {
     return token;
   }
 
-  /* ── Cookies ─────────────────────────────────────────────────────────── */
+  /* ── Cookie ──────────────────────────────────────────────────────────── */
 
   private get secure(): boolean {
     return this.config.get<string>('nodeEnv') === 'production';
@@ -147,8 +147,8 @@ export class SessionService {
 
   private setCookie(kind: SessionKind, res: Response, token: string, maxAgeMs: number) {
     const k = this.kind(kind);
-    // The frontend reaches the API through its own domain (Next.js rewrite), so this is a
-    // first-party cookie: SameSite=Strict works and no browser blocks it as a third-party cookie.
+    // Frontend gọi API qua chính tên miền của nó (rewrite của Next.js), nên đây là
+    // cookie bên thứ nhất: SameSite=Strict hoạt động và không trình duyệt nào chặn nó như cookie bên thứ ba.
     res.cookie(k.cookie, token, {
       httpOnly: true, secure: this.secure, sameSite: 'strict', path: k.path, maxAge: Math.max(0, maxAgeMs),
     });
@@ -173,7 +173,7 @@ export class SessionService {
   }
 }
 
-/** Fingerprint of a credential (e.g. ADMIN_PASSWORD_HASH): sessions end when it changes. */
+/** Dấu vân tay của một thông tin đăng nhập (ví dụ ADMIN_PASSWORD_HASH): phiên kết thúc khi nó thay đổi. */
 export function credentialFingerprint(value: string): string {
   return sha256(`vnchain-session|${value}`).slice(0, 32);
 }

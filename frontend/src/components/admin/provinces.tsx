@@ -9,7 +9,7 @@ export function fold(text: string): string {
   return text.replace(/[Đđ]/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
-/** Provinces visible to the signed-in staff member (all 63 for the administrator). */
+/** Các tỉnh mà nhân viên đang đăng nhập thấy được (cả 63 tỉnh với quản trị viên). */
 export function useProvinces(refreshKey = 0) {
   const [items, setItems] = useState<ProvinceStat[] | null>(null);
   const [unknown, setUnknown] = useState<number | null>(null);
@@ -40,7 +40,7 @@ export function ProvinceChips({ codes, names, max = 3 }: { codes: string[]; name
   );
 }
 
-/** Searchable multi-select of provinces. */
+/** Ô chọn nhiều tỉnh có tìm kiếm. */
 export function ProvincePicker({ provinces, value, onChange }: {
   provinces: ProvinceStat[]; value: string[]; onChange: (codes: string[]) => void;
 }) {

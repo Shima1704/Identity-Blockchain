@@ -1,17 +1,17 @@
 /**
- * The 63 provinces / centrally-run cities of Viet Nam, keyed by the 3-digit code printed at the start
- * of every 12-digit CCCD number (place of birth registration, Circular 07/2016/TT-BCA).
+ * 63 tỉnh / thành phố trực thuộc trung ương của Việt Nam, theo mã 3 chữ số in ở đầu
+ * mỗi số CCCD 12 chữ số (nơi đăng ký khai sinh, Thông tư 07/2016/TT-BCA).
  *
- * Since 1 July 2025 the country has 34 provincial units; addresses on older cards (and most data)
- * still use these 63 names, which is what managers are assigned by. Keep this list as the single
- * source of truth: the API serves it to the frontend.
+ * Từ 1/7/2025 cả nước có 34 đơn vị cấp tỉnh; địa chỉ trên thẻ cũ (và phần lớn dữ liệu)
+ * vẫn dùng 63 tên này, và người quản lý được phân công theo các tên này. Giữ danh sách này làm
+ * nguồn dữ liệu duy nhất: API cung cấp nó cho frontend.
  */
 export interface Province {
   code: string;
   name: string;
   /** "Thành phố" (centrally-run city) or "Tỉnh". */
   kind: 'Thành phố' | 'Tỉnh';
-  /** Extra spellings found in addresses, already without diacritics. */
+  /** Các cách viết khác gặp trong địa chỉ, đã bỏ dấu. */
   aliases?: string[];
 }
 
@@ -97,7 +97,7 @@ export function normalizePlace(text: string): string {
     .trim();
 }
 
-/** Administrative prefixes in front of a province name in an address segment. */
+/** Các tiền tố hành chính đứng trước tên tỉnh trong một đoạn địa chỉ. */
 const PREFIX = /^(tinh|thanh pho|tp)\s+/;
 
 const LOOKUP: ReadonlyMap<string, string> = (() => {
@@ -108,11 +108,11 @@ const LOOKUP: ReadonlyMap<string, string> = (() => {
   return m;
 })();
 
-/** Longest names first, so "thua thien hue" wins over "hue" and "ba ria vung tau" over "vung tau". */
+/** Tên dài xếp trước, để "thua thien hue" thắng "hue" và "ba ria vung tau" thắng "vung tau". */
 const NAMES_BY_LENGTH = [...LOOKUP.keys()].filter(k => k.length > 3).sort((a, b) => b.length - a.length);
 
 /**
- * Province of a Vietnamese address: the last comma-separated part that is a province name
+ * Tỉnh của một địa chỉ Việt Nam: phần cuối cùng (tách bằng dấu phẩy) là tên tỉnh
  * ("…, Hương Thủy, Thừa Thiên Huế"), otherwise a province name found as whole words anywhere.
  */
 export function provinceFromAddress(address: string | null | undefined): string | null {
@@ -130,7 +130,7 @@ export function provinceFromAddress(address: string | null | undefined): string 
   return null;
 }
 
-/** Province of birth registration from the first 3 digits of a CCCD number. */
+/** Tỉnh nơi đăng ký khai sinh, theo 3 chữ số đầu của số CCCD. */
 export function provinceFromCccd(cccdNumber: string | null | undefined): string | null {
   const code = /^\d{12}$/.test(cccdNumber ?? '') ? cccdNumber!.slice(0, 3) : null;
   return code && isProvinceCode(code) ? code : null;
@@ -138,7 +138,7 @@ export function provinceFromCccd(cccdNumber: string | null | undefined): string 
 
 export type ProvinceSource = 'address' | 'cccd' | 'none';
 
-/** Residence first; the birth-registration code on the CCCD when the address cannot be read. */
+/** Ưu tiên nơi thường trú; dùng mã nơi đăng ký khai sinh trên CCCD khi không đọc được địa chỉ. */
 export function resolveProvince(address: string | null | undefined, cccdNumber: string | null | undefined):
   { code: string | null; source: ProvinceSource } {
   const fromAddress = provinceFromAddress(address);

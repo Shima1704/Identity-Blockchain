@@ -3,8 +3,8 @@ import { Logger } from '@nestjs/common';
 const PLACEHOLDERS = [/^fallback/i, /^your_/i, /change.?in.?production/i, /^secret$/i];
 
 /**
- * Refuses to start in production with missing or placeholder secrets; in development it only warns.
- * Note: AES_SECRET_KEY encrypts the stored personal data. Changing it makes existing records unreadable.
+ * Từ chối khởi động ở môi trường production khi thiếu khoá bí mật hoặc còn giá trị mẫu; ở môi trường phát triển chỉ cảnh báo.
+ * Lưu ý: AES_SECRET_KEY mã hoá dữ liệu cá nhân đã lưu. Đổi nó sẽ làm các bản ghi hiện có không đọc được.
  */
 export function checkEnvironment(env: NodeJS.ProcessEnv = process.env): string[] {
   const production = env.NODE_ENV === 'production';

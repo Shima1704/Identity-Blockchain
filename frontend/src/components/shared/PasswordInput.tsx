@@ -12,11 +12,11 @@ interface PasswordInputProps {
   placeholder?: string;
   invalid?: boolean;
   onBlur?: () => void;
-  /** "light" for the white back-office pages. */
+  /** "light" cho các trang quản trị nền trắng. */
   variant?: "dark" | "light";
 }
 
-/** Password field with show/hide and a Caps Lock warning. */
+/** Ô mật khẩu có nút hiện/ẩn và cảnh báo Caps Lock. */
 export default function PasswordInput({ id, value, onChange, autoComplete, placeholder = "••••••••", invalid, onBlur, variant = "dark" }: PasswordInputProps) {
   const light = variant === "light";
   const [show, setShow] = useState(false);
@@ -42,7 +42,7 @@ export default function PasswordInput({ id, value, onChange, autoComplete, place
   );
 }
 
-/** Checklist of the password policy; minLength differs for citizens (8) and back-office staff (10). */
+/** Danh sách kiểm tra chính sách mật khẩu; minLength khác nhau với công dân (8) và nhân viên quản trị (10). */
 export function PasswordRules({ password, variant = "dark", minLength = USER_PASSWORD_MIN }: {
   password: string; variant?: "dark" | "light"; minLength?: number;
 }) {

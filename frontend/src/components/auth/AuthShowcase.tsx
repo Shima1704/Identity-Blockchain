@@ -10,8 +10,8 @@ const stagger = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { s
 export const showcaseItem = { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0, transition: { duration: 0.5 } } };
 
 /**
- * Left decorative panel of the login/register pages. The panel is hidden below the `lg` breakpoint,
- * so the background video is only mounted on large screens — phones never download it.
+ * Khung trang trí bên trái của trang đăng nhập/đăng ký. Khung bị ẩn dưới mốc màn hình `lg`,
+ * nên video nền chỉ được gắn trên màn hình lớn — điện thoại không bao giờ tải nó.
  */
 export default function AuthShowcase({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   const [large, setLarge] = useState(false);

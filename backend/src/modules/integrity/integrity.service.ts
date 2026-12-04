@@ -15,16 +15,16 @@ export type IntegrityStatus = 'ok' | 'tampered' | 'not_anchored' | 'chain_missin
 
 export interface IntegrityResult {
   status: IntegrityStatus;
-  /** Recomputed hash of the stored data equals the hash stored next to it. */
+  /** Mã băm tính lại từ dữ liệu đã lưu bằng mã băm lưu kèm nó. */
   dbMatch: boolean;
-  /** Comparison with the hash written on the blockchain. */
+  /** So sánh với mã băm đã ghi trên Blockchain. */
   chain: 'match' | 'mismatch' | 'not_anchored' | 'chain_missing' | 'unavailable';
-  /** DB KYC status equals the on-chain status (null when not comparable). */
+  /** Trạng thái KYC trong DB bằng trạng thái trên chuỗi (null khi không so được). */
   statusMatch: boolean | null;
   hashVersion: number;
-  /** Fields that differ from the trusted (on-chain) version, when one is available. */
+  /** Các trường khác với phiên bản tin cậy (trên chuỗi), khi có phiên bản đó. */
   changedFields: string[];
-  /** A trusted version exists that can be restored. */
+  /** Có một phiên bản tin cậy để khôi phục. */
   restorable: boolean;
   checkedAt: string;
 }
@@ -42,10 +42,10 @@ const FIELD_LABEL: Record<string, string> = {
 type VersionData = ProfileFields & { kyc_status: string };
 
 /**
- * Detects and repairs changes to identity data that did not go through the application.
- * The blockchain holds the fingerprint of every legitimate state of a profile; the database
- * holds the data and an encrypted history. Anything in the database that no longer matches
- * the chain was changed behind the application's back.
+ * Phát hiện và sửa các thay đổi dữ liệu danh tính không đi qua ứng dụng.
+ * Blockchain giữ dấu vân tay của mọi trạng thái hợp lệ của hồ sơ; database
+ * giữ dữ liệu và lịch sử đã mã hoá. Mọi thứ trong database không còn khớp với
+ * chuỗi đều đã bị sửa sau lưng ứng dụng.
  */
 @Injectable()
 export class IntegrityService {
@@ -70,7 +70,7 @@ export class IntegrityService {
     return (this.hasher ??= AnchorHasher.fromConfig(this.config.get<string>('anchorHashKey'), this.key));
   }
 
-  /* ── Profile data ────────────────────────────────────────────────────── */
+  /* ── Dữ liệu hồ sơ ───────────────────────────────────────────────────── */
 
   private dec(value: string | null | undefined): string {
     if (!value || value.startsWith('pending_')) return '';
@@ -98,9 +98,9 @@ export class IntegrityService {
     return this.anchorHasher.profileHash(p);
   }
 
-  /* ── Versions ────────────────────────────────────────────────────────── */
+  /* ── Phiên bản ───────────────────────────────────────────────────────── */
 
-  /** Stores the current legitimate state of a profile (encrypted) in its history. */
+  /** Lưu trạng thái hợp lệ hiện tại của hồ sơ (đã mã hoá) vào lịch sử của nó. */
   async recordVersion(identity: Identity, reason: string, by: string, txHash: string | null = null) {
     const last = await this.versions.findOne({ where: { identityId: identity.id }, order: { version: 'DESC' } });
     const data: VersionData = { ...this.profileOf(identity), kyc_status: identity.kycStatus };
@@ -115,8 +115,8 @@ export class IntegrityService {
   }
 
   /**
-   * The newest history entry whose content really hashes to `hash` (so a tampered history row
-   * is never trusted), or null.
+   * Mục lịch sử mới nhất có nội dung thật sự băm ra `hash` (để dòng lịch sử bị sửa
+   * không bao giờ được tin), hoặc null.
    */
   private async trustedVersion(identity: Identity, hash: string): Promise<VersionData | null> {
     const rows = await this.versions.find({ where: { identityId: identity.id }, order: { version: 'DESC' } });
@@ -125,16 +125,16 @@ export class IntegrityService {
       try {
         const data = JSON.parse(CryptoUtil.decrypt(row.dataEnc, this.key)) as VersionData;
         if (this.anchorHasher.hashFor(row.hashVersion, data) === hash) return data;
-      } catch { /* unreadable row: skip */ }
+      } catch { /* dòng không đọc được: bỏ qua */ }
     }
     return null;
   }
 
-  /* ── Legitimate changes ──────────────────────────────────────────────── */
+  /* ── Thay đổi hợp lệ ─────────────────────────────────────────────────── */
 
   /**
-   * After the application changed profile fields (e.g. the user edited their residence):
-   * new v3 hash in the database and on the chain, and a new history entry.
+   * Sau khi ứng dụng đổi các trường hồ sơ (ví dụ người dùng sửa nơi thường trú):
+   * mã băm v3 mới trong database và trên chuỗi, và một mục lịch sử mới.
    */
   async commitProfileChange(identity: Identity, reason: string, by: string) {
     identity.hashVersion = CURRENT_HASH_VERSION;
@@ -154,7 +154,7 @@ export class IntegrityService {
     await this.check(identity);
   }
 
-  /* ── Checking ────────────────────────────────────────────────────────── */
+  /* ── Kiểm tra ────────────────────────────────────────────────────────── */
 
   async check(identity: Identity): Promise<IntegrityResult> {
     const profile = this.profileOf(identity);
@@ -184,7 +184,7 @@ export class IntegrityService {
       }
     }
 
-    // What changed, compared with the trusted copy (only when the chain gives a reference).
+    // Những gì đã đổi, so với bản tin cậy (chỉ khi chuỗi cho một bản đối chiếu).
     let changedFields: string[] = [];
     let restorable = false;
     if (reference && (chain === 'mismatch' || statusMatch === false)) {
@@ -213,10 +213,10 @@ export class IntegrityService {
   }
 
   /**
-   * A rejection whose on-chain update failed (chain briefly down) leaves "rejected" in the database
-   * and "verified" on the chain. If the newest genuine history entry (encrypted, so it cannot be
-   * forged without the key) says the profile was rejected by the application, the chain is updated
-   * instead of raising a false alarm.
+   * Lần từ chối mà cập nhật trên chuỗi thất bại (chuỗi tạm mất kết nối) để lại "rejected" trong database
+   * và "verified" trên chuỗi. Nếu mục lịch sử thật mới nhất (đã mã hoá, nên không giả mạo được
+   * khi không có khoá) cho biết hồ sơ đã bị ứng dụng từ chối, thì cập nhật chuỗi
+   * thay vì báo động nhầm.
    */
   private async resyncRejection(identity: Identity, onChain: OnChainKycStatus): Promise<boolean> {
     if (identity.kycStatus !== KycStatus.REJECTED || onChain !== OnChainKycStatus.Verified) return false;
@@ -233,16 +233,16 @@ export class IntegrityService {
     }
   }
 
-  /** Email or phone of the profile's owner, for the activity log (same label as the back office uses). */
+  /** Email hoặc số điện thoại của chủ hồ sơ, cho nhật ký hoạt động (cùng nhãn mà trang quản trị dùng). */
   private async target(identity: Identity) {
     let u: { email?: string; phone?: string } | undefined;
     try {
       [u] = await this.identities.manager.query('SELECT email, phone FROM users WHERE id = $1', [identity.userId]);
-    } catch { /* label falls back to the id */ }
+    } catch { /* nhãn dùng id khi không có gì khác */ }
     return { type: 'user' as const, id: identity.userId, label: u?.email || u?.phone || identity.userId };
   }
 
-  /** First detection of tampering: notify the administrator and log it (as the system, whoever started the check). */
+  /** Lần đầu phát hiện sửa trái phép: báo cho quản trị viên và ghi nhật ký (dưới tên hệ thống, dù ai bắt đầu kiểm tra). */
   private async alert(identity: Identity, r: IntegrityResult) {
     this.logger.error(`INTEGRITY ALERT did=${identity.did} db=${r.dbMatch} chain=${r.chain} status=${r.statusMatch}`);
     const what = r.changedFields.length ? `Các trường bị thay đổi: ${r.changedFields.join(', ')}.` : 'Dữ liệu không còn khớp với mã băm.';
@@ -254,7 +254,7 @@ export class IntegrityService {
       { chain: r.chain, db_match: r.dbMatch, status_match: r.statusMatch, fields: r.changedFields }, null);
   }
 
-  /** Checks every completed profile, in batches. */
+  /** Kiểm tra mọi hồ sơ đã hoàn tất, theo từng lô. */
   async scanAll() {
     const counts: Record<string, number> = {};
     let checked = 0;
@@ -273,9 +273,9 @@ export class IntegrityService {
   }
 
   /**
-   * Writes every profile that is not on the chain (blockchain down at KYC time, or a reset test
-   * network). anchor() refuses data that no longer matches its hash or latest version, so a
-   * tampered profile is never certified this way.
+   * Ghi mọi hồ sơ chưa có trên chuỗi (Blockchain mất kết nối lúc KYC, hoặc mạng thử nghiệm
+   * bị đặt lại). anchor() từ chối dữ liệu không còn khớp với mã băm hoặc phiên bản mới nhất, nên
+   * hồ sơ bị sửa không bao giờ được chứng nhận theo cách này.
    */
   async anchorPending() {
     if (!this.blockchain.isAvailable) return 0;
@@ -299,12 +299,12 @@ export class IntegrityService {
     return this.lastScan;
   }
 
-  /* ── Upgrading old hashes to v3 ──────────────────────────────────────── */
+  /* ── Nâng mã băm cũ lên v3 ───────────────────────────────────────────── */
 
   /**
-   * Profiles hashed with v1/v2 (name, dob, CCCD only) move to v3 (whole profile) — but only when
-   * their current data still matches the old hash, in the database AND on the chain, so tampered
-   * data is never re-certified.
+   * Hồ sơ băm theo v1/v2 (chỉ họ tên, ngày sinh, CCCD) chuyển sang v3 (toàn bộ hồ sơ) — nhưng chỉ khi
+   * dữ liệu hiện tại vẫn khớp với mã băm cũ, trong database VÀ trên chuỗi, để dữ liệu bị sửa
+   * không bao giờ được chứng nhận lại.
    */
   async upgradeHashes() {
     const old = await this.identities.createQueryBuilder('i')
@@ -313,13 +313,13 @@ export class IntegrityService {
     for (const identity of old) {
       const profile = this.profileOf(identity);
       if (this.anchorHasher.hashFor(identity.hashVersion ?? 1, profile) !== identity.dataHash) {
-        await this.check(identity);   // flags it as tampered
+        await this.check(identity);   // đánh dấu là bị sửa
         continue;
       }
       let onChain = false;
       if (identity.txHash && this.blockchain.isAvailable) {
         const record = await this.blockchain.getRecord(identity.did).catch(() => undefined);
-        if (record === undefined) continue;             // chain unreachable: try again later
+        if (record === undefined) continue;             // không kết nối được chuỗi: thử lại sau
         if (record && record.dataHash !== identity.dataHash) { await this.check(identity); continue; }
         onChain = !!record;
       }
@@ -338,9 +338,9 @@ export class IntegrityService {
     return upgraded;
   }
 
-  /* ── Repair ──────────────────────────────────────────────────────────── */
+  /* ── Khôi phục ───────────────────────────────────────────────────────── */
 
-  /** Restores the version that matches the blockchain. Returns the names of the fields put back. */
+  /** Khôi phục phiên bản khớp với Blockchain. Trả về tên các trường được đưa lại. */
   async restore(identity: Identity, by: AuditActor, ip: string | null) {
     if (!identity.txHash || !this.blockchain.isAvailable) {
       throw new BadRequestException('Hồ sơ chưa có bản đối chiếu trên Blockchain nên không xác định được bản đúng');
@@ -374,8 +374,8 @@ export class IntegrityService {
   }
 
   /**
-   * Writes a profile that is not (or no longer) on the chain: never anchored because the chain was
-   * down at KYC time, or missing from the chain the backend now uses. Only untouched data is written.
+   * Ghi một hồ sơ chưa (hoặc không còn) có trên chuỗi: chưa từng được neo vì chuỗi
+   * mất kết nối lúc KYC, hoặc không có trên chuỗi mà backend đang dùng. Chỉ ghi dữ liệu chưa bị sửa.
    */
   async anchor(identity: Identity, by: AuditActor, ip: string | null) {
     if (identity.kycStep !== 'completed') throw new BadRequestException('Hồ sơ chưa hoàn tất định danh');

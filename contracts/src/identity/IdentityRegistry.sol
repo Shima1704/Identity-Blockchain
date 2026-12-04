@@ -6,10 +6,10 @@ import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/acce
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 
-/// @title VNChain identity registry
-/// @notice Anchors verified identities on-chain. Only hashes are stored; personal data stays off-chain.
-/// @dev The backend (OPERATOR_ROLE) registers identities on behalf of users. A DID may optionally have a
-///      `controller` wallet that can update or revoke it itself. Data history is kept in events, not storage.
+/// @title Sổ đăng ký danh tính VNChain
+/// @notice Neo các danh tính đã xác thực lên chuỗi. Chỉ lưu mã băm; dữ liệu cá nhân nằm ngoài chuỗi.
+/// @dev Backend (OPERATOR_ROLE) đăng ký danh tính thay cho người dùng. Một DID có thể có ví
+///      `controller` tự cập nhật hoặc thu hồi nó. Lịch sử dữ liệu nằm trong sự kiện, không nằm trong bộ nhớ lưu trữ.
 contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUpgradeable, UUPSUpgradeable {
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
     uint16 public constant MAX_KYC_SCORE = 10_000; // 100.00%
@@ -17,7 +17,7 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
     enum DIDStatus { None, Active, Revoked, Suspended }
     enum KYCStatus { Pending, Processing, Verified, Rejected, Expired }
 
-    /// @dev Packed into 4 storage slots.
+    /// @dev Được nén vào 4 ô lưu trữ.
     struct Identity {
         bytes32 dataHash;
         bytes32 cccdHash;
@@ -35,10 +35,10 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
     mapping(bytes32 cccdHash => bool) private _cccdRegistered;
     uint256 public totalIdentities;
 
-    // ── v1.2.0: anchors of the back-office activity log (appended: storage layout stays compatible) ──
-    /// @dev Hash of the off-chain audit-log hash chain at a given entry number.
+    // ── v1.2.0: điểm neo của nhật ký hoạt động trang quản trị (thêm vào cuối: bố cục lưu trữ vẫn tương thích) ──
+    /// @dev Mã băm của chuỗi mã băm nhật ký ngoài chuỗi tại một số thứ tự mục.
     mapping(uint64 seq => bytes32) private _auditAnchors;
-    /// @notice Number of the last activity-log entry anchored on-chain.
+    /// @notice Số thứ tự của mục nhật ký hoạt động cuối cùng đã neo lên chuỗi.
     uint64 public latestAuditSeq;
 
     event DIDRegistered(string indexed did, address indexed controller, bytes32 dataHash, bytes32 cccdHash);
@@ -71,10 +71,10 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         _grantRole(OPERATOR_ROLE, operator);
     }
 
-    // ─── Writes ──────────────────────────────────────────────────────────────
+    // ─── Ghi ─────────────────────────────────────────────────────────────────
 
-    /// @notice Registers a verified identity in a single transaction.
-    /// @param controller Wallet that controls the DID, or address(0) when the system holds it on the user's behalf.
+    /// @notice Đăng ký một danh tính đã xác thực trong một giao dịch.
+    /// @param controller Ví điều khiển DID, hoặc address(0) khi hệ thống giữ nó thay người dùng.
     function registerDID(
         string calldata did,
         address controller,
@@ -91,8 +91,8 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         if (id.didStatus != DIDStatus.None) revert DIDAlreadyRegistered();
         if (_cccdRegistered[cccdHash]) revert CCCDAlreadyRegistered();
 
-        // Field-by-field writes to a fresh record are cheaper here than a struct literal,
-        // which is first built in memory (measured with scripts/gas-report.js).
+        // Ghi từng trường vào một bản ghi mới ở đây rẻ hơn dùng struct literal,
+        // vốn được dựng trong bộ nhớ trước (đo bằng scripts/gas-report.js).
         uint64 now_ = uint64(block.timestamp);
         id.dataHash = dataHash;
         id.cccdHash = cccdHash;
@@ -129,7 +129,7 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         emit KYCStatusUpdated(did, status, kycScore);
     }
 
-    /// @notice Records a new version of the off-chain data. Previous versions remain in DataHashUpdated events.
+    /// @notice Ghi một phiên bản mới của dữ liệu ngoài chuỗi. Các phiên bản trước vẫn nằm trong sự kiện DataHashUpdated.
     function updateDataHash(string calldata did, bytes32 newHash, string calldata note) external whenNotPaused {
         Identity storage id = _existing(did);
         _requireControllerOrRole(id, OPERATOR_ROLE);
@@ -145,10 +145,10 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         emit DataHashUpdated(did, oldHash, newHash, note);
     }
 
-    /// @notice Permanently revokes a DID. The record is kept (the chain cannot forget), only its status changes.
-    ///         The CCCD is released, so the same citizen can later be issued a new DID.
-    ///         Allowed to the controller, the admin, and the operator (the backend revokes the DID of
-    ///         an account it deletes; otherwise the CCCD would stay taken and could never register again).
+    /// @notice Thu hồi vĩnh viễn một DID. Bản ghi vẫn giữ (chuỗi không thể quên), chỉ trạng thái thay đổi.
+    ///         CCCD được giải phóng, nên cùng công dân đó sau này có thể được cấp DID mới.
+    ///         Được phép với controller, admin và operator (backend thu hồi DID của
+    ///         tài khoản mà nó xoá; nếu không, CCCD vẫn bị chiếm và không bao giờ đăng ký lại được).
     function revokeDID(string calldata did, string calldata reason) external whenNotPaused {
         Identity storage id = _existing(did);
         if (msg.sender != id.controller && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender) && !hasRole(OPERATOR_ROLE, msg.sender)) {
@@ -181,9 +181,9 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         _unpause();
     }
 
-    /// @notice Anchors the hash of the off-chain activity log after entry `seq`. Entries are hash-chained
-    ///         off-chain, so editing or deleting any entry up to `seq` no longer matches this value.
-    ///         Contains no personal data and no staff names.
+    /// @notice Neo mã băm của nhật ký hoạt động ngoài chuỗi sau mục `seq`. Các mục được nối chuỗi mã băm
+    ///         ngoài chuỗi, nên sửa hay xoá bất kỳ mục nào tới `seq` sẽ không còn khớp với giá trị này.
+    ///         Không chứa dữ liệu cá nhân hay tên nhân viên.
     function anchorAuditLog(uint64 seq, bytes32 chainHash) external onlyRole(OPERATOR_ROLE) whenNotPaused {
         if (chainHash == bytes32(0)) revert ZeroHash();
         if (seq <= latestAuditSeq) revert AuditSeqNotIncreasing();
@@ -192,15 +192,15 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         emit AuditLogAnchored(seq, chainHash, uint64(block.timestamp));
     }
 
-    // ─── Reads ───────────────────────────────────────────────────────────────
+    // ─── Đọc ─────────────────────────────────────────────────────────────────
 
-    /// @notice Anchored activity-log hash at entry `seq` (zero if that entry was not anchored).
+    /// @notice Mã băm nhật ký hoạt động đã neo tại mục `seq` (bằng 0 nếu mục đó chưa được neo).
     function auditAnchor(uint64 seq) external view returns (bytes32) {
         return _auditAnchors[seq];
     }
 
 
-    /// @notice Implementation version, bumped on every upgrade.
+    /// @notice Phiên bản của bản cài đặt, tăng sau mỗi lần nâng cấp.
     function version() external pure returns (string memory) {
         return "1.3.0";
     }
@@ -226,9 +226,9 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
         return _existing(did).dataHash == hashToVerify;
     }
 
-    // ─── Internals ───────────────────────────────────────────────────────────
+    // ─── Nội bộ ──────────────────────────────────────────────────────────────
 
-    /// @dev Same value as the `did` topic of the events, so off-chain indexers can join on it.
+    /// @dev Cùng giá trị với topic `did` của các sự kiện, để công cụ lập chỉ mục ngoài chuỗi nối được.
     function _key(string calldata did) private pure returns (bytes32) {
         return keccak256(bytes(did));
     }

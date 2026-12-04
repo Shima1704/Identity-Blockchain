@@ -43,7 +43,7 @@ export class AuthController {
     return result;
   }
 
-  /** New access token from the HttpOnly refresh cookie (which is replaced at the same time). */
+  /** Access token mới từ cookie refresh HttpOnly (cookie được thay cùng lúc). */
   @Post('refresh')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
@@ -84,7 +84,7 @@ export class AuthController {
     return this.authService.resetPassword(dto.token, dto.password);
   }
 
-  /** Applies an email/phone change once its owner opens the link sent by email. */
+  /** Áp dụng thay đổi email/số điện thoại khi chủ tài khoản mở link gửi qua email. */
   @Post('confirm-contact')
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @HttpCode(HttpStatus.OK)

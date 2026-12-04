@@ -1,16 +1,16 @@
 """
-Active liveness verification.
+Kiểm tra người thật chủ động (active liveness).
 
-The browser issues a random challenge (2 actions out of ACTIONS) and captures one frame
-while the user holds each action, plus a neutral frontal frame. The server re-checks:
-  1. every frame contains exactly one face,
-  2. every frame passes passive anti-spoofing (MiniFASNet),
-  3. all frames belong to the same person (ArcFace similarity to the neutral frame),
-  4. each action is geometrically visible in its frame relative to the neutral frame.
+Trình duyệt đưa ra một thử thách ngẫu nhiên (2 động tác trong ACTIONS) và chụp một khung hình
+khi người dùng giữ mỗi động tác, cùng một khung hình nhìn thẳng bình thường. Máy chủ kiểm tra lại:
+  1. mọi khung hình có đúng một khuôn mặt,
+  2. mọi khung hình qua được chống giả mạo thụ động (MiniFASNet),
+  3. mọi khung hình là cùng một người (độ tương đồng ArcFace với khung nhìn thẳng),
+  4. mỗi động tác thấy được về hình học trong khung của nó so với khung nhìn thẳng.
 
-Geometry uses the 5 YuNet landmarks on the raw (un-mirrored) camera image:
-  yaw   = (nose.x - eye_mid.x) / eye_distance   -> > 0 when the user turns to THEIR left
-  mouth = mouth_width / eye_distance             -> grows when smiling
+Phần hình học dùng 5 điểm mốc YuNet trên ảnh camera gốc (không lật gương):
+  yaw   = (nose.x - eye_mid.x) / eye_distance   -> > 0 khi người dùng quay sang TRÁI của họ
+  mouth = mouth_width / eye_distance             -> tăng khi cười
 """
 
 import os
@@ -61,7 +61,7 @@ def _action_visible(action: str, geo: dict[str, float], neutral: dict[str, float
     return False
 
 
-# User-facing names of each capture step; the frontend shows them in bold.
+# Tên hiển thị cho người dùng của từng bước chụp; frontend in đậm các tên này.
 STEP_NAMES = {
     "neutral": "Nhìn thẳng",
     "smile": "Mỉm cười",

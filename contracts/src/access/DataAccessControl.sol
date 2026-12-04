@@ -5,10 +5,10 @@ import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Ini
 import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 
-/// @title VNChain data access policies
-/// @notice Records which verifier may read which identity fields of a subject, and until when.
-/// @dev Policies are written by the backend (OPERATOR_ROLE) after the subject consents off-chain.
-///      Fields are a bitmask over `Field`, e.g. (1 << uint8(Field.FullName)) | (1 << uint8(Field.Dob)).
+/// @title Chính sách truy cập dữ liệu VNChain
+/// @notice Ghi lại bên xác minh nào được đọc trường danh tính nào của một chủ thể, và đến khi nào.
+/// @dev Chính sách do backend (OPERATOR_ROLE) ghi sau khi chủ thể đồng ý ngoài chuỗi.
+///      Các trường là mặt nạ bit theo `Field`, ví dụ (1 << uint8(Field.FullName)) | (1 << uint8(Field.Dob)).
 contract DataAccessControl is Initializable, AccessControlUpgradeable, UUPSUpgradeable {
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
 
@@ -16,11 +16,11 @@ contract DataAccessControl is Initializable, AccessControlUpgradeable, UUPSUpgra
 
     uint16 public constant ALL_FIELDS = uint16((1 << (uint8(type(Field).max) + 1)) - 1);
 
-    /// @dev One storage slot.
+    /// @dev Chiếm một ô lưu trữ.
     struct Policy {
         uint16 fields;
         uint64 grantedAt;
-        uint64 expiresAt; // 0 = never expires
+        uint64 expiresAt; // 0 = không bao giờ hết hạn
         bool active;
     }
 
@@ -86,7 +86,7 @@ contract DataAccessControl is Initializable, AccessControlUpgradeable, UUPSUpgra
         return _isLive(p) && (p.fields & (uint16(1) << uint8(field))) != 0;
     }
 
-    /// @notice Implementation version, bumped on every upgrade.
+    /// @notice Phiên bản của bản cài đặt, tăng sau mỗi lần nâng cấp.
     function version() external pure returns (string memory) {
         return "1.1.0";
     }
@@ -95,8 +95,8 @@ contract DataAccessControl is Initializable, AccessControlUpgradeable, UUPSUpgra
         return _policies[_policyKey(subjectDID, verifierDID)];
     }
 
-    /// @return verifiers Verifiers with a live policy for the subject.
-    /// @return fields The field bitmask granted to each of them.
+    /// @return verifiers Các bên xác minh còn chính sách hiệu lực với chủ thể.
+    /// @return fields Mặt nạ bit các trường được cấp cho từng bên.
     function getActiveVerifiers(string calldata subjectDID)
         external
         view
@@ -115,7 +115,7 @@ contract DataAccessControl is Initializable, AccessControlUpgradeable, UUPSUpgra
                 ++count;
             }
         }
-        // Shrink both arrays to the number of live policies (only lowers the length).
+        // Thu nhỏ cả hai mảng về số chính sách còn hiệu lực (chỉ giảm độ dài).
         assembly ("memory-safe") {
             mstore(verifiers, count)
             mstore(fields, count)

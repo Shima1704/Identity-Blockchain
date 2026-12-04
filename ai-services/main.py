@@ -1,7 +1,7 @@
 """
-VNChain AI Service — FastAPI
-Endpoints: CCCD OCR, face verification (active liveness + anti-spoof + ArcFace matching),
-face detection, health check.
+Dịch vụ AI VNChain — FastAPI
+Các endpoint: OCR CCCD, xác thực khuôn mặt (người thật chủ động + chống giả mạo + so khớp ArcFace),
+phát hiện khuôn mặt, kiểm tra tình trạng.
 """
 
 import hmac
@@ -29,8 +29,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("ai-service")
 
 INTERNAL_KEY = os.environ.get("AI_SERVICE_API_KEY", "")
-# Set in the Docker image: a publicly reachable service (e.g. a Hugging Face Space) must never
-# process CCCD or face images without the backend's key.
+# Đặt trong Docker image: một dịch vụ truy cập công khai (ví dụ Hugging Face Space) tuyệt đối không
+# được xử lý ảnh CCCD hay khuôn mặt khi không có khoá của backend.
 REQUIRE_KEY = os.environ.get("REQUIRE_API_KEY", "0") == "1"
 if REQUIRE_KEY and len(INTERNAL_KEY) < 16:
     logger.error("REQUIRE_API_KEY=1 but AI_SERVICE_API_KEY is missing or shorter than 16 characters: all requests are refused")
@@ -58,7 +58,7 @@ app = FastAPI(
     description="OCR CCCD, liveness, anti-spoof & ArcFace face matching",
     version="2.0.0",
     lifespan=lifespan,
-    # No public API explorer on a deployed service.
+    # Không mở trang khám phá API công khai trên dịch vụ đã triển khai.
     docs_url=None if REQUIRE_KEY else "/docs",
     redoc_url=None,
     openapi_url=None if REQUIRE_KEY else "/openapi.json",
@@ -72,7 +72,7 @@ def require_internal_key(x_internal_key: str = Header(default="")):
         raise HTTPException(status_code=401, detail="Invalid internal key")
 
 
-# ─── CCCD scan ────────────────────────────────────────────────────────────────
+# ─── Quét CCCD ────────────────────────────────────────────────────────────────
 
 def _scan_cccd(img: np.ndarray) -> dict:
     lines, confidence, raw = cccd_ocr.read_text_detailed(img)
@@ -105,7 +105,7 @@ async def scan_cccd(file: UploadFile = File(...)):
     return {"success": True, "data": fields, "error": None}
 
 
-# ─── Face verify ──────────────────────────────────────────────────────────────
+# ─── Xác thực khuôn mặt ───────────────────────────────────────────────────────
 
 def _verify(selfie: np.ndarray, reference: np.ndarray, frames: dict[str, np.ndarray], actions: list[str]) -> dict:
     response = {
@@ -133,7 +133,7 @@ def _verify(selfie: np.ndarray, reference: np.ndarray, frames: dict[str, np.ndar
         liveness_ok = live.passed
         liveness_error = "; ".join(live.reasons)
     else:
-        # Passive mode: anti-spoof on the selfie only.
+        # Chế độ thụ động: chỉ chống giả mạo trên ảnh selfie.
         spoof = fr.antispoof(selfie)
         selfie_emb = fr.embedding(selfie) if spoof else None
         is_real, score = spoof or (False, 0.0)
@@ -192,8 +192,8 @@ async def card_portrait(
     purpose: str = Form("card", description="card = uploaded card photo; face_scan = webcam portrait of the face scan"),
 ):
     """
-    Checks a card photo (one clear frontal face, framed like an ID photo, matching the CCCD and the
-    verified face) and returns it cropped to 3:4, with the match levels.
+    Kiểm tra ảnh thẻ (một khuôn mặt rõ, nhìn thẳng, đúng khung ảnh thẻ, khớp với CCCD và
+    khuôn mặt đã xác thực) và trả về ảnh đã cắt 3:4 cùng mức độ khớp.
     """
     if purpose not in ("card", "face_scan"):
         raise HTTPException(status_code=422, detail="purpose must be card or face_scan")
@@ -204,7 +204,7 @@ async def card_portrait(
     return result.to_dict()
 
 
-# ─── Face detect ──────────────────────────────────────────────────────────────
+# ─── Phát hiện khuôn mặt ──────────────────────────────────────────────────────
 
 @app.post("/api/face/detect", dependencies=[Depends(require_internal_key)])
 async def detect_face(file: UploadFile = File(...)):
@@ -217,7 +217,7 @@ async def detect_face(file: UploadFile = File(...)):
     }
 
 
-# ─── Health check ─────────────────────────────────────────────────────────────
+# ─── Kiểm tra tình trạng ──────────────────────────────────────────────────────
 
 @app.get("/health")
 async def health():

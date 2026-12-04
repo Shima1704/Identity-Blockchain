@@ -33,8 +33,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = 'Internal server error';
     }
 
-    // Client errors (wrong password, validation, rate limit…) are expected: one line, no stack.
-    // Only server errors get the stack trace.
+    // Lỗi phía client (sai mật khẩu, dữ liệu không hợp lệ, giới hạn tốc độ…) là bình thường: một dòng, không có stack.
+    // Chỉ lỗi phía máy chủ mới in stack trace.
     const path = request.originalUrl.split('?')[0];
     if (status >= 500) {
       this.logger.error(`${request.method} ${path} → ${status}`, exception instanceof Error ? exception.stack : String(exception));

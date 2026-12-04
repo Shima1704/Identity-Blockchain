@@ -1,5 +1,5 @@
--- Refresh-token sessions (short-lived access tokens + HttpOnly refresh cookie).
--- Apply BEFORE deploying the backend version that uses SessionService (DB_SYNCHRONIZE=false in production).
+-- Phiên đăng nhập bằng refresh token (access token sống ngắn + cookie refresh HttpOnly).
+-- Chạy TRƯỚC khi deploy bản backend dùng SessionService (production dùng DB_SYNCHRONIZE=false).
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.refresh_tokens (

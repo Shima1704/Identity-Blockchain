@@ -7,9 +7,9 @@ import { SessionService } from '../../common/session/session.service';
 const STARTUP_DELAY_MS = 15_000;
 
 /**
- * Background checks: every INTEGRITY_SCAN_MINUTES (default 60) all profiles are compared with the
- * blockchain and the activity log chain is verified; every AUDIT_ANCHOR_MINUTES (default 60) the
- * head of the activity log is anchored on the blockchain. 0 disables a job.
+ * Kiểm tra chạy nền: mỗi INTEGRITY_SCAN_MINUTES (mặc định 60) mọi hồ sơ được so với
+ * Blockchain và chuỗi nhật ký hoạt động được kiểm chứng; mỗi AUDIT_ANCHOR_MINUTES (mặc định 60)
+ * đầu chuỗi nhật ký hoạt động được neo lên Blockchain. 0 là tắt công việc đó.
  */
 @Injectable()
 export class IntegrityScheduler implements OnApplicationBootstrap, OnModuleDestroy {

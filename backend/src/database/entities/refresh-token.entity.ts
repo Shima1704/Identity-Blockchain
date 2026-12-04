@@ -1,9 +1,9 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
- * One refresh token of a sign-in session. Only the SHA-256 of the token is stored. Each refresh
- * marks the token used and issues a new one in the same family; presenting a used token again
- * means it was copied, and the whole family is revoked.
+ * Một refresh token của một phiên đăng nhập. Chỉ lưu SHA-256 của token. Mỗi lần làm mới
+ * đánh dấu token đã dùng và cấp token mới cùng họ; gửi lại token đã dùng
+ * nghĩa là nó bị sao chép, và cả họ token bị thu hồi.
  */
 @Entity('refresh_tokens')
 @Index('idx_refresh_tokens_subject', ['subjectType', 'subjectId'])
@@ -12,29 +12,29 @@ export class RefreshToken {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  /** "user" (citizen) or "staff" (manager or the root administrator). */
+  /** "user" (công dân) hoặc "staff" (quản lý hoặc quản trị viên gốc). */
   @Column({ name: 'subject_type', type: 'varchar', length: 10 })
   subjectType: 'user' | 'staff';
 
-  /** users.id, staff_accounts.id, or "admin". */
+  /** users.id, staff_accounts.id, hoặc "admin". */
   @Column({ name: 'subject_id', type: 'varchar', length: 64 })
   subjectId: string;
 
-  /** All tokens of one sign-in share a family (one device / browser session). */
+  /** Mọi token của một lần đăng nhập thuộc cùng một họ (một thiết bị / phiên trình duyệt). */
   @Column({ name: 'family_id', type: 'uuid' })
   familyId: string;
 
   @Column({ name: 'token_hash', type: 'varchar', length: 64, unique: true })
   tokenHash: string;
 
-  /** Binds the session to the credentials it was opened with (e.g. the admin password hash). */
+  /** Gắn phiên với thông tin đăng nhập lúc mở phiên (ví dụ mã băm mật khẩu admin). */
   @Column({ type: 'varchar', length: 64, nullable: true })
   fingerprint: string | null;
 
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt: Date;
 
-  /** Absolute end of the session, however often it is refreshed. */
+  /** Thời điểm kết thúc tuyệt đối của phiên, dù được làm mới bao nhiêu lần. */
   @Column({ name: 'family_expires_at', type: 'timestamptz' })
   familyExpiresAt: Date;
 

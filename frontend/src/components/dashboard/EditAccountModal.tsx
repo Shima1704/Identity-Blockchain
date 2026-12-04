@@ -18,7 +18,7 @@ function normalizePhone(v: string): string {
 interface Props {
   email: string;
   phone: string;
-  /** Undefined when the user has no verified identity yet: the address is then not editable. */
+  /** Undefined khi người dùng chưa có danh tính đã xác thực: khi đó không sửa được địa chỉ. */
   address?: string;
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -71,7 +71,7 @@ export default function EditAccountModal({ email, phone, address, onClose, onSav
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      {/* No close on backdrop click: a text selection released outside the form would discard the edits. */}
+      {/* Không đóng khi bấm ra nền ngoài: bôi đen chữ rồi thả chuột bên ngoài form sẽ làm mất các thay đổi. */}
       <motion.form onSubmit={save} noValidate role="dialog" aria-label="Chỉnh sửa thông tin"
         initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
         className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0f0f0f] sm:rounded-3xl"

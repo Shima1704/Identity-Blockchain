@@ -23,7 +23,7 @@ import { ConfirmCCCDDto, VerifyFaceDto } from './kyc.dto';
 import { ensureUploadsDir, uploadsDir } from '../../common/uploads';
 
 const multerStorage = diskStorage({
-  // An unwritable upload directory (e.g. a volume mounted as root) must fail the request, not the process.
+  // Thư mục tải lên không ghi được (ví dụ volume gắn với quyền root) phải làm hỏng request, không làm sập tiến trình.
   destination: (_req, _file, cb) => {
     try {
       cb(null, ensureUploadsDir('cccd'));
@@ -179,13 +179,13 @@ export class KycController {
     @CurrentUser() user: User,
     @Res() res: Response,
   ) {
-    // 1. Validate filename format to prevent directory traversal
+    // 1. Kiểm tra định dạng tên file để chặn duyệt thư mục (directory traversal)
     const filenameRegex = /^[a-zA-Z0-9._-]+$/;
     if (!filenameRegex.test(filename)) {
       throw new BadRequestException('Invalid filename format');
     }
 
-    // 2. Verify user has permission to access this CCCD image
+    // 2. Kiểm tra người dùng có quyền xem ảnh CCCD này
     const identity = await this.kycService.getIdentityByUserId(user.id);
     if (
       !identity ||
@@ -194,13 +194,13 @@ export class KycController {
       throw new ForbiddenException('User does not have permission to access this image');
     }
 
-    // 3. Construct file path and check if file exists
+    // 3. Tạo đường dẫn file và kiểm tra file có tồn tại
     const filepath = uploadsDir('cccd', filename);
     if (!fs.existsSync(filepath)) {
       throw new NotFoundException('Image file not found');
     }
 
-    // 4. Serve file with proper headers
+    // 4. Trả file với các header phù hợp
     res.setHeader('Content-Type', 'image/jpeg');
     res.setHeader('Cache-Control', 'private, max-age=3600');
     return res.sendFile(filepath);

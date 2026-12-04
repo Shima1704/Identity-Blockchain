@@ -162,7 +162,7 @@ describe('AdminService.review', () => {
   });
 });
 
-/* ── Manager accounts per province ───────────────────────────────────── */
+/* ── Tài khoản quản lý theo tỉnh ─────────────────────────────────────── */
 
 describe('StaffService provinces', () => {
   const admin = { id: 'admin', username: 'admin', fullName: 'Quản trị viên', role: StaffRole.ADMIN, mustChangePassword: false, provinces: null };
@@ -188,7 +188,7 @@ describe('StaffService provinces', () => {
     expect(created.username).toBe('quanlyhue');
     expect(saved[0].username).toBe('quanlyhue');
     expect(old.username).toBe('quanlyhue~abcdef12');
-    // The deleted account is still listed under its original name.
+    // Tài khoản đã xoá vẫn được liệt kê dưới tên ban đầu.
     expect((service as any).view(old).username).toBe('quanlyhue');
   });
 
@@ -227,7 +227,7 @@ describe('StaffService provinces', () => {
   });
 });
 
-/* ── Deleting a manager ──────────────────────────────────────────────── */
+/* ── Xoá người quản lý ───────────────────────────────────────────────── */
 
 describe('StaffService.delete', () => {
   const ADMIN_PW = 'Admin-Pass-2026';
@@ -273,7 +273,7 @@ describe('StaffService.delete', () => {
     expect(current()).toMatchObject({ isActive: false, deletedReason: reason, deletedBy: 'admin' });
     expect(n.save).toHaveBeenCalledWith(expect.objectContaining({ staffId: 'm1', kind: 'account_deleted', message: reason }));
     await expect(service.login('ql.hue', 'Hue@2026', null)).rejects.toThrow(`Lý do: ${reason}`);
-    // A wrong password never reveals the reason.
+    // Mật khẩu sai không bao giờ làm lộ lý do.
     await expect(service.login('ql.hue', 'nope', null)).rejects.toThrow('Tên đăng nhập hoặc mật khẩu không đúng');
   });
 
@@ -285,7 +285,7 @@ describe('StaffService.delete', () => {
   });
 });
 
-/* ── DID visibility ──────────────────────────────────────────────────── */
+/* ── Hiển thị DID ────────────────────────────────────────────────────── */
 
 describe('DID and transaction hash visibility', () => {
   const did = 'did:vnchain:0xb9738386e3e4cfce9b881be221cd91347fd131ac';
@@ -329,7 +329,7 @@ describe('Deleting a user account', () => {
     cardPhotoFilename: '22222222-2222-2222-2222-222222222222.enc',
     cardPhotoPendingFilename: null,
     cccdFrontFilename: '33333333-3333-3333-3333-333333333333.png',
-    cccdBackFilename: '../../etc/passwd',            // never a name the application gives: must not be touched
+    cccdBackFilename: '../../etc/passwd',            // không bao giờ là tên do ứng dụng đặt: không được đụng tới
   };
   let dir: string;
   const prev = process.env.UPLOAD_DIR;
@@ -426,7 +426,7 @@ describe('Deleting a user account', () => {
     const refused = setup(anchored, onChain(1, jest.fn(async () => { throw new Error('nonce too low'); })));
     await expect(refused.service.deleteUser(ADMIN, 'u1', 'Vi phạm điều khoản', true, null)).rejects.toThrow('chưa xoá tài khoản');
     expect(refused.queries).toEqual([]);
-    expect(fs.readdirSync(path.join(dir, 'photos')).length).toBe(2);   // files kept too
+    expect(fs.readdirSync(path.join(dir, 'photos')).length).toBe(2);   // file cũng được giữ
   });
 
   it('deletes the account, the profile, its history and every stored file, and logs a masked label', async () => {
@@ -435,7 +435,7 @@ describe('Deleting a user account', () => {
     expect(queries.map(q => q[0].split(' ')[2])).toEqual(['identity_versions', 'identities', 'contact_changes', 'users']);
     expect(r.files).toBe(3);
     expect(fs.readdirSync(path.join(dir, 'photos'))).toEqual([]);
-    expect(fs.readdirSync(path.join(dir, 'cccd'))).toEqual(['someone-else.png']);   // other users' files untouched
+    expect(fs.readdirSync(path.join(dir, 'cccd'))).toEqual(['someone-else.png']);   // file của người dùng khác không bị đụng tới
     expect(log.log).toHaveBeenCalledWith(ADMIN, AuditAction.USER_DELETED, { type: 'user', id: 'u1', label: 'do***@gmail.com' },
       expect.objectContaining({ had_identity: true, files: 3, reason: 'Người dùng yêu cầu xoá' }), '1.2.3.4');
   });

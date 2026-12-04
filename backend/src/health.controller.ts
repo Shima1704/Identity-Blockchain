@@ -2,7 +2,7 @@ import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { BlockchainService } from './blockchain/blockchain.service';
 
-/** Liveness probe for the hosting platform (Railway/Render health check). Reveals no configuration. */
+/** Kiểm tra sống cho nền tảng máy chủ (health check của Railway/Render). Không lộ cấu hình nào. */
 @Controller('health')
 export class HealthController {
   constructor(private readonly db: DataSource, private readonly blockchain: BlockchainService) {}

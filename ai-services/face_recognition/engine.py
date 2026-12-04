@@ -1,13 +1,13 @@
 """
-Face detection (YuNet), embeddings (InsightFace ArcFace R50 trained on WebFace600K, 512-d)
-and anti-spoofing (MiniFASNet).
+Phát hiện khuôn mặt (YuNet), vector đặc trưng (InsightFace ArcFace R50 huấn luyện trên WebFace600K, 512 chiều)
+và chống giả mạo (MiniFASNet).
 
-Decision on cosine similarity between two embeddings:
-    sim >= THETA_HIGH            -> MATCH
-    THETA_LOW <= sim < THETA_HIGH -> REVIEW
-    sim < THETA_LOW              -> REJECT
+Quyết định dựa trên độ tương đồng cosine giữa hai vector đặc trưng:
+    sim >= THETA_HIGH            -> MATCH (khớp)
+    THETA_LOW <= sim < THETA_HIGH -> REVIEW (cần duyệt)
+    sim < THETA_LOW              -> REJECT (từ chối)
 
-The InsightFace model (buffalo_l / w600k_r50) is licensed for non-commercial research use only.
+Mô hình InsightFace (buffalo_l / w600k_r50) chỉ được cấp phép cho nghiên cứu phi thương mại.
 """
 
 import logging
@@ -24,8 +24,8 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Measured with scripts/evaluate_thresholds.py (docs/evaluation/THRESHOLDS.md):
-# θ_high = FAR 0.01% (auto MATCH), θ_low = FAR 1% (below it: REJECT).
+# Đo bằng scripts/evaluate_thresholds.py (docs/evaluation/THRESHOLDS.md):
+# θ_high = FAR 0.01% (tự động MATCH), θ_low = FAR 1% (thấp hơn: REJECT).
 THETA_HIGH = float(os.environ.get("FACE_THETA_HIGH", "0.258"))
 THETA_LOW = float(os.environ.get("FACE_THETA_LOW", "0.146"))
 DETECT_MIN_SCORE = float(os.environ.get("FACE_DETECT_MIN_SCORE", "0.75"))
@@ -35,7 +35,7 @@ MODEL_PATH = Path(os.environ.get(
 ))
 MODEL_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 
-# Standard 5-point template InsightFace models were trained on (112x112 crops).
+# Mẫu 5 điểm chuẩn mà các mô hình InsightFace được huấn luyện (ảnh cắt 112x112).
 ARCFACE_TEMPLATE = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
     dtype=np.float32,
@@ -80,7 +80,7 @@ def _yunet_model_path() -> str:
         folder_utils.get_deepface_home(), ".deepface", "weights", "face_detection_yunet_2023mar.onnx"
     )
     if not os.path.exists(path):
-        # DeepFace downloads the YuNet weights the first time its yunet backend is used.
+        # DeepFace tự tải trọng số YuNet ở lần đầu dùng backend yunet.
         from deepface import DeepFace
 
         DeepFace.extract_faces(np.zeros((64, 64, 3), np.uint8), detector_backend="yunet", enforce_detection=False)
@@ -95,7 +95,7 @@ def _get_detector():
 
 
 def detect_faces(img: np.ndarray) -> list[DetectedFace]:
-    """All faces in the image, largest first. Landmarks are in image pixel coordinates."""
+    """Tất cả khuôn mặt trong ảnh, lớn nhất trước. Điểm mốc tính theo toạ độ pixel của ảnh."""
     h, w = img.shape[:2]
     with _lock:
         detector = _get_detector()
@@ -139,23 +139,23 @@ def _get_session():
             if not MODEL_PATH.exists():
                 _download_model()
             options = ort.SessionOptions()
-            # The ONNX graph declares a batch of 1 on its output; batching the crop with its mirror is
-            # valid (InsightFace does the same) but ORT warns on every call.
+            # Đồ thị ONNX khai báo batch = 1 ở đầu ra; ghép ảnh cắt với ảnh lật của nó thành một batch
+            # vẫn hợp lệ (InsightFace cũng làm vậy) nhưng ORT cảnh báo ở mỗi lần gọi.
             options.log_severity_level = 3
             _session = ort.InferenceSession(str(MODEL_PATH), options, providers=["CPUExecutionProvider"])
     return _session
 
 
 def align_face(img: np.ndarray, face: DetectedFace) -> np.ndarray:
-    """112x112 crop aligned on the 5 landmarks (similarity transform, as in InsightFace)."""
-    # YuNet's right_eye/mouth_right are the subject's right, i.e. the image-left points, matching the template order.
+    """Ảnh cắt 112x112 căn theo 5 điểm mốc (biến đổi tương tự, như InsightFace)."""
+    # right_eye/mouth_right của YuNet là bên phải của người trong ảnh, tức là các điểm bên trái ảnh, khớp với thứ tự của mẫu.
     src = np.array([face.right_eye, face.left_eye, face.nose, face.mouth_right, face.mouth_left], dtype=np.float32)
     matrix, _ = cv2.estimateAffinePartial2D(src, ARCFACE_TEMPLATE, method=cv2.LMEDS)
     return cv2.warpAffine(img, matrix, (112, 112), borderValue=0.0)
 
 
 def embedding_of(img: np.ndarray, face: DetectedFace) -> np.ndarray:
-    """L2-normalised embedding of a given face; averages the crop and its mirror for stability."""
+    """Vector đặc trưng đã chuẩn hoá L2 của một khuôn mặt; lấy trung bình ảnh cắt và ảnh lật cho ổn định."""
     crop = align_face(img, face)
     blob = cv2.dnn.blobFromImages([crop, cv2.flip(crop, 1)], 1.0 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
     session = _get_session()
@@ -168,10 +168,10 @@ SMALL_FACE_PX = 160
 
 
 def embedding(img: np.ndarray) -> np.ndarray | None:
-    """Embedding of the largest face, or None if no face is found.
+    """Vector đặc trưng của khuôn mặt lớn nhất, hoặc None nếu không tìm thấy khuôn mặt.
 
-    Small faces (e.g. the CCCD portrait) are upscaled and re-detected first: YuNet places the landmarks
-    more precisely on a larger face, which gives a better alignment.
+    Khuôn mặt nhỏ (ví dụ ảnh chân dung trên CCCD) được phóng to rồi phát hiện lại trước: YuNet đặt điểm mốc
+    chính xác hơn trên khuôn mặt lớn, nên căn chỉnh tốt hơn.
     """
     faces = detect_faces(img)
     if not faces:
@@ -187,7 +187,7 @@ def embedding(img: np.ndarray) -> np.ndarray | None:
 
 
 def antispoof(img: np.ndarray) -> tuple[bool, float] | None:
-    """(is_real, probability_real) for the largest face, or None if no face is found."""
+    """(is_real, xác suất là người thật) của khuôn mặt lớn nhất, hoặc None nếu không tìm thấy khuôn mặt."""
     from deepface import DeepFace
 
     try:
@@ -216,7 +216,7 @@ def compare(a: np.ndarray, b: np.ndarray) -> MatchResult:
 
 
 def warm_up() -> None:
-    """Load all models once so the first real request isn't slow."""
+    """Nạp tất cả mô hình một lần để yêu cầu thật đầu tiên không bị chậm."""
     from deepface import DeepFace
 
     _get_detector()

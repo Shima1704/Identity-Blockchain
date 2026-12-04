@@ -12,7 +12,7 @@ export interface StaffProfile {
   fullName: string;
   role: StaffRole;
   mustChangePassword: boolean;
-  /** Province codes a manager is responsible for; null for the administrator (all). */
+  /** Mã các tỉnh mà người quản lý phụ trách; null với quản trị viên (tất cả). */
   provinces: string[] | null;
 }
 
@@ -44,7 +44,7 @@ export interface ProvinceStat {
   users: number;
   verified: number;
   reviewPending: number;
-  /** Administrator only. */
+  /** Chỉ quản trị viên. */
   managers?: { id: string; username: string; fullName: string; isActive: boolean }[];
 }
 
@@ -102,12 +102,12 @@ export interface UserDetail {
     txHash: string | null;
     blockNumber: number | null;
     hasCardPhoto: boolean;
-    /** "face": no card photo yet, the card shows the face-verification portrait. */
+    /** "face": chưa có ảnh thẻ, thẻ hiển thị ảnh chân dung lúc xác thực khuôn mặt. */
     photoSource: "card" | "face" | null;
     provinceCode: string | null;
     provinceName: string | null;
     provinceSource: string | null;
-    /** true for managers: did / txHash are shortened by the server. */
+    /** true với quản lý: did / txHash đã được máy chủ rút gọn. */
     chainIdsShortened?: boolean;
     integrity: { status: IntegrityStatus | null; checkedAt: string | null; detail: IntegrityDetail | null } | null;
     profile: {
@@ -223,7 +223,7 @@ export interface AuditRow {
   createdAt: string;
 }
 
-/** A deleted account that may not register again (only a masked label is kept). */
+/** Một tài khoản đã xoá không được đăng ký lại (chỉ giữ nhãn đã che). */
 export interface BlockedRow {
   id: string;
   label: string;
@@ -234,7 +234,7 @@ export interface BlockedRow {
   liftedBy: string | null;
 }
 
-/* ── Session storage ─────────────────────────────────────────────────── */
+/* ── Lưu phiên ───────────────────────────────────────────────────────── */
 
 export function getStaffProfile(): StaffProfile | null {
   try {
@@ -291,8 +291,8 @@ http.interceptors.response.use(
   res => res,
   async err => {
     const url: string = err.config?.url ?? "";
-    // 401 outside the login/password forms means the access token expired (refresh it once) or
-    // the session ended (expired, disabled, password reset).
+    // 401 ngoài các form đăng nhập/mật khẩu nghĩa là access token hết hạn (làm mới một lần) hoặc
+    // phiên đã kết thúc (hết hạn, bị vô hiệu hoá, bị đặt lại mật khẩu).
     if (err.response?.status !== 401 || /^\/?(login|me\/password|refresh|logout)$/.test(url) || typeof window === "undefined") {
       return Promise.reject(err);
     }
@@ -318,7 +318,7 @@ export const adminApi = {
   login: (username: string, password: string) =>
     http.post<{ access_token: string; staff: StaffProfile }>("/login", { username, password }),
   me: () => http.get<StaffProfile>("/me"),
-  /** Ends this browser's staff session on the server and clears the HttpOnly cookie. */
+  /** Kết thúc phiên nhân viên của trình duyệt này trên máy chủ và xoá cookie HttpOnly. */
   logout: () => http.post<{ message: string }>("/logout", null, { timeout: 8_000 }),
   changePassword: (currentPassword: string, newPassword: string) =>
     http.post<{ message: string; access_token: string; staff: StaffProfile }>("/me/password", { currentPassword, newPassword }),
@@ -327,7 +327,7 @@ export const adminApi = {
   provinces: () => http.get<{ items: ProvinceStat[]; unknown: number | null }>("/provinces"),
   users: (q: Query) => http.get<Paginated<UserRow>>("/users", { params: clean(q) }),
   user: (id: string) => http.get<UserDetail>(`/users/${id}`),
-  /** Portrait on the user's VNChain digital ID card (staff never see the real CCCD image). */
+  /** Ảnh chân dung trên thẻ định danh số VNChain của người dùng (nhân viên không bao giờ xem ảnh CCCD thật). */
   cardPhoto: (id: string) => http.get<Blob>(`/users/${id}/card-photo`, { responseType: "blob" }),
   review: (id: string, decision: "approve" | "reject", note?: string) =>
     http.post<{ message: string }>(`/users/${id}/review`, { decision, note: note || undefined }),
@@ -360,7 +360,7 @@ export const adminApi = {
   checkIntegrity: (id: string) => http.post<IntegrityResult>(`/users/${id}/integrity/check`),
   restoreIntegrity: (id: string, adminPassword: string) =>
     http.post<{ message: string; changed: string[]; result: IntegrityResult }>(`/users/${id}/integrity/restore`, { adminPassword }),
-  /** reason is emailed to the user; allowReRegister=false blocks their email, phone and CCCD. */
+  /** reason được gửi email cho người dùng; allowReRegister=false chặn email, số điện thoại và CCCD của họ. */
   deleteUser: (id: string, adminPassword: string, reason: string, allowReRegister: boolean) =>
     http.post<{ message: string; files: number; emailed: boolean }>(`/users/${id}/delete`, { adminPassword, reason, allowReRegister }),
   blocked: (all = false) => http.get<BlockedRow[]>("/blocked", { params: all ? { all: 1 } : {} }),
@@ -387,7 +387,7 @@ export const AUDIT_PROBLEM_LABEL: Record<string, string> = {
   anchored_entry_missing: "Mục nhật ký đã neo trên Blockchain không còn trong cơ sở dữ liệu",
 };
 
-/* ── Display helpers ─────────────────────────────────────────────────── */
+/* ── Hàm hiển thị ────────────────────────────────────────────────────── */
 
 export function apiError(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { message?: string | string[] }; status?: number } };
@@ -441,11 +441,11 @@ export function formatDateTime(value: string | null | undefined): string {
   return new Date(value).toLocaleString("vi-VN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-/* ── Provinces ───────────────────────────────────────────────────────── */
+/* ── Tỉnh/thành ──────────────────────────────────────────────────────── */
 
 let provinceCache: Promise<{ items: ProvinceStat[]; unknown: number | null }> | null = null;
 
-/** Province list with counts, scoped by the server to what the signed-in staff member may see. */
+/** Danh sách tỉnh kèm số liệu, được máy chủ giới hạn theo những gì nhân viên đang đăng nhập được xem. */
 export function loadProvinces(refresh = false) {
   if (!provinceCache || refresh) {
     provinceCache = adminApi.provinces().then(r => r.data).catch(err => { provinceCache = null; throw err; });

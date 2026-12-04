@@ -1,9 +1,9 @@
 /**
- * The browser talks only to this site: /api/* is forwarded to the backend. Sign-in cookies
- * (HttpOnly refresh tokens) are therefore first-party, which browsers that block third-party
- * cookies (Safari, Chrome incognito) accept.
+ * Trình duyệt chỉ nói chuyện với chính trang này: /api/* được chuyển tiếp tới backend. Cookie đăng nhập
+ * (refresh token HttpOnly) vì vậy là cookie bên thứ nhất, loại mà các trình duyệt chặn cookie bên thứ ba
+ * (Safari, Chrome ẩn danh) vẫn chấp nhận.
  *
- * BACKEND_URL (or the older NEXT_PUBLIC_API_URL) sets where the backend is; read at build time.
+ * BACKEND_URL (hoặc NEXT_PUBLIC_API_URL cũ) cho biết backend ở đâu; được đọc lúc build.
  */
 const BACKEND_URL = (
   process.env.BACKEND_URL ||

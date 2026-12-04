@@ -1,16 +1,16 @@
 """
-Generate synthetic TEST identity cards for exercising the eKYC pipeline.
+Tạo thẻ định danh THỬ NGHIỆM tổng hợp để chạy thử quy trình eKYC.
 
-The cards are deliberately NOT replicas of the official CCCD: plain layout, no national emblem, no
-security pattern, a "test specimen" banner, and numbers starting with 999 (not a province code), so
-they can never collide with a real citizen ID. They only carry the bilingual field labels the OCR
-parser reads.
+Các thẻ cố ý KHÔNG sao chép CCCD chính thức: bố cục đơn giản, không quốc huy, không
+hoa văn bảo an, có dải chữ "mẫu thử nghiệm", và số bắt đầu bằng 999 (không phải mã tỉnh), nên
+không bao giờ trùng với số định danh của công dân thật. Thẻ chỉ có các nhãn trường song ngữ mà
+bộ phân tích OCR đọc.
 
-Usage (from ai-services/):
+Cách dùng (chạy trong ai-services/):
     venv\\Scripts\\python scripts\\generate_test_cards.py --portrait path\\to\\face.jpg [--portrait other.jpg] [--count 3]
 
-Writes test_cards/<number>.png and test_cards/manifest.json (expected values, to check OCR output).
-Only use portraits of people who agreed to take part in testing.
+Ghi ra test_cards/<số>.png và test_cards/manifest.json (giá trị mong đợi, để kiểm tra kết quả OCR).
+Chỉ dùng ảnh chân dung của người đã đồng ý tham gia kiểm thử.
 """
 
 import argparse
@@ -28,14 +28,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from face_recognition import detect_faces  # noqa: E402
 
-W, H = 1012, 638  # ID-1 aspect ratio
+W, H = 1012, 638  # tỉ lệ khung ID-1
 FONT_DIRS = [Path("C:/Windows/Fonts"), Path("/usr/share/fonts/truetype/dejavu"), Path("/Library/Fonts")]
 FONT_FILES = {"regular": ["arial.ttf", "DejaVuSans.ttf", "Arial.ttf"], "bold": ["arialbd.ttf", "DejaVuSans-Bold.ttf", "Arial Bold.ttf"]}
 
 HO = ["NGUYỄN", "TRẦN", "LÊ", "PHẠM", "HOÀNG", "PHAN", "VŨ", "ĐẶNG", "BÙI", "ĐỖ"]
 DEM_NAM = ["VĂN", "ĐỨC", "MINH", "QUỐC", "HỮU", "THANH"]
 DEM_NU = ["THỊ", "NGỌC", "THU", "KIM", "MỸ", "THANH"]
-TEN_NAM = ["AN", "BÌNH", "DŨNG", "HẢI", "KHOA", "LONG", "PHÚC", "TUẤN", "VINH"]  # no "NAM": the OCR parser would read it as gender
+TEN_NAM = ["AN", "BÌNH", "DŨNG", "HẢI", "KHOA", "LONG", "PHÚC", "TUẤN", "VINH"]  # không dùng "NAM": bộ phân tích OCR sẽ đọc nó thành giới tính
 TEN_NU = ["ANH", "CHI", "HÀ", "HƯƠNG", "LAN", "LINH", "MAI", "NGA", "TRANG"]
 TINH = ["Hà Nội", "Đà Nẵng", "Huế", "Hải Phòng", "Cần Thơ", "Quảng Nam", "Nghệ An", "Khánh Hòa"]
 
@@ -81,8 +81,8 @@ def portrait_crop(path: Path) -> Image.Image:
     x1, y1 = int(min(img.shape[1], x0 + cw)), int(min(img.shape[0], y0 + ch))
     crop = cv2.resize(img[y0:y1, x0:x1], (240, 320), interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
 
-    # Fade everything outside an oval around the face to a plain background, so nothing from the
-    # source photo (e.g. text or patterns of another document) ends up on the test card.
+    # Làm mờ mọi thứ bên ngoài một hình bầu dục quanh khuôn mặt thành nền trơn, để không có gì từ
+    # ảnh gốc (ví dụ chữ hay hoa văn của giấy tờ khác) lọt vào thẻ thử nghiệm.
     mask = np.zeros((320, 240), np.float32)
     cv2.ellipse(mask, (120, 165), (100, 135), 0, 0, 360, 1.0, -1)
     mask = cv2.GaussianBlur(mask, (0, 0), 14)[..., None]

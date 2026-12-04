@@ -1,5 +1,5 @@
--- Deleted accounts that may not register again (hashes of email, phone, CCCD).
--- Apply BEFORE deploying the backend that uses BlocklistService (DB_SYNCHRONIZE=false in production).
+-- Tài khoản đã xoá không được đăng ký lại (mã băm của email, số điện thoại, CCCD).
+-- Chạy TRƯỚC khi deploy backend dùng BlocklistService (production dùng DB_SYNCHRONIZE=false).
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.blocked_identities (

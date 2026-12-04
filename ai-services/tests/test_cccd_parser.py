@@ -64,10 +64,10 @@ def test_merge_boxes_on_same_row_but_not_distant_columns():
         return ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], text, 0.9)
 
     lines = merge_into_lines([
-        box(380, 440, 100, 130, "Nẵng"),       # same row, small gap -> joined
+        box(380, 440, 100, 130, "Nẵng"),       # cùng hàng, khoảng cách nhỏ -> ghép
         box(300, 370, 102, 131, "Số 1, Đà"),
-        box(20, 200, 101, 129, "Có giá trị"),  # same row, far left column -> separate
-        box(300, 420, 150, 180, "Hà Nội"),     # next row
+        box(20, 200, 101, 129, "Có giá trị"),  # cùng hàng, cột trái ở xa -> tách riêng
+        box(300, 420, 150, 180, "Hà Nội"),     # hàng tiếp theo
     ])
     assert lines == ["Số 1, Đà Nẵng", "Có giá trị", "Hà Nội"] or lines == ["Có giá trị", "Số 1, Đà Nẵng", "Hà Nội"]
 
@@ -92,10 +92,10 @@ def test_name_correction_never_changes_marked_or_valid_syllables():
     from cccd_ocr.names import correct_name
 
     assert correct_name("TRẦN THỊ LAN ANH") == "TRẦN THỊ LAN ANH"
-    # A marked syllable outside the lexicon (rare name) is left alone.
+    # Âm tiết có dấu nằm ngoài danh sách (tên hiếm) thì giữ nguyên.
     assert correct_name("LÊ VĂN TRÁNG") == "LÊ VĂN TRÁNG"
-    # Re-reads with different letters are ignored.
+    # Các lần đọc lại có chữ cái khác thì bị bỏ qua.
     assert correct_name("ĐOÀN MANH HÙNG", ["ĐOÀN MINH HÙNG"]) == "ĐOÀN MẠNH HÙNG"
-    # Mixed-case / empty input is returned unchanged.
+    # Chuỗi chữ hoa thường lẫn lộn / rỗng được trả về nguyên vẹn.
     assert correct_name("Đoàn Manh Hùng") == "Đoàn Manh Hùng"
     assert correct_name("") == ""

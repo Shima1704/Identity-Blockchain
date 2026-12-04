@@ -10,7 +10,7 @@ const AES = 'k'.repeat(32);
 const config = { get: (k: string) => (k === 'aes.secretKey' ? AES : undefined) };
 const hasher = AnchorHasher.fromConfig(undefined, AES);
 
-/* ── Activity log hash chain ─────────────────────────────────────────────── */
+/* ── Chuỗi mã băm nhật ký hoạt động ─────────────────────────────────────── */
 
 function auditSetup(chainAnchors: Record<number, string> = {}) {
   const rows: AuditLog[] = [];
@@ -79,8 +79,8 @@ describe('activity log hash chain', () => {
     const { service, rows } = auditSetup();
     await writeEntries(service, 3);
     expect(await service.anchorNow()).toMatchObject({ status: 'anchored', seq: 3 });
-    // Worst case: someone holding the key rewrites the whole log with valid hashes.
-    // The chain is internally consistent, but its head no longer matches the anchor.
+    // Trường hợp xấu nhất: người có khoá viết lại toàn bộ nhật ký với mã băm hợp lệ.
+    // Chuỗi nhất quán bên trong, nhưng đầu chuỗi không còn khớp với điểm neo.
     rows.length = 0;
     const { service: other, rows: forged } = auditSetup();
     for (let i = 0; i < 3; i++) await other.log(SYSTEM_ACTOR, AuditAction.VIEW_USER, { type: 'user', id: 'other' });
@@ -97,7 +97,7 @@ describe('activity log hash chain', () => {
   });
 });
 
-/* ── Profile integrity ───────────────────────────────────────────────────── */
+/* ── Toàn vẹn hồ sơ ────────────────────────────────────────────────────── */
 
 const PROFILE: ProfileFields = {
   full_name: 'NGUYỄN VĂN MẪU', dob: '01/01/1990', gender: 'Nam', nationality: 'Việt Nam', hometown: 'Huế',
@@ -149,7 +149,7 @@ describe('IntegrityService', () => {
     expect(notifications.save.mock.calls[0][0]).toMatchObject({ staffId: 'admin', kind: 'integrity' });
     expect(audit.log).toHaveBeenCalledWith(SYSTEM_ACTOR, AuditAction.INTEGRITY_ALERT, expect.anything(), expect.anything(), null);
 
-    await service.check(identity);                      // still tampered: no second alert
+    await service.check(identity);                      // vẫn bị sửa: không báo động lần hai
     expect(notifications.save).toHaveBeenCalledTimes(1);
 
     const admin = { id: 'admin', username: 'admin', role: 'admin' };
@@ -199,7 +199,7 @@ describe('IntegrityService', () => {
     (identities as any).createQueryBuilder = () => qb;
     (identities as any).manager = { query: async () => [] };
 
-    identity.addressEnc = CryptoUtil.encrypt('Sửa lén', AES);       // does not match its hash
+    identity.addressEnc = CryptoUtil.encrypt('Sửa lén', AES);       // không khớp với mã băm của nó
     expect(await service.anchorPending()).toBe(0);
 
     identity.addressEnc = CryptoUtil.encrypt(PROFILE.address, AES);

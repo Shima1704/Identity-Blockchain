@@ -9,7 +9,7 @@ import { PASSWORD_RULE, PASSWORD_RULE_MESSAGE } from '../../common/credentials';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
-/* ── Auth ─────────────────────────────────────────────────────────────── */
+/* ── Xác thực ────────────────────────────────────────────────────────── */
 
 export class StaffLoginDto {
   @IsString() @MinLength(1) @MaxLength(50) @Transform(trim)
@@ -28,7 +28,7 @@ export class ChangeOwnPasswordDto {
   newPassword: string;
 }
 
-/* ── Lists ────────────────────────────────────────────────────────────── */
+/* ── Danh sách ───────────────────────────────────────────────────────── */
 
 export class PageQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000)
@@ -37,7 +37,7 @@ export class PageQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(100)
   limit: number = 20;
 
-  /** Name, email, phone, 12-digit CCCD number or DID, depending on the list. */
+  /** Họ tên, email, số điện thoại, số CCCD 12 chữ số hoặc DID, tuỳ danh sách. */
   @IsOptional() @IsString() @MaxLength(100) @Transform(trim)
   search?: string;
 }
@@ -59,7 +59,7 @@ export class UserListQueryDto extends PageQueryDto {
   @IsOptional() @IsIn(USER_SORTS)
   sort: (typeof USER_SORTS)[number] = 'newest';
 
-  /** A province code, or "none" for users whose province is unknown (admin only). */
+  /** Một mã tỉnh, hoặc "none" cho người dùng chưa xác định được tỉnh (chỉ admin). */
   @IsOptional() @IsIn(['all', 'none', ...PROVINCE_CODES])
   province: string = 'all';
 }
@@ -70,7 +70,7 @@ export class ProvinceQueryDto extends PageQueryDto {
 }
 
 export class StaffListQueryDto extends PageQueryDto {
-  /** "deleted" lists deleted accounts; every other value hides them. */
+  /** "deleted" liệt kê tài khoản đã xoá; mọi giá trị khác đều ẩn chúng. */
   @IsOptional() @IsIn(['all', 'active', 'disabled', 'deleted'])
   status: 'all' | 'active' | 'disabled' | 'deleted' = 'all';
 
@@ -82,11 +82,11 @@ export class AuditQueryDto extends PageQueryDto {
   @IsOptional() @IsString() @MaxLength(40)
   action?: string;
 
-  /** Staff account id ("admin" for the root administrator). */
+  /** Id tài khoản nhân viên ("admin" với quản trị viên gốc). */
   @IsOptional() @IsString() @MaxLength(64)
   actorId?: string;
 
-  /** Everything done to one user or staff account. */
+  /** Mọi việc đã làm với một tài khoản người dùng hoặc nhân viên. */
   @IsOptional() @IsString() @MaxLength(64)
   targetId?: string;
 
@@ -97,13 +97,13 @@ export class AuditQueryDto extends PageQueryDto {
   to?: string;
 }
 
-/* ── Actions on users ─────────────────────────────────────────────────── */
+/* ── Thao tác với người dùng ─────────────────────────────────────────── */
 
 export class ReviewDecisionDto {
   @IsIn(['approve', 'reject'])
   decision: 'approve' | 'reject';
 
-  /** Required when rejecting; shown to the user. */
+  /** Bắt buộc khi từ chối; được hiển thị cho người dùng. */
   @IsOptional() @IsString() @MaxLength(500) @Transform(trim)
   note?: string;
 }
@@ -116,7 +116,7 @@ export class SetActiveDto {
   reason?: string;
 }
 
-/* ── Staff accounts (admin only) ──────────────────────────────────────── */
+/* ── Tài khoản nhân viên (chỉ admin) ─────────────────────────────────── */
 
 export class CreateStaffDto {
   @IsString() @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
@@ -130,7 +130,7 @@ export class CreateStaffDto {
   @Matches(PASSWORD_RULE, { message: PASSWORD_RULE_MESSAGE })
   password: string;
 
-  /** Provinces the manager is responsible for (at least one). */
+  /** Các tỉnh người quản lý phụ trách (ít nhất một). */
   @IsArray() @ArrayUnique() @ArrayMaxSize(63)
   @IsIn(PROVINCE_CODES, { each: true, message: 'Mã tỉnh không hợp lệ' })
   provinceCodes: string[];
@@ -142,7 +142,7 @@ export class SetProvincesDto {
   provinceCodes: string[];
 }
 
-/** Creates one manager per province; without provinceCodes, for every province that has no manager yet. */
+/** Tạo mỗi tỉnh một người quản lý; không có provinceCodes thì tạo cho mọi tỉnh chưa có quản lý. */
 export class BulkCreateStaffDto {
   @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(63)
   @IsIn(PROVINCE_CODES, { each: true, message: 'Mã tỉnh không hợp lệ' })
@@ -150,11 +150,11 @@ export class BulkCreateStaffDto {
 }
 
 export class DeleteStaffDto {
-  /** The administrator re-enters their own password to confirm. */
+  /** Quản trị viên nhập lại mật khẩu của chính mình để xác nhận. */
   @IsString() @MinLength(1, { message: 'Vui lòng nhập mật khẩu quản trị viên' }) @MaxLength(72)
   adminPassword: string;
 
-  /** Sent to the manager: what they did wrong. */
+  /** Gửi cho người quản lý: họ đã làm sai điều gì. */
   @IsString() @Transform(trim)
   @MinLength(10, { message: 'Lý do xoá phải có ít nhất 10 ký tự' }) @MaxLength(500, { message: 'Lý do xoá tối đa 500 ký tự' })
   reason: string;
@@ -193,7 +193,7 @@ export class DeleteUserDto {
   @MaxLength(300)
   reason: string;
 
-  /** false: the email, phone and CCCD of the account cannot register again until the block is lifted. */
+  /** false: email, số điện thoại và CCCD của tài khoản không được đăng ký lại cho đến khi gỡ chặn. */
   @IsBoolean({ message: 'Vui lòng chọn có cho phép đăng ký lại hay không' })
   allowReRegister: boolean;
 }

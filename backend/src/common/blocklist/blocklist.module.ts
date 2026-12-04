@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { BlockedIdentity } from '../../database/entities/blocked-identity.entity';
 import { BlocklistService } from './blocklist.service';
 
-/** Blocks used by sign-up (AuthModule), identity verification (KycModule) and the back office (AdminModule). */
+/** Danh sách chặn dùng cho đăng ký (AuthModule), xác thực danh tính (KycModule) và trang quản trị (AdminModule). */
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([BlockedIdentity])],

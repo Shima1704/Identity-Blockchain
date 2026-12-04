@@ -13,8 +13,8 @@ const ICON = {
 } as const;
 
 /**
- * Managers: messages from the administrator. Administrator: system alerts (data changed outside
- * the application). Checked when a page opens and every minute.
+ * Quản lý: tin nhắn từ quản trị viên. Quản trị viên: cảnh báo hệ thống (dữ liệu bị sửa ngoài
+ * ứng dụng). Kiểm tra khi mở trang và mỗi phút.
  */
 export default function NotificationBell({ title = 'Thông báo từ quản trị viên' }: { title?: string }) {
   const [items, setItems] = useState<StaffNotification[]>([]);
@@ -44,7 +44,7 @@ export default function NotificationBell({ title = 'Thông báo từ quản tr�
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    // Opening the list counts as reading it; the unread dots stay visible until it is closed.
+    // Mở danh sách được tính là đã đọc; chấm chưa đọc vẫn hiện cho đến khi đóng danh sách.
     if (next && unread > 0) adminApi.markNotificationsRead().then(r => setUnread(r.data.unread)).catch(() => {});
     if (!next) load();
   };

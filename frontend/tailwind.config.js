@@ -4,7 +4,7 @@ module.exports = {
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
-    // Label/colour maps (e.g. INTEGRITY_LABEL) live in services.
+    // Các bảng nhãn/màu (ví dụ INTEGRITY_LABEL) nằm trong services.
     "./src/services/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {

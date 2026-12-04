@@ -1,15 +1,15 @@
-/** One password policy for registration and password reset. */
+/** Một chính sách mật khẩu chung cho đăng ký và đặt lại mật khẩu. */
 export const PASSWORD_RULE = /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
 export const PASSWORD_RULE_MESSAGE = 'Mật khẩu phải có chữ hoa, chữ thường và chữ số';
 
-/** Emails are compared case-insensitively: stored and looked up in lower case. */
+/** Email được so sánh không phân biệt hoa thường: lưu và tra cứu ở dạng chữ thường. */
 export function normalizeEmail(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const v = value.trim().toLowerCase();
   return v || undefined;
 }
 
-/** Vietnamese mobile numbers: drop spaces/dots/dashes and turn +84 / 84 into a leading 0. */
+/** Số di động Việt Nam: bỏ khoảng trắng/dấu chấm/gạch ngang và đổi +84 / 84 thành số 0 ở đầu. */
 export function normalizePhone(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   let v = value.replace(/[\s.\-()]/g, '');
@@ -18,7 +18,7 @@ export function normalizePhone(value: unknown): string | undefined {
   return v || undefined;
 }
 
-/** Login accepts either an email or a phone number in one field. */
+/** Đăng nhập nhận email hoặc số điện thoại trong cùng một ô. */
 export function normalizeLogin(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.includes('@') ? normalizeEmail(value) ?? '' : normalizePhone(value) ?? value.trim();

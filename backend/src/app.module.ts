@@ -50,7 +50,7 @@ import { HealthController } from './health.controller';
     }),
 
     HttpModule.register({ timeout: 30_000 }),
-    // Applied only where ThrottlerGuard is used (auth endpoints); limits are per client IP.
+    // Chỉ áp dụng ở nơi dùng ThrottlerGuard (các endpoint xác thực); giới hạn tính theo IP của client.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 20 }],
       errorMessage: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.',

@@ -1,6 +1,6 @@
--- Full VNChain schema (current entities) for an EMPTY database, e.g. a new Neon / Supabase project.
--- Run once, before the first start of the backend (production keeps DB_SYNCHRONIZE=false).
--- Do NOT run the dated migrations afterwards: they only upgrade databases created before them.
+-- Toàn bộ schema VNChain (các entity hiện tại) cho một database TRỐNG, ví dụ một project Neon / Supabase mới.
+-- Chạy một lần, trước lần khởi động đầu tiên của backend (production giữ DB_SYNCHRONIZE=false).
+-- KHÔNG chạy các migration có ngày sau đó: chúng chỉ nâng cấp database được tạo trước chúng.
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public;
 

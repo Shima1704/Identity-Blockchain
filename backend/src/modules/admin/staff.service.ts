@@ -19,11 +19,11 @@ import { Paginated, paginate } from './pagination';
 import { ROOT_ADMIN_NAME, StaffPrincipal, StaffTokenPayload } from './staff-auth';
 
 const BCRYPT_COST = 12;
-/** Separator of the archived username of a deleted account ("ql.hue~1a2b3c4d"); never valid in a new name. */
+/** Ký tự phân tách tên đăng nhập lưu trữ của tài khoản đã xoá ("ql.hue~1a2b3c4d"); không bao giờ hợp lệ trong tên mới. */
 const ARCHIVED_SEP = '~';
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
-/** bcrypt hash of a random string, compared against for unknown usernames so timing does not reveal them. */
+/** Mã băm bcrypt của một chuỗi ngẫu nhiên, dùng để so với tên đăng nhập không tồn tại để thời gian không làm lộ chúng. */
 const DUMMY_HASH = '$2b$12$dkPZtiq/ZDcEFhGUSu32XufePJ8hWDdD7BmR5ejm8hGiCif6MeIzW';
 const INVALID_LOGIN = 'Tên đăng nhập hoặc mật khẩu không đúng';
 
@@ -50,7 +50,7 @@ export class StaffService {
     return this.jwt.sign(payload, { expiresIn: this.config.get<string>('admin.tokenExpiresIn') ?? '15m' });
   }
 
-  /* ── Sign-in (root administrator and managers share one form) ─────────── */
+  /* ── Đăng nhập (quản trị viên gốc và quản lý dùng chung một form) ─────── */
 
   async login(usernameRaw: string, password: string, ip: string | null) {
     const username = usernameRaw.trim().toLowerCase();
@@ -108,14 +108,14 @@ export class StaffService {
   }
 
   /**
-   * The root administrator's sessions are bound to ADMIN_PASSWORD_HASH: changing it in the
-   * configuration ends them. Managers' sessions are revoked explicitly when their password changes.
+   * Phiên của quản trị viên gốc gắn với ADMIN_PASSWORD_HASH: đổi nó trong
+   * cấu hình sẽ kết thúc các phiên. Phiên của quản lý bị thu hồi trực tiếp khi họ đổi mật khẩu.
    */
   sessionFingerprint(subjectId: string): string | null {
     return subjectId === ADMIN_SUBJECT ? credentialFingerprint(this.admin.passwordHash ?? '') : null;
   }
 
-  /** New access token for a refreshed staff session, if the account may still sign in. */
+  /** Access token mới cho phiên nhân viên vừa làm mới, nếu tài khoản vẫn được đăng nhập. */
   async refreshAccess(subjectId: string, fingerprint: string | null) {
     if (subjectId === ADMIN_SUBJECT) {
       if (!this.admin.passwordHash || fingerprint !== this.sessionFingerprint(ADMIN_SUBJECT)) return null;
@@ -141,14 +141,14 @@ export class StaffService {
     if (dto.currentPassword === dto.newPassword) {
       throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại');
     }
-    // Every session issued before this moment (including the current one) stops working.
+    // Mọi phiên cấp trước thời điểm này (kể cả phiên hiện tại) đều ngừng hoạt động.
     const changedAt = new Date();
     await this.repo.update(staff.id, {
       passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_COST),
       mustChangePassword: false,
       passwordChangedAt: changedAt,
     });
-    await this.sessions.revokeAll('staff', staff.id);   // the controller opens a new one for this browser
+    await this.sessions.revokeAll('staff', staff.id);   // controller mở một phiên mới cho trình duyệt này
     await this.audit.log(me, AuditAction.PASSWORD_CHANGED, { type: 'staff', id: staff.id, label: staff.username }, null, ip);
     return {
       message: 'Đã đổi mật khẩu',
@@ -157,7 +157,7 @@ export class StaffService {
     };
   }
 
-  /* ── Manager accounts (root administrator only) ───────────────────────── */
+  /* ── Tài khoản quản lý (chỉ quản trị viên gốc) ───────────────────────── */
 
   async list(q: StaffListQueryDto): Promise<Paginated<StaffView>> {
     const qb = this.repo.createQueryBuilder('s').orderBy('s.created_at', 'DESC');
@@ -174,9 +174,9 @@ export class StaffService {
   }
 
   /**
-   * A deleted manager keeps its record (activity log, deletion reason), but not its username: when a
-   * new account wants the name, the old record is renamed "<name>~<id>" so the name can be reused.
-   * Returns false when the name belongs to an account that is not deleted (active or disabled).
+   * Người quản lý đã xoá vẫn giữ bản ghi (nhật ký hoạt động, lý do xoá), nhưng không giữ tên đăng nhập: khi một
+   * tài khoản mới muốn dùng tên đó, bản ghi cũ được đổi thành "<tên>~<id>" để tên được dùng lại.
+   * Trả về false khi tên thuộc về tài khoản chưa bị xoá (đang hoạt động hoặc bị vô hiệu hoá).
    */
   private async releaseUsername(username: string): Promise<boolean> {
     const holder = await this.repo.findOne({ where: { username } });
@@ -218,9 +218,9 @@ export class StaffService {
   }
 
   /**
-   * One manager per province (default: every province without an active manager). Usernames are
-   * "ql.<province>", passwords are random and returned only in this response; each manager must
-   * change it at first sign-in.
+   * Mỗi tỉnh một người quản lý (mặc định: mọi tỉnh chưa có quản lý đang hoạt động). Tên đăng nhập là
+   * "ql.<tỉnh>", mật khẩu ngẫu nhiên và chỉ trả về trong response này; mỗi người quản lý phải
+   * đổi mật khẩu ở lần đăng nhập đầu tiên.
    */
   async bulkCreate(me: StaffPrincipal, codes: string[] | undefined, ip: string | null) {
     const covered = new Set(
@@ -229,7 +229,7 @@ export class StaffService {
     );
     const targets = (codes?.length ? codes : PROVINCES.map(p => p.code).filter(c => !covered.has(c)))
       .map(c => PROVINCE_BY_CODE.get(c)!).filter(Boolean);
-    // Names of deleted accounts are free (released when reused, see releaseUsername).
+    // Tên của tài khoản đã xoá thì được dùng lại (giải phóng khi dùng lại, xem releaseUsername).
     const taken = new Set((await this.repo.find({ where: { deletedAt: IsNull() }, select: { username: true } })).map(s => s.username));
     taken.add(this.admin.username.toLowerCase());
 
@@ -240,7 +240,7 @@ export class StaffService {
       taken.add(username);
       return { province, username, password: randomPassword() };
     });
-    // bcrypt runs on libuv's thread pool, so hashing in parallel is several times faster than one by one.
+    // bcrypt chạy trên thread pool của libuv, nên băm song song nhanh hơn nhiều lần so với băm từng cái.
     const hashes = await Promise.all(plans.map(p => bcrypt.hash(p.password, BCRYPT_COST)));
 
     const created: { provinceCode: string; province: string; username: string; fullName: string; password: string }[] = [];
@@ -269,7 +269,7 @@ export class StaffService {
     if (staff.isActive === active) return this.view(staff);
     if (!active && !reason) throw new BadRequestException('Vui lòng nhập lý do vô hiệu hoá');
     staff.isActive = active;
-    if (!active) staff.passwordChangedAt = new Date();   // ends current sessions
+    if (!active) staff.passwordChangedAt = new Date();   // kết thúc các phiên hiện tại
     await this.repo.save(staff);
     if (!active) await this.sessions.revokeAll('staff', staff.id);
     await this.audit.log(me, active ? AuditAction.STAFF_ENABLED : AuditAction.STAFF_DISABLED,
@@ -291,7 +291,7 @@ export class StaffService {
     return { message: `Đã đặt mật khẩu tạm cho ${staff.username}. Người này phải đổi mật khẩu ở lần đăng nhập tới.` };
   }
 
-  /** Province code → managers assigned to it (active or not). */
+  /** Mã tỉnh → những người quản lý được phân công (đang hoạt động hoặc không). */
   async managersByProvince() {
     const all = await this.repo.find({
       where: { deletedAt: IsNull() },
@@ -316,9 +316,9 @@ export class StaffService {
   }
 
   /**
-   * Deletes a manager account. The administrator must re-enter their own password; the reason is
-   * delivered to the manager (notification + message when they try to sign in). The account is
-   * kept as deleted so the activity log still shows who did what.
+   * Xoá một tài khoản quản lý. Quản trị viên phải nhập lại mật khẩu của mình; lý do được
+   * gửi cho người quản lý (thông báo + tin nhắn khi họ thử đăng nhập). Tài khoản được
+   * giữ ở trạng thái đã xoá để nhật ký hoạt động vẫn cho biết ai đã làm gì.
    */
   async delete(me: StaffPrincipal, id: string, dto: DeleteStaffDto, ip: string | null) {
     if (me.id !== ADMIN_SUBJECT) throw new ForbiddenException('Chỉ quản trị viên được xoá tài khoản quản lý');
@@ -337,7 +337,7 @@ export class StaffService {
     }));
     await this.repo.update(staff.id, {
       isActive: false, deletedAt: now, deletedReason: dto.reason, deletedBy: me.username,
-      passwordChangedAt: now,   // ends every open session at once
+      passwordChangedAt: now,   // kết thúc mọi phiên đang mở cùng lúc
     });
     await this.sessions.revokeAll('staff', staff.id);
     await this.audit.log(me, AuditAction.STAFF_DELETED, { type: 'staff', id: staff.id, label: staff.username },
@@ -346,7 +346,7 @@ export class StaffService {
     return { message: `Đã xoá tài khoản @${staff.username} và gửi lý do cho người quản lý` };
   }
 
-  /** A warning (e.g. about a mistake) or information from the administrator to a manager. */
+  /** Cảnh báo (ví dụ về một sai sót) hoặc thông tin từ quản trị viên gửi cho người quản lý. */
   async notify(me: StaffPrincipal, id: string, dto: NotifyStaffDto, ip: string | null) {
     const staff = await this.getLive(id);
     const title = dto.kind === 'warning' ? 'Cảnh báo từ quản trị viên' : 'Thông báo từ quản trị viên';
@@ -358,16 +358,16 @@ export class StaffService {
     return { message: `Đã gửi ${dto.kind === 'warning' ? 'cảnh báo' : 'thông báo'} cho @${staff.username}` };
   }
 
-  /* ── The signed-in manager's own notifications ───────────────────────── */
+  /* ── Thông báo của chính người quản lý đang đăng nhập ────────────────── */
 
-  /** Re-asks the administrator's password before a sensitive action (deleting a manager, restoring data). */
+  /** Hỏi lại mật khẩu quản trị viên trước thao tác nhạy cảm (xoá người quản lý, khôi phục dữ liệu). */
   async assertAdminPassword(me: StaffPrincipal, password: string) {
     if (me.id !== ADMIN_SUBJECT || !(await verifyAdmin(this.admin, me.username, password))) {
       throw new BadRequestException('Mật khẩu quản trị viên không đúng');
     }
   }
 
-  /** The administrator's notifications are stored under the id "admin" (integrity alerts). */
+  /** Thông báo của quản trị viên được lưu dưới id "admin" (cảnh báo toàn vẹn). */
   async myNotifications(me: StaffPrincipal) {
     const [items, unread] = await Promise.all([
       this.notifications.find({ where: { staffId: me.id }, order: { createdAt: 'DESC' }, take: 50 }),
@@ -384,7 +384,7 @@ export class StaffService {
     return { unread: await this.notifications.count({ where: { staffId: me.id, readAt: IsNull() } }) };
   }
 
-  /* ── Helpers ─────────────────────────────────────────────────────────── */
+  /* ── Hàm phụ trợ ─────────────────────────────────────────────────────── */
 
   private async get(id: string) {
     const staff = await this.repo.findOne({ where: { id } });
@@ -392,7 +392,7 @@ export class StaffService {
     return staff;
   }
 
-  /** Like get(), but refuses deleted accounts. */
+  /** Giống get(), nhưng từ chối tài khoản đã xoá. */
   private async getLive(id: string) {
     const staff = await this.get(id);
     if (staff.deletedAt) throw new BadRequestException('Tài khoản quản lý này đã bị xoá');
@@ -409,7 +409,7 @@ export class StaffService {
 
   private view(s: StaffAccount): StaffView {
     const { passwordHash: _p, failedLogins: _f, ...rest } = s;
-    // A deleted account whose name was reused shows its original name.
+    // Tài khoản đã xoá có tên bị dùng lại thì hiển thị tên ban đầu.
     const username = s.deletedAt ? s.username.split(ARCHIVED_SEP)[0] : s.username;
     return { ...rest, username, locked: !!s.lockedUntil && s.lockedUntil > new Date() };
   }
@@ -423,7 +423,7 @@ function provinceNames(codes: string[]): string[] {
   return codes.map(c => PROVINCE_BY_CODE.get(c)?.name ?? c);
 }
 
-/** 12 characters with at least one upper case letter, lower case letter and digit (no look-alikes). */
+/** 12 ký tự với ít nhất một chữ hoa, một chữ thường và một chữ số (không có ký tự dễ nhầm). */
 function randomPassword(): string {
   const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789'];
   const all = sets.join('');

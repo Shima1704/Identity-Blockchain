@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { ethers, upgrades } = require("hardhat");
 
-// [key in addresses.json, contract, role given to the backend wallet]
+// [khoá trong addresses.json, hợp đồng, vai trò cấp cho ví backend]
 const CONTRACTS = [
   ["identityRegistry", "IdentityRegistry", "OPERATOR_ROLE"],
   ["credentialRegistry", "CredentialRegistry", "ISSUER_ROLE"],
@@ -23,8 +23,8 @@ async function main() {
   const network = await ethers.provider.getNetwork();
   const local = LOCAL_CHAINS.has(network.chainId);
 
-  // ADMIN_ADDRESS: DEFAULT_ADMIN_ROLE (upgrades, pause, revoke). Use a multisig on a public network.
-  // BACKEND_WALLET: the key the backend signs with; gets only OPERATOR_ROLE / ISSUER_ROLE.
+  // ADMIN_ADDRESS: DEFAULT_ADMIN_ROLE (nâng cấp, tạm dừng, thu hồi). Dùng ví đa chữ ký trên mạng công khai.
+  // BACKEND_WALLET: khoá mà backend dùng để ký; chỉ nhận OPERATOR_ROLE / ISSUER_ROLE.
   const admin = addressFromEnv("ADMIN_ADDRESS", deployer.address);
   const backend = addressFromEnv("BACKEND_WALLET", deployer.address);
 

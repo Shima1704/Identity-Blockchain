@@ -14,12 +14,12 @@ export const OCR_FIELD_LABELS: Record<string, string> = {
 
 export const CCCD_FIELDS = Object.keys(OCR_FIELD_LABELS) as CCCDField[];
 
-/** Printed card data taken as read from the card: not editable (name and residence are). */
+/** Dữ liệu in trên thẻ lấy đúng như đọc từ thẻ: không sửa được (họ tên và nơi thường trú thì sửa được). */
 export const LOCKED_FIELDS: CCCDField[] = ["cccd_number", "dob", "gender", "hometown", "expiry"];
 
 /**
- * A locked field is read-only only when OCR produced a usable value; if it could not be read,
- * the user types it in (the backend applies the same rule and flags it for review).
+ * Trường bị khoá chỉ là chỉ đọc khi OCR đọc được giá trị dùng được; nếu không đọc được,
+ * người dùng tự nhập (backend áp dụng cùng quy tắc và đánh dấu để duyệt).
  */
 export function isLocked(field: CCCDField, ocrValue: string | undefined | null): boolean {
   if (!LOCKED_FIELDS.includes(field)) return false;
@@ -28,7 +28,7 @@ export function isLocked(field: CCCDField, ocrValue: string | undefined | null):
     case "cccd_number": return /^\d{12}$/.test(v);
     case "gender": return v === "Nam" || v === "Nữ";
     case "hometown": return v.length >= 2;
-    default: return parseDate(v) !== null;      // dob, expiry
+    default: return parseDate(v) !== null;      // ngày sinh, ngày hết hạn
   }
 }
 
@@ -48,7 +48,7 @@ export function toForm(data: CCCDData): CCCDForm {
   return Object.fromEntries(CCCD_FIELDS.map(f => [f, (data[f] ?? "").trim()])) as CCCDForm;
 }
 
-/** Same rules as the backend ConfirmCCCDDto, so the user sees problems before submitting. */
+/** Cùng quy tắc với ConfirmCCCDDto ở backend, để người dùng thấy lỗi trước khi gửi. */
 export function validateField(field: CCCDField, raw: string): string | null {
   const value = raw.trim();
   switch (field) {

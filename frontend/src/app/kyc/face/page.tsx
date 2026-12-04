@@ -22,7 +22,7 @@ const ACTION_ICON: Record<LivenessAction, React.ElementType> = {
 };
 
 const MAX_RETRIES = 3;
-/** The first step: hold still this long; the sharpest frame becomes the (temporary) card photo. */
+/** Bước đầu tiên: giữ yên trong khoảng thời gian này; khung hình nét nhất thành ảnh thẻ (tạm). */
 const PORTRAIT_HOLD_MS = 1800;
 const PORTRAIT_SAMPLE_MS = 300;
 const ACTION_HOLD_FRAMES = 4;
@@ -46,7 +46,7 @@ async function loadLandmarker(): Promise<FaceLandmarker> {
   }
 }
 
-/** Variance of the Laplacian over the face, on a 128 px grey copy: higher = sharper. */
+/** Phương sai Laplacian trên khuôn mặt, ở bản xám rộng 128 px: càng cao = càng nét. */
 function faceSharpness(source: HTMLCanvasElement, m: FaceMetrics | null): number {
   if (!m) return 0;
   const side = Math.max(16, m.size * source.width);
@@ -68,7 +68,7 @@ function faceSharpness(source: HTMLCanvasElement, m: FaceMetrics | null): number
   return sum2 / n - (sum / n) ** 2;
 }
 
-/** Raw (un-mirrored) frame, the orientation the AI service expects. */
+/** Khung hình gốc (không lật gương), đúng chiều mà dịch vụ AI cần. */
 async function captureFrame(video: HTMLVideoElement, m: FaceMetrics | null = null): Promise<Captured> {
   const scale = Math.min(1, 720 / video.videoWidth);
   const canvas = document.createElement("canvas");
@@ -111,7 +111,7 @@ export default function FaceScanPage() {
   const actionStartRef = useRef(0);
   const busyRef       = useRef(false);
   const retryRef      = useRef(0);
-  // First step: the user holds a neutral, frontal pose; the sharpest frame is the portrait.
+  // Bước đầu tiên: người dùng giữ tư thế bình thường, nhìn thẳng; khung hình nét nhất là ảnh chân dung.
   const holdStartRef  = useRef<number | null>(null);
   const holdAnchorRef = useRef<FaceMetrics | null>(null);
   const lastSampleRef = useRef(0);
@@ -132,7 +132,7 @@ export default function FaceScanPage() {
 
   useEffect(() => () => landmarkerRef.current?.close(), []);
 
-  /* ── Start (or restart) an attempt with a fresh server challenge ── */
+  /* ── Bắt đầu (hoặc bắt đầu lại) một lượt với thử thách mới từ máy chủ ── */
   const startAttempt = useCallback(async () => {
     setStage("loading");
     setFaceReady(false);
@@ -194,7 +194,7 @@ export default function FaceScanPage() {
     }
   }, [attemptFailed]);
 
-  /* ── Per-frame processing ── */
+  /* ── Xử lý từng khung hình ── */
   const onMetrics = useCallback(async (m: FaceMetrics | null, video: HTMLVideoElement, current: Stage) => {
     if (busyRef.current) return;
 
@@ -235,7 +235,7 @@ export default function FaceScanPage() {
       }
       if (progress < 1) return;
 
-      // The sharpest frame of the still pose: sent as the selfie and kept as the temporary card photo.
+      // Khung hình nét nhất của tư thế giữ yên: gửi làm ảnh selfie và giữ làm ảnh thẻ tạm.
       neutralRef.current = m;
       selfieRef.current = candidatesRef.current.reduce((a, b) => (b.sharpness > a.sharpness ? b : a));
       candidatesRef.current = [];
@@ -274,7 +274,7 @@ export default function FaceScanPage() {
     }
   }, [submit, attemptFailed]);
 
-  /* ── Detection loop ── */
+  /* ── Vòng lặp phát hiện ── */
   useEffect(() => {
     if (stage !== "positioning" && stage !== "liveness") return;
     let cancelled = false;
@@ -306,7 +306,7 @@ export default function FaceScanPage() {
   const showCamera = stage === "loading" || stage === "positioning" || stage === "liveness";
   const currentAction = challenge?.actions[actionIdx];
 
-  /* ── Oval overlay ── */
+  /* ── Lớp phủ hình bầu dục ── */
   const FaceOval = ({ pulse = false }: { pulse?: boolean }) => (
     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
       <div className={`relative rounded-full border-4 transition-all duration-500 ${faceReady || stage === "liveness" ? "border-emerald-400" : "border-white/30"} ${pulse ? "animate-pulse" : ""}`} style={{ width: 220, height: 280 }}>
@@ -319,7 +319,7 @@ export default function FaceScanPage() {
 
   return (
     <main className="flex min-h-screen w-full bg-black selection:bg-white/30 p-2 lg:h-screen lg:p-4">
-      {/* Left panel */}
+      {/* Khung bên trái */}
       <div className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-hidden shadow-2xl h-full lg:flex bg-[#0a0a0a]">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-blue-500/10 blur-3xl" />
@@ -357,7 +357,7 @@ export default function FaceScanPage() {
         </motion.div>
       </div>
 
-      {/* Right panel */}
+      {/* Khung bên phải */}
       <div className="flex flex-1 flex-col items-center justify-start py-12 lg:py-8 px-4 sm:px-12 lg:px-16 xl:px-20 overflow-y-auto">
         <motion.div className="w-full max-w-md space-y-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8 }}>
           <div className="space-y-1">
@@ -367,7 +367,7 @@ export default function FaceScanPage() {
 
           <AnimatePresence mode="wait">
 
-            {/* INTRO */}
+            {/* GIỚI THIỆU */}
             {stage === "intro" && (
               <motion.div key="intro" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-5">
                 <div className="flex items-center justify-center h-48 rounded-2xl bg-[#1A1A1A] border border-white/5">
@@ -396,7 +396,7 @@ export default function FaceScanPage() {
               </motion.div>
             )}
 
-            {/* CAMERA: loading / positioning / liveness */}
+            {/* CAMERA: đang tải / đang căn vị trí / kiểm tra người thật */}
             {showCamera && (
               <motion.div key="camera" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-4">
                 <div className="relative rounded-2xl overflow-hidden bg-[#111] aspect-[3/4] w-full max-w-sm mx-auto">
@@ -465,7 +465,7 @@ export default function FaceScanPage() {
               </motion.div>
             )}
 
-            {/* ANALYZING */}
+            {/* ĐANG PHÂN TÍCH */}
             {stage === "analyzing" && (
               <motion.div key="analyzing" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
                 <div className="flex flex-col items-center justify-center gap-5 h-56 rounded-2xl bg-[#1A1A1A] border border-white/5">
@@ -485,7 +485,7 @@ export default function FaceScanPage() {
               </motion.div>
             )}
 
-            {/* SUCCESS */}
+            {/* THÀNH CÔNG */}
             {stage === "success" && (
               <motion.div key="success" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-5">
                 <div className="flex flex-col items-center gap-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-8">
@@ -520,7 +520,7 @@ export default function FaceScanPage() {
               </motion.div>
             )}
 
-            {/* FAILED */}
+            {/* THẤT BẠI */}
             {stage === "failed" && (
               <motion.div key="failed" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
                 <div className="flex flex-col items-center gap-4 rounded-2xl bg-red-500/10 border border-red-500/20 p-8">

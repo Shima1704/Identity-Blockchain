@@ -46,19 +46,19 @@ CREATE TABLE identities (
     -- Hash để verify toàn vẹn (không mã hóa)
     data_hash       TEXT NOT NULL,              -- SHA-256 của toàn bộ dữ liệu
 
-    -- KYC status
+    -- Trạng thái KYC
     kyc_status      VARCHAR(20) DEFAULT 'pending'
                     CHECK (kyc_status IN ('pending', 'processing', 'verified', 'rejected', 'expired')),
     kyc_verified_at TIMESTAMPTZ,
     kyc_expires_at  TIMESTAMPTZ,
     kyc_score       DECIMAL(5,2),               -- 0.00 - 100.00
 
-    -- Blockchain reference
+    -- Tham chiếu Blockchain
     tx_hash         TEXT,                       -- Transaction hash khi ghi lên chain
     block_number    BIGINT,
     chain_id        INTEGER DEFAULT 1,
 
-    -- Timestamps
+    -- Mốc thời gian
     created_at      TIMESTAMPTZ DEFAULT NOW(),
     updated_at      TIMESTAMPTZ DEFAULT NOW(),
     revoked_at      TIMESTAMPTZ
@@ -72,7 +72,7 @@ CREATE TABLE face_verifications (
     identity_id     UUID NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
 
     -- Kết quả (không lưu ảnh — xóa ngay sau xác minh)
-    liveness_score  DECIMAL(5,2) NOT NULL,      -- % liveness confidence
+    liveness_score  DECIMAL(5,2) NOT NULL,      -- % độ tin cậy người thật
     match_score     DECIMAL(5,2) NOT NULL,      -- % face match với CCCD
     is_liveness_pass BOOLEAN NOT NULL,
     is_match_pass   BOOLEAN NOT NULL,
@@ -99,7 +99,7 @@ CREATE TABLE cccd_scans (
     -- OCR result metadata (không lưu ảnh gốc)
     scan_method     VARCHAR(10) DEFAULT 'ocr'
                     CHECK (scan_method IN ('ocr', 'nfc', 'upload')),
-    ocr_confidence  DECIMAL(5,2),               -- % OCR accuracy
+    ocr_confidence  DECIMAL(5,2),               -- % độ chính xác OCR
     is_valid_format BOOLEAN NOT NULL,           -- Đúng định dạng 12 số
     is_expired      BOOLEAN DEFAULT FALSE,
 
@@ -120,7 +120,7 @@ CREATE TABLE user_wallets (
 
     -- Chỉ lưu public key, private key KHÔNG BAO GIỜ lưu server
     wallet_address  TEXT UNIQUE NOT NULL,       -- Địa chỉ ví Ethereum
-    public_key      TEXT NOT NULL,              -- Ed25519 / secp256k1 public key
+    public_key      TEXT NOT NULL,              -- Khoá công khai Ed25519 / secp256k1
     key_algorithm   VARCHAR(20) DEFAULT 'secp256k1'
                     CHECK (key_algorithm IN ('secp256k1', 'ed25519')),
 
@@ -135,7 +135,7 @@ CREATE TABLE verifiable_credentials (
     id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     identity_id     UUID NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
 
-    -- VC metadata
+    -- Siêu dữ liệu VC
     vc_id           TEXT UNIQUE NOT NULL,       -- urn:uuid:...
     vc_type         VARCHAR(50) NOT NULL,       -- IdentityCredential, AgeCredential...
     issuer_did      TEXT NOT NULL,              -- DID của tổ chức phát hành
@@ -144,7 +144,7 @@ CREATE TABLE verifiable_credentials (
     -- VC data (JWT / JSON-LD dạng mã hóa)
     credential_enc  BYTEA NOT NULL,
 
-    -- Validity
+    -- Thời hạn hiệu lực
     issued_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at      TIMESTAMPTZ,
     is_revoked      BOOLEAN DEFAULT FALSE,
@@ -182,7 +182,7 @@ CREATE TABLE access_grants (
     -- Blockchain reference (ghi lên Smart Contract)
     tx_hash         TEXT,
 
-    -- Purpose
+    -- Mục đích
     purpose         TEXT,                       -- Lý do chia sẻ
 
     UNIQUE(identity_id, verifier_did)
@@ -212,7 +212,7 @@ CREATE TABLE audit_logs (
     tx_hash         TEXT,
     is_on_chain     BOOLEAN DEFAULT FALSE,
 
-    -- Request info
+    -- Thông tin request
     ip_address      INET,
     user_agent      TEXT,
 
@@ -237,7 +237,7 @@ CREATE TABLE organizations (
 );
 
 -- ============================================================
--- INDEXES
+-- CHỈ MỤC
 -- ============================================================
 CREATE INDEX idx_users_phone         ON users(phone);
 CREATE INDEX idx_users_email         ON users(email);
@@ -255,7 +255,7 @@ CREATE INDEX idx_audit_event_type    ON audit_logs(event_type);
 CREATE INDEX idx_audit_created_at    ON audit_logs(created_at DESC);
 
 -- ============================================================
--- TRIGGER: auto-update updated_at
+-- TRIGGER: tự cập nhật updated_at
 -- ============================================================
 CREATE OR REPLACE FUNCTION update_updated_at()
 RETURNS TRIGGER AS $$

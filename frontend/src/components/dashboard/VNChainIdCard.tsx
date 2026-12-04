@@ -11,9 +11,9 @@ export interface IdCardData {
   gender: string;
   hometown: string;
   address: string;
-  issuedAt: string | null;    // account creation date (ISO)
-  validUntil: string;         // CCCD expiry, dd/mm/yyyy
-  photo: string | null;       // card photo (object/data URL); initials are drawn when missing
+  issuedAt: string | null;    // ngày tạo tài khoản (ISO)
+  validUntil: string;         // ngày hết hạn CCCD, dd/mm/yyyy
+  photo: string | null;       // ảnh thẻ (object/data URL); không có thì vẽ chữ cái đầu tên
 }
 
 const W = 1012;
@@ -29,7 +29,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, y, w, h, r);
 }
 
-/** Draws text inside maxWidth, wrapping onto at most `maxLines` lines (last line ellipsised). */
+/** Vẽ chữ trong maxWidth, xuống dòng tối đa `maxLines` dòng (dòng cuối bị cắt bằng dấu ba chấm). */
 function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) {
   const words = text.split(/\s+/);
   const lines: string[] = [];
@@ -88,7 +88,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   const font = (weight: number, size: number, family = "Inter, 'Segoe UI', Arial, sans-serif") => `${weight} ${size}px ${family}`;
   const mono = "'JetBrains Mono', Consolas, 'Courier New', monospace";
 
-  // Card background
+  // Nền thẻ
   roundRect(ctx, 0, 0, W, H, 36);
   ctx.save();
   ctx.clip();
@@ -109,7 +109,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   glow(W - 60, 40, 340, "rgba(26,110,245,0.28)");
   glow(80, H - 20, 300, "rgba(16,185,129,0.16)");
 
-  // Faint hexagon pattern
+  // Hoa văn lục giác mờ
   ctx.strokeStyle = "rgba(255,255,255,0.035)";
   ctx.lineWidth = 1;
   for (let row = 0; row < 12; row++) {
@@ -128,7 +128,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
     }
   }
 
-  // Header
+  // Tiêu đề
   drawLogo(ctx, 48, 40, 46);
   ctx.fillStyle = "#ffffff";
   ctx.font = font(700, 30);
@@ -138,7 +138,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   ctx.font = font(600, 14);
   ctx.fillText("THẺ ĐỊNH DANH SỐ  ·  DIGITAL IDENTITY CARD", 108, 96);
 
-  // Verified badge
+  // Huy hiệu đã xác thực
   const badge = "ĐÃ XÁC THỰC";
   ctx.font = font(700, 15);
   const bw = ctx.measureText(badge).width + 52;
@@ -153,7 +153,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   ctx.fill();
   ctx.fillText(badge, W - 48 - bw + 36, 67);
 
-  // Photo
+  // Ảnh
   const px = 48, py = 140, pw = 214, ph = 270;
   roundRect(ctx, px, py, pw, ph, 22);
   ctx.save();
@@ -180,7 +180,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Fields
+  // Các trường
   const fx = 300;
   const label = (text: string, x: number, y: number) => {
     ctx.fillStyle = "rgba(255,255,255,0.5)";
@@ -215,7 +215,7 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   ctx.font = font(600, 20);
   wrapText(ctx, d.address || "—", fx, 414, W - fx - 48, 26, 2);
 
-  // Footer band
+  // Dải chân thẻ
   ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.fillRect(0, H - 150, W, 150);
   ctx.strokeStyle = "rgba(255,255,255,0.08)";
@@ -237,13 +237,13 @@ export async function renderIdCard(d: IdCardData, showNumber: boolean): Promise<
   return canvas.toDataURL("image/png");
 }
 
-/** Shows the card as an image and lets the owner download it as a PNG. */
+/** Hiển thị thẻ dạng ảnh và cho chủ thẻ tải về dạng PNG. */
 export default function VNChainIdCard({ data, previewOnly = false }: { data: IdCardData; previewOnly?: boolean }) {
   const [showNumber, setShowNumber] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
-  // Keyed on the content, so a new-but-equal `data` object from the parent does not redraw.
+  // Phụ thuộc vào nội dung, để object `data` mới nhưng giống hệt từ component cha không làm vẽ lại.
   const dataKey = JSON.stringify(data);
   useEffect(() => {
     let alive = true;

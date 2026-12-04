@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshToken } from '../../database/entities/refresh-token.entity';
 import { SessionService } from './session.service';
 
-/** Refresh-token sessions, shared by citizen sign-in (AuthModule) and staff sign-in (AdminModule). */
+/** Phiên đăng nhập bằng refresh token, dùng chung cho đăng nhập công dân (AuthModule) và nhân viên (AdminModule). */
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([RefreshToken])],

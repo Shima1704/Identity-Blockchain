@@ -2,16 +2,16 @@ import { IsIn, IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-v
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
- * CCCD scan is multipart/form-data — the DTO describes the form fields.
- * Actual files are injected via @UploadedFiles() from Multer.
+ * Quét CCCD dùng multipart/form-data — DTO mô tả các trường của form.
+ * File thật được đưa vào qua @UploadedFiles() của Multer.
  */
 export class ScanCCCDDto {
-  // front_image and back_image are file uploads — handled by Multer interceptor
+  // front_image và back_image là file tải lên — do interceptor của Multer xử lý
 }
 
 /**
- * Face verification is multipart/form-data.
- * selfie is a file upload — handled by Multer interceptor.
+ * Xác thực khuôn mặt dùng multipart/form-data.
+ * selfie là file tải lên — do interceptor của Multer xử lý.
  */
 export class VerifyFaceDto {
   @ApiProperty({ description: 'Nonce returned by POST /kyc/face/challenge' })
@@ -27,7 +27,7 @@ export class VerifyFaceDto {
 
 const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
 
-/** CCCD fields after the user reviewed (and possibly corrected) the OCR result. */
+/** Các trường CCCD sau khi người dùng xem lại (và có thể sửa) kết quả OCR. */
 export class ConfirmCCCDDto {
   @ApiProperty({ example: '001090000001' })
   @Matches(/^\d{12}$/, { message: 'Số CCCD phải gồm đúng 12 chữ số' })
@@ -58,7 +58,7 @@ export class ConfirmCCCDDto {
   expiry: string;
 }
 
-/** Payload to complete KYC after both CCCD scan and face verify have passed */
+/** Dữ liệu để hoàn tất KYC sau khi đã qua cả quét CCCD và xác thực khuôn mặt */
 export class CompleteKYCDto {
   @ApiPropertyOptional({
     description: 'Optional Ethereum wallet address for DID generation',

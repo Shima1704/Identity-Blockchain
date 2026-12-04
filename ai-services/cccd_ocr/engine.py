@@ -11,7 +11,7 @@ _reader = None
 
 
 def get_ocr_engine():
-    """EasyOCR reader for Vietnamese + English, or None if EasyOCR can't be loaded."""
+    """Bộ đọc EasyOCR cho tiếng Việt + tiếng Anh, hoặc None nếu không nạp được EasyOCR."""
     global _reader
     with _lock:
         if _reader is None:
@@ -33,11 +33,11 @@ def ocr_status() -> str:
 
 
 def merge_into_lines(results: list) -> list[str]:
-    """Join EasyOCR boxes that sit next to each other on the same row into one line of text.
+    """Ghép các ô EasyOCR nằm cạnh nhau trên cùng một hàng thành một dòng chữ.
 
     EasyOCR often splits a value such as "Đà Nẵng" into separate boxes; only boxes that overlap
-    vertically and are separated by a small horizontal gap are joined, so the two columns of a
-    card are not merged together.
+    theo chiều dọc và cách nhau một khoảng ngang nhỏ mới được ghép, để hai cột của
+    thẻ không bị dính vào nhau.
     """
     boxes = []
     for bbox, text, _ in results:
@@ -71,14 +71,14 @@ def _require_reader():
 
 
 def read_text_detailed(img: np.ndarray) -> tuple[list[str], float, list]:
-    """OCR lines (top-to-bottom), mean confidence and the raw EasyOCR boxes."""
+    """Các dòng OCR (từ trên xuống), độ tin cậy trung bình và các ô EasyOCR gốc."""
     results = _require_reader().readtext(img, detail=1)
     confs = [conf for (_, _, conf) in results]
     return merge_into_lines(results), round(float(np.mean(confs)), 3) if confs else 0.0, results
 
 
 def read_text(img: np.ndarray) -> tuple[list[str], float]:
-    """OCR lines (top-to-bottom) and mean confidence."""
+    """Các dòng OCR (từ trên xuống) và độ tin cậy trung bình."""
     lines, confidence, _ = read_text_detailed(img)
     return lines, confidence
 
@@ -98,7 +98,7 @@ _VARIANTS = [
 
 
 def read_name_variants(img: np.ndarray, results: list, name: str) -> list[str]:
-    """Re-reads the boxes that hold `name` under several renderings; returns the texts read."""
+    """Đọc lại các ô chứa `name` với nhiều cách xử lý ảnh; trả về các chuỗi đọc được."""
     from .names import strip_marks
 
     words = set(strip_marks(name).upper().split())

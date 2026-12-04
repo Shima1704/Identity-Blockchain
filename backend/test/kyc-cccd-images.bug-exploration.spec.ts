@@ -1,7 +1,7 @@
 describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
   describe('**FIX VERIFICATION** Code inspection and static analysis', () => {
     it('should verify Identity entity has CCCD image filename columns', () => {
-      // Read the Identity entity file
+      // Đọc file entity Identity
       const fs = require('fs');
       const path = require('path');
       const identityPath = path.join(
@@ -14,7 +14,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const content = fs.readFileSync(identityPath, 'utf-8');
 
-      // FIX VERIFICATION: These columns now exist
+      // KIỂM TRA BẢN SỬA: các cột này giờ đã có
       expect(content).toContain('cccdFrontFilename');
       expect(content).toContain('cccdBackFilename');
 
@@ -27,7 +27,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
     });
 
     it('should verify KYC types include CCCD image URL fields in profile response', () => {
-      // Read the KYC types file
+      // Đọc file kiểu dữ liệu KYC
       const fs = require('fs');
       const path = require('path');
       const typesPath = path.join(
@@ -40,7 +40,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const content = fs.readFileSync(typesPath, 'utf-8');
 
-      // FIX VERIFICATION: These fields now exist in the profile response type
+      // KIỂM TRA BẢN SỬA: các trường này giờ đã có trong kiểu dữ liệu trả về của hồ sơ
       expect(content).toContain('cccd_front_url');
       expect(content).toContain('cccd_back_url');
 
@@ -51,7 +51,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
     });
 
     it('should verify KYC service getProfile() returns image URLs', () => {
-      // Read the KYC service file
+      // Đọc file service KYC
       const fs = require('fs');
       const path = require('path');
       const servicePath = path.join(
@@ -64,7 +64,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const content = fs.readFileSync(servicePath, 'utf-8');
 
-      // Extract the getProfile method
+      // Lấy ra phương thức getProfile
       const getProfileMatch = content.match(
         /async getProfile\(userId: string\) \{[\s\S]*?^\s{2}\}/m
       );
@@ -72,7 +72,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const getProfileCode = getProfileMatch[0];
 
-      // FIX VERIFICATION: getProfile now includes image URLs
+      // KIỂM TRA BẢN SỬA: getProfile giờ có URL ảnh
       expect(getProfileCode).toContain('cccd_front_url');
       expect(getProfileCode).toContain('cccd_back_url');
 
@@ -85,7 +85,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
     });
 
     it('should verify KYC controller has CCCD image serving endpoint', () => {
-      // Read the KYC controller file
+      // Đọc file controller KYC
       const fs = require('fs');
       const path = require('path');
       const controllerPath = path.join(
@@ -98,7 +98,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const content = fs.readFileSync(controllerPath, 'utf-8');
 
-      // FIX VERIFICATION: /kyc/cccd-images endpoint now exists
+      // KIỂM TRA BẢN SỬA: endpoint /kyc/cccd-images giờ đã có
       expect(content).toContain('cccd-images');
       expect(content).toContain('serveCCCDImage');
 
@@ -111,7 +111,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
     });
 
     it('should verify KYC service scanCCCD() persists image filenames', () => {
-      // Read the KYC service file
+      // Đọc file service KYC
       const fs = require('fs');
       const path = require('path');
       const servicePath = path.join(
@@ -124,7 +124,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const content = fs.readFileSync(servicePath, 'utf-8');
 
-      // Extract the scanCCCD method
+      // Lấy ra phương thức scanCCCD
       const scanCCCDMatch = content.match(
         /async scanCCCD\([\s\S]*?\{[\s\S]*?return \{ success:/
       );
@@ -132,7 +132,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       const scanCCCDCode = scanCCCDMatch[0];
 
-      // FIX VERIFICATION: scanCCCD now saves the uploaded filename
+      // KIỂM TRA BẢN SỬA: scanCCCD giờ lưu tên file đã tải lên
       expect(scanCCCDCode).toContain('cccdFrontFilename');
       expect(scanCCCDCode).toContain('frontFile.filename');
 
@@ -150,7 +150,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
   describe('**COUNTEREXAMPLE DOCUMENTATION** - What exactly fails', () => {
     it('should document the exact failure points', () => {
-      // This is documentation of the counterexamples found during exploration
+      // Đây là tài liệu về các phản ví dụ tìm được khi khảo sát
       const counterexamples = {
         'Missing API Response Fields': {
           description:
@@ -212,7 +212,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
         console.log(`  Impact: ${details.impact}`);
       });
 
-      // Document root causes
+      // Ghi lại nguyên nhân gốc
       const rootCauses = [
         'KYC service scanCCCD() does not persist uploaded image filenames to Identity entity',
         'KYC service getProfile() does not include image URLs in response',
@@ -242,13 +242,13 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
   describe('**VALIDATION** - Test correctly identifies bug', () => {
     it('should fail when bug is present (unfixed code)', () => {
-      // This test validates that the exploration test correctly detects the bug
-      // by checking that code inspection found the expected missing pieces
+      // Test này xác nhận rằng test khảo sát phát hiện đúng lỗi
+      // bằng cách kiểm tra rằng việc đọc code tìm thấy đúng các phần còn thiếu
 
       const fs = require('fs');
       const path = require('path');
 
-      // Check 1: Identity entity has columns
+      // Kiểm tra 1: entity Identity có các cột
       const identityPath = path.join(
         process.cwd(),
         'src',
@@ -261,7 +261,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
         identityContent.includes('cccdFrontFilename') ||
         identityContent.includes('cccd_front_filename');
 
-      // Check 2: KYC types has URL fields
+      // Kiểm tra 2: kiểu dữ liệu KYC có các trường URL
       const typesPath = path.join(
         process.cwd(),
         'src',
@@ -274,7 +274,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
         typesContent.includes('cccd_front_url') ||
         typesContent.includes('cccd_back_url');
 
-      // Check 3: Service has image URL logic
+      // Kiểm tra 3: service có xử lý URL ảnh
       const servicePath = path.join(
         process.cwd(),
         'src',
@@ -288,7 +288,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
         serviceContent.includes('cccd_back_url') ||
         serviceContent.includes('cccdFrontUrl');
 
-      // Check 4: Controller has image endpoint
+      // Kiểm tra 4: controller có endpoint ảnh
       const controllerPath = path.join(
         process.cwd(),
         'src',
@@ -299,7 +299,7 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
       const controllerContent = fs.readFileSync(controllerPath, 'utf-8');
       const hasImageEndpoint = controllerContent.includes('cccd-images');
 
-      // After fix, all these should be true
+      // Sau khi sửa, tất cả phải là true
       const fixIsApplied =
         hasCCCDFilenameColumns && hasURLFields && hasImageURLLogic && hasImageEndpoint;
 

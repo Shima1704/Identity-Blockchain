@@ -6,7 +6,7 @@ import AuthCard, { inputClass, primaryButtonClass } from "@/components/auth/Auth
 import { authApi } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 
-/** Matches the backend cooldown: a second request within this window sends no email. */
+/** Khớp với thời gian chờ của backend: yêu cầu thứ hai trong khoảng này không gửi email. */
 const RESEND_SECONDS = 60;
 
 export default function ForgotPasswordPage() {

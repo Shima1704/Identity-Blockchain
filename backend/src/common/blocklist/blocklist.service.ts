@@ -8,7 +8,7 @@ import { AnchorHasher } from '../anchor-hash';
 export interface BlockInput {
   email?: string | null;
   phone?: string | null;
-  /** Already hashed CCCD (as stored on the identity), or null. */
+  /** CCCD đã băm sẵn (như lưu trong hồ sơ định danh), hoặc null. */
   cccdHash?: string | null;
   label: string;
   reason: string;
@@ -22,9 +22,9 @@ const MESSAGE = {
 } as const;
 
 /**
- * Accounts deleted with "do not allow to register again": their email, phone and CCCD cannot be
- * used to register, to change contact details, or to complete identity verification, until the
- * administrator lifts the block. Values are compared through keyed hashes only.
+ * Tài khoản bị xoá với lựa chọn "không cho đăng ký lại": email, số điện thoại và CCCD của họ không
+ * dùng được để đăng ký, đổi thông tin liên hệ hay hoàn tất xác thực danh tính, cho đến khi
+ * quản trị viên gỡ chặn. Giá trị chỉ được so qua mã băm có khoá.
  */
 @Injectable()
 export class BlocklistService {
@@ -49,7 +49,7 @@ export class BlocklistService {
     return this.hasher.mac(`blocked-phone|${phone.trim()}`);
   }
 
-  /** Both hash versions a CCCD may have been stored with. */
+  /** Cả hai phiên bản mã băm mà một CCCD có thể đã được lưu. */
   private cccdHashes(cccdNumber: string): string[] {
     return [this.hasher.cccdHash(cccdNumber), this.hasher.cccdHash(cccdNumber, 1)];
   }
@@ -65,7 +65,7 @@ export class BlocklistService {
     }));
   }
 
-  /** Throws 403 if any of the given values belongs to an active block. */
+  /** Ném lỗi 403 nếu một trong các giá trị thuộc một mục chặn đang hiệu lực. */
   async assertAllowed(v: { email?: string | null; phone?: string | null; cccdNumber?: string | null }) {
     const active = { liftedAt: IsNull() };
     if (v.email && (await this.repo.exists({ where: { ...active, emailHash: this.emailHash(v.email) } }))) {

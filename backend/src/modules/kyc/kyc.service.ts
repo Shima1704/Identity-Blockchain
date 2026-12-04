@@ -30,10 +30,10 @@ import { ConfirmCCCDDto } from './kyc.dto';
 const CHALLENGE_TTL_MS = 120_000;
 const PHOTO_NAME = /^[0-9a-f-]{36}\.enc$/;
 const CHALLENGE_ACTION_COUNT = 2;
-/** A confirmed card photo can be replaced once a year (counted from the last change). */
+/** Ảnh thẻ đã xác nhận được thay mỗi năm một lần (tính từ lần đổi gần nhất). */
 const CARD_PHOTO_CHANGE_YEARS = 1;
 
-/** When the card photo may next be changed, or null if it can be changed now. */
+/** Thời điểm ảnh thẻ được đổi lần tiếp theo, hoặc null nếu đổi được ngay. */
 export function nextCardPhotoChange(identity: Pick<Identity, 'cardPhotoFilename' | 'cardPhotoUpdatedAt'>, now = new Date()): Date | null {
   if (!identity.cardPhotoFilename || !identity.cardPhotoUpdatedAt) return null;
   const next = new Date(identity.cardPhotoUpdatedAt);
@@ -47,7 +47,7 @@ function formatDate(d: Date): string {
 
 const CCCD_FIELDS = ['cccd_number', 'full_name', 'dob', 'gender', 'hometown', 'address', 'expiry'] as const;
 
-/** Printed card data the user may not change after the scan (name and residence stay editable). */
+/** Dữ liệu in trên thẻ mà người dùng không được đổi sau khi quét (họ tên và nơi thường trú vẫn sửa được). */
 const LOCKED_CCCD_FIELDS = ['cccd_number', 'dob', 'gender', 'hometown', 'expiry'] as const;
 const LOCKED_FIELD_LABEL: Record<(typeof LOCKED_CCCD_FIELDS)[number], string> = {
   cccd_number: 'số CCCD', dob: 'ngày sinh', gender: 'giới tính', hometown: 'quê quán', expiry: 'ngày hết hạn',
@@ -57,7 +57,7 @@ function normalizeField(value: string | undefined | null): string {
   return (value ?? '').trim().replace(/\s+/g, ' ');
 }
 
-/** OCR produced a usable value for this field (otherwise the user has to type it in). */
+/** OCR đọc được giá trị dùng được cho trường này (nếu không người dùng phải tự nhập). */
 export function ocrReadable(field: (typeof LOCKED_CCCD_FIELDS)[number], value: string): boolean {
   switch (field) {
     case 'cccd_number': return /^\d{12}$/.test(value);
@@ -68,7 +68,7 @@ export function ocrReadable(field: (typeof LOCKED_CCCD_FIELDS)[number], value: s
   }
 }
 
-/** Parses dd/mm/yyyy; null if the date does not exist (e.g. 31/02). */
+/** Phân tích dd/mm/yyyy; null nếu ngày không tồn tại (ví dụ 31/02). */
 function parseDate(value: string): Date | null {
   const [d, m, y] = value.split('/').map(Number);
   const date = new Date(y, m - 1, d);
@@ -78,7 +78,7 @@ function parseDate(value: string): Date | null {
 @Injectable()
 export class KycService implements OnModuleInit {
   private readonly logger = new Logger(KycService.name);
-  // Sessions are now stored in database via Identity entity
+  // Phiên KYC giờ được lưu trong database qua entity Identity
 
   constructor(
     @InjectRepository(Identity) private readonly identityRepo: Repository<Identity>,
@@ -90,8 +90,8 @@ export class KycService implements OnModuleInit {
   ) {}
 
   /**
-   * Computes the province of profiles created before provinces existed (or whose address
-   * changed), in batches, so managers see them in their province.
+   * Tính tỉnh cho các hồ sơ tạo trước khi có tỉnh (hoặc đã đổi địa chỉ),
+   * theo từng lô, để người quản lý thấy chúng trong tỉnh của mình.
    */
   async onModuleInit() {
     try {
@@ -122,7 +122,7 @@ export class KycService implements OnModuleInit {
     return { provinceCode: code, provinceSource: source };
   }
 
-  /* ── Helper: Get or create temp KYC record for session ── */
+  /* ── Hàm phụ: lấy hoặc tạo bản ghi KYC tạm cho phiên ── */
   private async getKycSession(userId: string): Promise<Identity | null> {
     let session = await this.identityRepo.findOne({ where: { userId } });
     return session;
@@ -171,7 +171,7 @@ export class KycService implements OnModuleInit {
     return this.config.get<string>('aes.secretKey') ?? 'fallback_key_32_chars_minimum!!!';
   }
 
-  /* ── Step 1: Scan CCCD ─────────────────────────────────────────────── */
+  /* ── Bước 1: Quét CCCD ─────────────────────────────────────────────── */
 
   async scanCCCD(frontFile: Express.Multer.File, userId: string) {
     if (!frontFile) throw new BadRequestException('Thiếu ảnh mặt trước CCCD');
@@ -197,10 +197,10 @@ export class KycService implements OnModuleInit {
 
     const cccdHash = this.hasher.cccdHash(aiData.cccd_number);
     
-    // Extract and persist the uploaded CCCD front image filename
+    // Lấy và lưu tên file ảnh mặt trước CCCD đã tải lên
     const frontFilename = frontFile.filename;
     
-    // Save session to database instead of RAM
+    // Lưu phiên vào database thay vì RAM
     await this.saveKycSession(userId, {
       cccdDataJson: aiData,
       cccdHash: cccdHash,
@@ -216,7 +216,7 @@ export class KycService implements OnModuleInit {
     return { success: true, message: 'Quét CCCD thành công', data: aiData, warning: null };
   }
 
-  /* ── Step 1b: User reviews and corrects the OCR result ─────────────── */
+  /* ── Bước 1b: Người dùng xem lại và sửa kết quả OCR ─────────────────── */
 
   async confirmCCCD(userId: string, dto: ConfirmCCCDDto) {
     const session = await this.getKycSession(userId);
@@ -231,11 +231,11 @@ export class KycService implements OnModuleInit {
     if (!expiry) throw new BadRequestException('Ngày hết hạn không hợp lệ');
     if (expiry < today) throw new BadRequestException('CCCD đã hết hạn');
 
-    // Compare against what OCR originally read, not against an earlier correction.
+    // So với giá trị OCR đọc lúc đầu, không so với lần sửa trước đó.
     const ocr: CCCDData = session.cccdDataJson.ocr_original ?? session.cccdDataJson;
 
-    // Fixed card data (number, birth date, sex, place of origin, expiry) is taken as read from the
-    // card and cannot be changed; only a value OCR could not read may be typed in (then reviewed).
+    // Dữ liệu cố định trên thẻ (số, ngày sinh, giới tính, quê quán, ngày hết hạn) lấy đúng như đọc từ
+    // thẻ và không đổi được; chỉ giá trị OCR không đọc được mới được tự nhập (rồi được duyệt).
     for (const f of LOCKED_CCCD_FIELDS) {
       const read = normalizeField(ocr[f]);
       if (ocrReadable(f, read) && normalizeField(dto[f]) !== read) {
@@ -276,9 +276,9 @@ export class KycService implements OnModuleInit {
   }
 
   /**
-   * Lets a verified user correct their residence. The address is part of the v3 fingerprint, so the
-   * new hash is written to the chain and a new version is kept; the edit is flagged for review like
-   * an OCR correction. Refused while the profile is flagged as tampered (it must be restored first).
+   * Cho người dùng đã xác thực sửa nơi thường trú. Địa chỉ nằm trong dấu vân tay v3, nên
+   * mã băm mới được ghi lên chuỗi và giữ một phiên bản mới; lần sửa bị đánh dấu cần duyệt giống
+   * một lần sửa OCR. Bị từ chối khi hồ sơ đang bị đánh dấu là bị sửa (phải khôi phục trước).
    */
   async updateAddress(userId: string, address: string) {
     const identity = await this.identityRepo.findOne({ where: { userId } });
@@ -297,7 +297,7 @@ export class KycService implements OnModuleInit {
     this.logger.log(`User=${userId} updated their residence address`);
   }
 
-  /** Indexed lookup by hash (current and legacy scheme) instead of decrypting every record. */
+  /** Tra cứu theo mã băm có chỉ mục (phiên bản hiện tại và cũ) thay vì giải mã mọi bản ghi. */
   private async assertCccdNotRegistered(cccdNumber: string, userId: string) {
     await this.blocklist.assertAllowed({ cccdNumber });
     const hashes = [this.hasher.cccdHash(cccdNumber), this.hasher.cccdHash(cccdNumber, 1)];
@@ -307,7 +307,7 @@ export class KycService implements OnModuleInit {
     if (taken) throw new ConflictException('CCCD này đã được đăng ký trong hệ thống');
   }
 
-  /* ── Step 2a: Liveness challenge ───────────────────────────────────── */
+  /* ── Bước 2a: Thử thách người thật ─────────────────────────────────── */
 
   async createFaceChallenge(userId: string) {
     const session = await this.getKycSession(userId);
@@ -330,7 +330,7 @@ export class KycService implements OnModuleInit {
     return { nonce: challenge.nonce, actions: challenge.actions, expires_at: new Date(challenge.expiresAt).toISOString() };
   }
 
-  /* ── Step 2: Verify face ───────────────────────────────────────────── */
+  /* ── Bước 2: Xác thực khuôn mặt ────────────────────────────────────── */
 
   async verifyFace(
     selfieFile: Express.Multer.File | undefined,
@@ -346,7 +346,7 @@ export class KycService implements OnModuleInit {
       throw new BadRequestException('Vui lòng quét CCCD trước khi xác minh khuôn mặt');
     }
 
-    // The challenge is single-use: consume it before doing any work.
+    // Thử thách chỉ dùng một lần: dùng hết nó trước khi làm bất cứ việc gì.
     const challenge = session.faceChallengeJson as FaceChallenge | null;
     await this.saveKycSession(userId, { faceChallengeJson: null });
     if (!challenge || !this.sameNonce(challenge.nonce, nonce)) {
@@ -368,8 +368,8 @@ export class KycService implements OnModuleInit {
       throw new BadRequestException('Không tìm thấy ảnh CCCD đã upload. Vui lòng quét lại CCCD.');
     }
 
-    // The raw selfie and frames stay in memory (multer memoryStorage) and are never written to disk;
-    // only a cropped portrait is kept, encrypted, as the temporary card photo (saveFacePhoto).
+    // Ảnh selfie gốc và các khung hình chỉ nằm trong bộ nhớ (multer memoryStorage) và không bao giờ ghi xuống đĩa;
+    // chỉ giữ một ảnh chân dung đã cắt, mã hoá, làm ảnh thẻ tạm (saveFacePhoto).
     const form = new FormData();
     form.append('selfie', selfieFile.buffer, { filename: 'selfie.jpg', contentType: selfieFile.mimetype });
     form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
@@ -406,8 +406,8 @@ export class KycService implements OnModuleInit {
   }
 
   /**
-   * Keeps the verified selfie, cut to a 3:4 portrait by the AI service and encrypted, as the
-   * temporary photo of the digital ID card. Optional: a failure only means the card shows initials.
+   * Giữ ảnh selfie đã xác thực, được dịch vụ AI cắt thành ảnh chân dung 3:4 và mã hoá, làm
+   * ảnh tạm của thẻ định danh số. Không bắt buộc: thất bại chỉ có nghĩa là thẻ hiện chữ cái đầu tên.
    */
   private async saveFacePhoto(session: Identity, selfie: Express.Multer.File, refPath: string) {
     try {
@@ -450,10 +450,10 @@ export class KycService implements OnModuleInit {
     }
   }
 
-  /* ── Step 3: Complete KYC ──────────────────────────────────────────── */
+  /* ── Bước 3: Hoàn tất KYC ──────────────────────────────────────────── */
 
   async completeKYC(userId: string) {
-    // Get session from database
+    // Lấy phiên từ database
     const session = await this.getKycSession(userId);
     if (!session || session.kycStep !== 'face_done' || !session.faceResultJson) {
       throw new BadRequestException('Vui lòng hoàn thành CCCD và xác minh khuôn mặt trước');
@@ -461,7 +461,7 @@ export class KycService implements OnModuleInit {
 
     const cccdData = session.cccdDataJson as CCCDData;
     const faceResult = session.faceResultJson as FaceResult;
-    // Checked again here: another account may have completed the same CCCD since the scan.
+    // Kiểm tra lại ở đây: có thể tài khoản khác đã hoàn tất cùng CCCD kể từ lúc quét.
     await this.assertCccdNotRegistered(cccdData.cccd_number, userId);
     const cccdHash = this.hasher.cccdHash(cccdData.cccd_number);
     const k = this.key;
@@ -487,7 +487,7 @@ export class KycService implements OnModuleInit {
       }
     } catch (e) { this.logger.warn(`Blockchain (non-fatal): ${e.message}`); }
 
-    // Update existing session record instead of creating new one
+    // Cập nhật bản ghi phiên hiện có thay vì tạo mới
     session.did            = did;
     session.fullNameEnc    = enc(cccdData.full_name);
     session.dobEnc         = enc(cccdData.dob);
@@ -502,7 +502,7 @@ export class KycService implements OnModuleInit {
     session.cccdHash       = cccdHash;
     session.hashVersion    = CURRENT_HASH_VERSION;
     session.kycStatus      = KycStatus.VERIFIED;
-    // Profiles the automatic checks could not fully confirm go to a manager's review queue.
+    // Hồ sơ mà kiểm tra tự động chưa xác nhận được đầy đủ sẽ vào hàng đợi duyệt của quản lý.
     const reviewReasons = [
       ...(faceResult.decision === 'REVIEW' ? ['face_review'] : []),
       ...(session.ocrEditedFields?.length ? ['ocr_edited'] : []),
@@ -514,14 +514,14 @@ export class KycService implements OnModuleInit {
     session.faceMatchScore = Math.round(faceResult.matchScore * 100) / 100;
     if (txHash)   session.txHash      = txHash;
     if (blockNum) session.blockNumber = blockNum;
-    // Clear temporary session data
+    // Xoá dữ liệu phiên tạm
     session.cccdDataJson = null;
     session.faceResultJson = null;
     session.kycStep = 'completed';
     try {
       await this.identityRepo.save(session);
     } catch (e) {
-      // Unique index on completed CCCD hashes: lost a race with another account.
+      // Chỉ mục duy nhất trên mã băm CCCD đã hoàn tất: thua cuộc đua với tài khoản khác.
       if ((e as { code?: string }).code === '23505') throw new ConflictException('CCCD này đã được đăng ký trong hệ thống');
       throw e;
     }
@@ -551,7 +551,7 @@ export class KycService implements OnModuleInit {
     return identity;
   }
 
-  /** Refuses a change of a confirmed card photo before a year has passed since the last change. */
+  /** Từ chối đổi ảnh thẻ đã xác nhận khi chưa đủ một năm kể từ lần đổi trước. */
   private assertCardPhotoChangeAllowed(identity: Identity) {
     const next = nextCardPhotoChange(identity);
     if (next) {
@@ -567,7 +567,7 @@ export class KycService implements OnModuleInit {
     }
   }
 
-  /** Decrypted JPEG of the portrait kept from the verified face scan, or null. */
+  /** JPEG đã giải mã của ảnh chân dung giữ từ lần quét khuôn mặt đã xác thực, hoặc null. */
   private async verifiedFace(identity: Identity): Promise<Buffer | null> {
     const name = identity.facePhotoFilename;
     if (!name || !PHOTO_NAME.test(name)) return null;
@@ -579,10 +579,10 @@ export class KycService implements OnModuleInit {
   }
 
   /**
-   * Step 1: the AI service checks the photo — one clear frontal face, framed like an ID photo
-   * (whole head, not too close), matching the CCCD portrait and, when the account has one, the face
-   * verified during the face scan — and returns it cropped to 3:4 with the match levels. The result
-   * is stored encrypted as "pending" and shown back to the user, who must confirm it.
+   * Bước 1: dịch vụ AI kiểm tra ảnh — một khuôn mặt rõ, nhìn thẳng, đúng khung ảnh thẻ
+   * (đủ cả đầu, không quá gần), khớp với ảnh chân dung CCCD và, nếu tài khoản có, với khuôn mặt
+   * đã xác thực lúc quét khuôn mặt — và trả về ảnh cắt 3:4 cùng mức độ khớp. Kết quả
+   * được lưu mã hoá ở trạng thái "chờ xác nhận" và hiển thị lại cho người dùng, người dùng phải xác nhận.
    */
   async uploadCardPhoto(userId: string, file: Express.Multer.File | undefined) {
     if (!file) throw new BadRequestException('Vui lòng chọn ảnh');
@@ -623,7 +623,7 @@ export class KycService implements OnModuleInit {
     };
   }
 
-  /** Step 2: the user confirms the checked photo; it replaces the previous card photo. */
+  /** Bước 2: người dùng xác nhận ảnh đã kiểm tra; nó thay ảnh thẻ trước đó. */
   async confirmCardPhoto(userId: string) {
     const identity = await this.completedIdentity(userId);
     this.assertCardPhotoChangeAllowed(identity);
@@ -632,7 +632,7 @@ export class KycService implements OnModuleInit {
       throw new BadRequestException('Không có ảnh chờ xác nhận. Vui lòng tải ảnh lên lại.');
     }
     this.removePhoto(identity.cardPhotoFilename);
-    // The face-scan portrait is kept (encrypted): it is the reference every later card photo is compared with.
+    // Ảnh chân dung lúc quét khuôn mặt được giữ (đã mã hoá): là ảnh đối chiếu cho mọi ảnh thẻ sau này.
     await this.identityRepo.update(identity.id, {
       cardPhotoFilename: pending,
       cardPhotoPendingFilename: null,
@@ -642,7 +642,7 @@ export class KycService implements OnModuleInit {
     return { message: 'Đã cập nhật ảnh thẻ' };
   }
 
-  /** Decrypted JPEG of the card photo, or of the face-verification portrait until there is one; null if neither. */
+  /** JPEG đã giải mã của ảnh thẻ, hoặc của ảnh chân dung lúc xác thực khuôn mặt khi chưa có ảnh thẻ; null nếu không có cả hai. */
   async getCardPhoto(userId: string): Promise<Buffer | null> {
     const identity = await this.identityRepo.findOne({ where: { userId } });
     const filename = identity?.cardPhotoFilename ?? identity?.facePhotoFilename;
@@ -655,7 +655,7 @@ export class KycService implements OnModuleInit {
     }
   }
 
-  /* ── Get status ─────────────────────────────────────────────────────── */
+  /* ── Lấy trạng thái ─────────────────────────────────────────────────── */
 
   async getStatus(userId: string) {
     const identity = await this.identityRepo.findOne({ where: { userId } });
@@ -673,7 +673,7 @@ export class KycService implements OnModuleInit {
     };
   }
 
-  /* ── Get profile (decrypted) ─────────────────────────────────── */
+  /* ── Lấy hồ sơ (đã giải mã) ──────────────────────────────────── */
 
   async getProfile(userId: string) {
     const identity = await this.identityRepo.findOne({ where: { userId } });
@@ -695,10 +695,10 @@ export class KycService implements OnModuleInit {
       network:      this.networkName,
       kyc_verified_at: identity.kycVerifiedAt,
       review_status: identity.reviewStatus ?? ReviewStatus.NONE,
-      // Only the outcome of a rejection is shown to the user, never internal reasons.
+      // Chỉ cho người dùng thấy kết quả bị từ chối, không bao giờ thấy lý do nội bộ.
       review_note:   identity.reviewStatus === ReviewStatus.REJECTED ? identity.reviewNote : null,
       has_card_photo: done && !!identity.cardPhotoFilename,
-      // 'card': photo the user added; 'face': temporary, from the face verification; null: initials.
+      // 'card': ảnh người dùng thêm; 'face': ảnh tạm từ lần xác thực khuôn mặt; null: chữ cái đầu tên.
       card_photo_source: !done ? null : identity.cardPhotoFilename ? 'card' : identity.facePhotoFilename ? 'face' : null,
       card_photo_updated_at: identity.cardPhotoUpdatedAt,
       card_photo_next_change_at: nextCardPhotoChange(identity),
@@ -712,7 +712,7 @@ export class KycService implements OnModuleInit {
         nationality: dec(identity.nationalityEnc),
         cccd_number: dec(identity.cccdNumberEnc),
         cccd_expiry: dec(identity.cccdExpiryEnc),
-        // Add CCCD image URLs if filenames exist
+        // Thêm URL ảnh CCCD nếu có tên file
         ...(identity.cccdFrontFilename && {
           cccd_front_url: `/kyc/cccd-images/${identity.cccdFrontFilename}`,
         }),
@@ -723,7 +723,7 @@ export class KycService implements OnModuleInit {
     };
   }
 
-  /* ── Integrity check: recompute the hash and compare with DB and chain ── */
+  /* ── Kiểm tra toàn vẹn: tính lại mã băm và so với DB và chuỗi ── */
 
   async verifyIntegrity(userId: string) {
     const identity = await this.identityRepo.findOne({ where: { userId } });
@@ -752,7 +752,7 @@ export class KycService implements OnModuleInit {
 
   private calcAge(dob: string): number | null {
     try {
-      // dob format: DD/MM/YYYY
+      // định dạng ngày sinh: DD/MM/YYYY
       const [d, m, y] = dob.split('/').map(Number);
       const birth = new Date(y, m - 1, d);
       const today = new Date();

@@ -10,21 +10,21 @@ export const ACTION_TEXT: Record<LivenessAction, { label: string; hint: string }
 
 export interface FaceMetrics {
   faceCount: number;
-  /** (nose.x - eyeMid.x) / eyeDistance on the raw camera image; > 0 when the user turns to THEIR left. */
+  /** (nose.x - eyeMid.x) / eyeDistance trên ảnh camera gốc; > 0 khi người dùng quay sang TRÁI của họ. */
   yaw: number;
-  /** mouth width / eye distance */
+  /** chiều rộng miệng / khoảng cách hai mắt */
   mouth: number;
   smile: number;
-  /** 0 = eyes open, 1 = closed (the more closed eye) */
+  /** 0 = mắt mở, 1 = nhắm (mắt nhắm nhiều hơn) */
   blink: number;
-  /** face width / frame width */
+  /** chiều rộng khuôn mặt / chiều rộng khung hình */
   size: number;
-  /** face centre offset from frame centre, as a fraction of the frame */
+  /** độ lệch tâm khuôn mặt so với tâm khung hình, theo tỉ lệ khung hình */
   offsetX: number;
   offsetY: number;
 }
 
-// Same quantities the AI service measures with YuNet landmarks, so both sides agree.
+// Cùng các đại lượng mà dịch vụ AI đo bằng điểm mốc YuNet, để hai phía thống nhất.
 const RIGHT_EYE = [33, 133];
 const LEFT_EYE = [362, 263];
 const NOSE_TIP = 1;
@@ -71,7 +71,7 @@ export function measureFace(result: FaceLandmarkerResult, width: number, height:
   };
 }
 
-/** Why the face isn't ready for the neutral capture, or null when it is. */
+/** Lý do khuôn mặt chưa sẵn sàng để chụp tư thế bình thường, hoặc null khi đã sẵn sàng. */
 export function positioningIssue(m: FaceMetrics | null): string | null {
   if (!m) return "Đưa khuôn mặt vào khung";
   if (m.faceCount > 1) return "Chỉ một người trong khung hình";
@@ -84,22 +84,22 @@ export function positioningIssue(m: FaceMetrics | null): string | null {
 }
 
 /**
- * Stricter than positioningIssue: the first, neutral frame becomes the user's (temporary) card photo,
- * so it must look like an ID photo — straight, centred, neutral, eyes open.
+ * Chặt hơn positioningIssue: khung hình đầu tiên, tư thế bình thường, trở thành ảnh thẻ (tạm) của người dùng,
+ * nên phải trông như ảnh thẻ — thẳng, ở giữa, bình thường, mắt mở.
  */
 export function portraitIssue(m: FaceMetrics | null): string | null {
   const issue = positioningIssue(m);
   if (issue || !m) return issue;
   if (Math.abs(m.offsetX) > 0.1 || Math.abs(m.offsetY) > 0.14) return "Đưa khuôn mặt vào giữa khung";
-  // Yaw: same limit as positioning (0.12): people look at the screen, slightly off the camera.
+  // Yaw: cùng giới hạn với khi căn vị trí (0.12): người dùng nhìn vào màn hình, hơi lệch camera.
   if (m.smile > 0.25) return "Giữ nét mặt tự nhiên, không cười";
   if (m.blink > 0.4) return "Mở mắt, nhìn vào camera";
   return null;
 }
 
 /**
- * The face moved away from where it was when the user started holding still (position or distance),
- * beyond landmark jitter. Compared with the start of the hold so a slow drift is caught too.
+ * Khuôn mặt đã dịch khỏi chỗ lúc người dùng bắt đầu giữ yên (vị trí hoặc khoảng cách),
+ * vượt quá độ rung của điểm mốc. So với lúc bắt đầu giữ yên để bắt được cả trôi chậm.
  */
 export function faceMoved(start: FaceMetrics | null, now: FaceMetrics | null): boolean {
   if (!start || !now) return true;

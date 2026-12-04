@@ -26,7 +26,7 @@ const RESET_COOLDOWN_MS = 60_000;
 const CONTACT_TTL_MINUTES = 30;
 const CONTACT_COOLDOWN_MS = 60_000;
 
-/** "nguyenvana@gmail.com" → "ng*******@gmail.com", for messages shown on screen. */
+/** "nguyenvana@gmail.com" → "ng*******@gmail.com", cho thông báo hiển thị trên màn hình. */
 export function maskEmail(email: string): string {
   const [local, domain] = email.split('@');
   if (!domain) return email;
@@ -34,7 +34,7 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, keep)}${'*'.repeat(Math.max(1, local.length - keep))}@${domain}`;
 }
 
-/** Same answer whether or not the email exists, so the form cannot be used to discover accounts. */
+/** Cùng một câu trả lời dù email có tồn tại hay không, để form không bị dùng để dò tài khoản. */
 const FORGOT_PASSWORD_REPLY = {
   message: 'Nếu email này đã đăng ký, chúng tôi đã gửi liên kết đặt lại mật khẩu. Vui lòng kiểm tra hộp thư (kể cả thư rác).',
 };
@@ -60,7 +60,7 @@ export class AuthService {
     private blocklist: BlocklistService,
   ) {}
 
-  /** Emails a single-use reset link. Only the SHA-256 of the token is stored. */
+  /** Gửi email link đặt lại dùng một lần. Chỉ lưu SHA-256 của token. */
   async forgotPassword(email: string) {
     const user = await this.usersService.findByEmailWithReset(email.trim());
     if (!user || !user.isActive) return FORGOT_PASSWORD_REPLY;
@@ -73,8 +73,8 @@ export class AuthService {
 
     const link = `${this.config.get<string>('frontendUrl')}/reset-password?token=${token}`;
     const name = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
-    // Not awaited: the user gets an answer immediately while the email goes out in the background.
-    // Answering only after the send would also leak, through timing, which emails exist.
+    // Không chờ: người dùng nhận câu trả lời ngay trong khi email được gửi ngầm.
+    // Chờ gửi xong mới trả lời thì cũng làm lộ, qua thời gian phản hồi, email nào tồn tại.
     this.mail.sendPasswordReset(user.email, name, link, RESET_TTL_MINUTES).catch(err =>
       this.logger.error(`Password reset email to user=${user.id} failed: ${(err as Error).message}`),
     );
@@ -87,16 +87,16 @@ export class AuthService {
       throw new BadRequestException('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.');
     }
     await this.usersService.resetPassword(user.id, password);
-    // Whoever knew the old password may hold a session: end them all.
+    // Ai biết mật khẩu cũ có thể đang giữ một phiên: kết thúc tất cả.
     await this.sessions.revokeAll('user', user.id);
     this.logger.log(`Password reset completed for user=${user.id}`);
     return { message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.' };
   }
 
   /**
-   * Creates the account and signs the user in. An existing phone/email is always a conflict:
-   * registration must never log anyone in, otherwise it becomes a password-guessing endpoint
-   * without the login lockout.
+   * Tạo tài khoản và đăng nhập cho người dùng. Số điện thoại/email đã tồn tại luôn là xung đột:
+   * đăng ký không bao giờ được đăng nhập cho ai, nếu không nó thành chỗ dò mật khẩu
+   * mà không bị khoá như đăng nhập.
    */
   async register(dto: RegisterDto) {
     if (!dto.phone && !dto.email) {
@@ -128,7 +128,7 @@ export class AuthService {
     };
   }
 
-  /** New access token for the owner of a refreshed session, if the account is still usable. */
+  /** Access token mới cho chủ của phiên vừa làm mới, nếu tài khoản vẫn dùng được. */
   async accessTokenFor(userId: string): Promise<{ access_token: string; user: ReturnType<UsersService['sanitize']> } | null> {
     const user = await this.usersService.findById(userId);
     if (!user || !user.isActive) return null;
@@ -140,12 +140,12 @@ export class AuthService {
   }
 
   /**
-   * Sign-in for citizens only. The admin account signs in exclusively at /admin/login
-   * (StaffService.login); staff usernames typed here are treated like any unknown account.
+   * Đăng nhập chỉ dành cho công dân. Tài khoản admin chỉ đăng nhập ở /admin/login
+   * (StaffService.login); tên đăng nhập nhân viên gõ ở đây được xử lý như tài khoản không tồn tại.
    */
   async login(phoneOrEmail: string, password: string) {
-    // Unknown account and wrong password get the same message and take the
-    // same bcrypt time, so the form cannot be used to find out which phones/emails are registered.
+    // Tài khoản không tồn tại và sai mật khẩu nhận cùng một thông báo và mất cùng
+    // thời gian bcrypt, để form không bị dùng để dò số điện thoại/email nào đã đăng ký.
     const user = await this.usersService.findByPhoneOrEmail(phoneOrEmail);
     if (!user || !user.isActive) {
       await this.usersService.burnPasswordCheck(password);
@@ -184,12 +184,12 @@ export class AuthService {
   }
 
   /**
-   * Self-service edit, confirmed with the current password. The residence changes at once; a new
-   * email or phone only once the emailed link is opened (confirmContactChange): the link goes to the
-   * new email when the email changes (proving it belongs to the user), otherwise to the current one.
+   * Người dùng tự sửa, xác nhận bằng mật khẩu hiện tại. Nơi thường trú đổi ngay; email
+   * hoặc số điện thoại mới chỉ đổi khi link gửi qua email được mở (confirmContactChange): link gửi tới
+   * email mới khi đổi email (chứng minh email thuộc về người dùng), nếu không thì gửi tới email hiện tại.
    */
   async updateAccount(user: User, dto: UpdateAccountDto, ip: string | null = null) {
-    // 400, not 401: the session is valid, only the confirmation is wrong (a 401 would sign the user out).
+    // 400, không phải 401: phiên vẫn hợp lệ, chỉ phần xác nhận bị sai (401 sẽ đăng xuất người dùng).
     if (!(await this.usersService.validatePassword(user, dto.currentPassword))) {
       throw new BadRequestException('Mật khẩu hiện tại không đúng');
     }
@@ -203,7 +203,7 @@ export class AuthService {
       if (dto.phone) await this.assertPhoneFree(dto.phone, user.id);
       contact.phone = dto.phone || null;
     }
-    // The account must keep a way to sign in.
+    // Tài khoản phải còn một cách để đăng nhập.
     const emailAfter = contact.email ?? user.email;
     const phoneAfter = 'phone' in contact ? contact.phone : user.phone;
     if (!emailAfter && !phoneAfter) {
@@ -228,7 +228,7 @@ export class AuthService {
       return { message: 'Đã cập nhật thông tin', user: this.usersService.sanitize(user), pending: null };
     }
 
-    // Only the latest link works.
+    // Chỉ link mới nhất còn dùng được.
     await this.contactChanges.update({ userId: user.id, confirmedAt: IsNull(), cancelledAt: IsNull() }, { cancelledAt: new Date() });
     const token = randomBytes(32).toString('hex');
     await this.contactChanges.save(this.contactChanges.create({
@@ -267,7 +267,7 @@ export class AuthService {
     };
   }
 
-  /** Applies a requested email/phone change from the emailed link, and tells the administrator. */
+  /** Áp dụng yêu cầu đổi email/số điện thoại từ link trong email, và báo cho quản trị viên. */
   async confirmContactChange(token: string, ip: string | null = null) {
     const invalid = new BadRequestException(
       'Liên kết xác nhận không hợp lệ, đã được dùng, đã bị thay bằng yêu cầu mới hơn hoặc đã hết hạn.',
@@ -279,7 +279,7 @@ export class AuthService {
 
     const contact: { email?: string; phone?: string | null } = {};
     if (req.newEmail) {
-      await this.assertEmailFree(req.newEmail, user.id);   // someone may have taken it meanwhile
+      await this.assertEmailFree(req.newEmail, user.id);   // có thể đã có người dùng nó trong lúc chờ
       contact.email = req.newEmail;
     }
     if (req.changePhone) {
@@ -287,7 +287,7 @@ export class AuthService {
       contact.phone = req.newPhone;
     }
     await this.blocklist.assertAllowed({ email: contact.email, phone: contact.phone });
-    // Single use, even if the link is opened twice at the same moment.
+    // Chỉ dùng một lần, kể cả khi link được mở hai lần cùng lúc.
     const claimed = await this.contactChanges.update({ id: req.id, confirmedAt: IsNull(), cancelledAt: IsNull() }, { confirmedAt: new Date() });
     if (!claimed.affected) throw invalid;
 
@@ -346,7 +346,7 @@ export class AuthService {
     return [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email || user.phone || 'bạn';
   }
 
-  /** Human-readable lines, e.g. "Email: a@x.vn → b@y.vn". */
+  /** Các dòng dễ đọc, ví dụ "Email: a@x.vn → b@y.vn". */
   private describe(user: User, contact: { email?: string; phone?: string | null }): string[] {
     const lines: string[] = [];
     if (contact.email !== undefined) lines.push(`Email: ${user.email || '(chưa có)'} → ${contact.email}`);

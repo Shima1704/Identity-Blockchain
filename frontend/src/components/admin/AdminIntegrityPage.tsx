@@ -120,7 +120,7 @@ export default function AdminIntegrityPage() {
           subtitle="Đối chiếu hồ sơ người dùng và nhật ký hoạt động với dấu vân tay đã ghi trên Blockchain, để phát hiện mọi chỉnh sửa không đi qua hệ thống." />
         {error && <ErrorBox>{error}</ErrorBox>}
 
-        {/* ── Profiles ─────────────────────────────────────────────────── */}
+        {/* ── Hồ sơ ─────────────────────────────────────────────────────── */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -192,7 +192,7 @@ export default function AdminIntegrityPage() {
           </div>
         </section>
 
-        {/* ── Activity log ─────────────────────────────────────────────── */}
+        {/* ── Nhật ký hoạt động ─────────────────────────────────────────── */}
         <section className="space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

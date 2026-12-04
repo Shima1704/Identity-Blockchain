@@ -9,14 +9,14 @@ import { Repository } from 'typeorm';
 import { ADMIN_SUBJECT } from '../../common/admin-credentials';
 import { StaffAccount, StaffRole } from '../../database/entities/staff-account.entity';
 
-/** The back-office account behind a request. */
+/** Tài khoản quản trị đứng sau một request. */
 export interface StaffPrincipal {
-  id: string;              // staff account id, or "admin" for the root administrator
+  id: string;              // id tài khoản nhân viên, hoặc "admin" với quản trị viên gốc
   username: string;
   fullName: string;
   role: StaffRole;
   mustChangePassword: boolean;
-  /** Provinces a manager may see and act on; null for the administrator (every province). */
+  /** Các tỉnh người quản lý được xem và thao tác; null với quản trị viên (mọi tỉnh). */
   provinces: string[] | null;
 }
 
@@ -31,10 +31,10 @@ export interface StaffTokenPayload {
 const ROLES_KEY = 'staff_roles';
 const PASSWORD_CHANGE_KEY = 'staff_allow_password_change';
 
-/** Roles allowed on a route; without it, every staff role is allowed. */
+/** Các vai trò được phép trên một route; không có thì mọi vai trò nhân viên đều được. */
 export const StaffRoles = (...roles: StaffRole[]) => SetMetadata(ROLES_KEY, roles);
 
-/** Routes still reachable while the account must change its temporary password. */
+/** Các route vẫn vào được khi tài khoản phải đổi mật khẩu tạm. */
 export const AllowDuringPasswordChange = () => SetMetadata(PASSWORD_CHANGE_KEY, true);
 
 export const CurrentStaff = createParamDecorator(
@@ -44,8 +44,8 @@ export const CurrentStaff = createParamDecorator(
 export const ROOT_ADMIN_NAME = 'Quản trị viên';
 
 /**
- * Accepts only tokens issued by the back-office login. Manager accounts are re-read on every
- * request, so disabling an account or changing its password ends its sessions immediately.
+ * Chỉ nhận token do trang đăng nhập quản trị cấp. Tài khoản quản lý được đọc lại ở mỗi
+ * request, nên vô hiệu hoá tài khoản hay đổi mật khẩu sẽ kết thúc các phiên của nó ngay lập tức.
  */
 @Injectable()
 export class StaffGuard implements CanActivate {
@@ -89,14 +89,14 @@ export class StaffGuard implements CanActivate {
     }
     const staff = await this.staffRepo.findOne({ where: { id: payload.sub } });
     const issuedAt = (payload.iat ?? 0) * 1000;
-    // 1 s of slack: iat has second precision.
+    // Nới 1 giây: iat chỉ chính xác đến giây.
     if (!staff || !staff.isActive || issuedAt < staff.passwordChangedAt.getTime() - 1000) {
       throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực, vui lòng đăng nhập lại');
     }
     return {
       id: staff.id, username: staff.username, fullName: staff.fullName,
       role: StaffRole.MANAGER, mustChangePassword: staff.mustChangePassword,
-      // Read on every request: a change of assignment applies immediately.
+      // Đọc ở mỗi request: thay đổi phân công có hiệu lực ngay.
       provinces: staff.provinceCodes ?? [],
     };
   }

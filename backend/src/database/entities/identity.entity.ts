@@ -13,10 +13,10 @@ export enum KycStatus {
   EXPIRED    = 'expired',
 }
 
-/** Manual review by a manager, for profiles the automatic checks could not fully confirm. */
+/** Quản lý duyệt thủ công, cho hồ sơ mà kiểm tra tự động chưa xác nhận được đầy đủ. */
 export enum ReviewStatus {
-  NONE     = 'none',      // nothing to review
-  PENDING  = 'pending',   // waiting for a manager
+  NONE     = 'none',      // không có gì cần duyệt
+  PENDING  = 'pending',   // đang chờ quản lý
   APPROVED = 'approved',
   REJECTED = 'rejected',
 }
@@ -27,7 +27,7 @@ export enum DidStatus {
   SUSPENDED = 'suspended',
 }
 
-/** Outcome of the last integrity check (stored as jsonb). */
+/** Kết quả của lần kiểm tra toàn vẹn gần nhất (lưu dạng jsonb). */
 export interface IntegrityDetail {
   dbMatch: boolean;
   chain: string;
@@ -38,7 +38,7 @@ export interface IntegrityDetail {
 }
 
 @Entity('identities')
-// One verified identity per CCCD, enforced by the database even under concurrent completions.
+// Mỗi CCCD chỉ có một danh tính đã xác thực, do database bảo đảm kể cả khi hoàn tất đồng thời.
 @Index('uq_identities_cccd_hash_completed', ['cccdHash'], { unique: true, where: "kyc_step = 'completed'" })
 @Index('idx_identities_user', ['userId'])
 @Index('idx_identities_review', ['reviewStatus', 'kycVerifiedAt'])
@@ -54,14 +54,14 @@ export class Identity {
   @Column({ name: 'user_id' })
   userId: string;
 
-  // ── Blockchain ─────────────────────────────
+  // ── Blockchain ────────────────────────────
   @Column({ unique: true })
   did: string;
 
   @Column({ name: 'did_status', type: 'varchar', default: DidStatus.ACTIVE })
   didStatus: DidStatus;
 
-  // ── Encrypted personal data (AES-256) ──────
+  // ── Dữ liệu cá nhân đã mã hoá (AES-256) ───
   @Column({ name: 'full_name_enc', type: 'text' })
   fullNameEnc: string;
 
@@ -92,11 +92,11 @@ export class Identity {
   @Column({ name: 'cccd_issued_by_enc', type: 'text', nullable: true })
   cccdIssuedByEnc: string;
 
-  // ── Integrity hash ─────────────────────────
+  // ── Mã băm toàn vẹn ──────────────────────
   @Column({ name: 'data_hash' })
   dataHash: string;
 
-  // ── KYC ────────────────────────────────────
+  // ── KYC ───────────────────────────────────
   @Column({ name: 'kyc_status', type: 'varchar', default: KycStatus.PENDING })
   kycStatus: KycStatus;
 
@@ -109,21 +109,21 @@ export class Identity {
   @Column({ name: 'face_match_score', type: 'decimal', precision: 5, scale: 2, nullable: true })
   faceMatchScore: number;
 
-  // ── KYC Session data (temporary, for session persistence) ──
+  // ── Dữ liệu phiên KYC (tạm thời, để giữ phiên) ──
   @Column({ name: 'cccd_data_json', type: 'jsonb', nullable: true })
   cccdDataJson: any;
 
   @Column({ name: 'cccd_hash', type: 'text', nullable: true })
   cccdHash: string;
 
-  /** How cccdHash/dataHash were computed (see common/anchor-hash.ts): 1 = SHA-256, 2 = HMAC-SHA256. */
+  /** Cách tính cccdHash/dataHash (xem common/anchor-hash.ts): 1 = SHA-256, 2 = HMAC-SHA256. */
   @Column({ name: 'hash_version', type: 'smallint', default: 1 })
   hashVersion: number;
 
   @Column({ name: 'face_result_json', type: 'jsonb', nullable: true })
   faceResultJson: any;
 
-  /** CCCD fields the user corrected by hand after OCR (kept for audit). */
+  /** Các trường CCCD người dùng tự sửa tay sau OCR (giữ lại để kiểm tra). */
   @Column({ name: 'ocr_edited_fields', type: 'jsonb', nullable: true })
   ocrEditedFields: string[] | null;
 
@@ -133,7 +133,7 @@ export class Identity {
   @Column({ name: 'kyc_step', type: 'varchar', default: 'not_started' })
   kycStep: string;
 
-  // ── CCCD Image filenames ───────────────────
+  // ── Tên file ảnh CCCD ─────────────────────
   @Column({ name: 'cccd_front_filename', type: 'text', nullable: true })
   cccdFrontFilename: string;
 
@@ -144,7 +144,7 @@ export class Identity {
   @Column({ name: 'card_photo_filename', type: 'text', nullable: true })
   cardPhotoFilename: string | null;
 
-  /** Uploaded and checked, waiting for the user to confirm it. */
+  /** Đã tải lên và kiểm tra, đang chờ người dùng xác nhận. */
   @Column({ name: 'card_photo_pending_filename', type: 'text', nullable: true })
   cardPhotoPendingFilename: string | null;
 
@@ -152,38 +152,38 @@ export class Identity {
   cardPhotoUpdatedAt: Date | null;
 
   /**
-   * Portrait cut (3:4) from the selfie of the face verification, AES-encrypted in uploads/photos.
-   * Shown on the card until the user adds a card photo.
+   * Ảnh chân dung cắt (3:4) từ ảnh selfie lúc xác thực khuôn mặt, mã hoá AES trong uploads/photos.
+   * Hiển thị trên thẻ cho đến khi người dùng thêm ảnh thẻ.
    */
   @Column({ name: 'face_photo_filename', type: 'text', nullable: true })
   facePhotoFilename: string | null;
 
-  // ── Province (managers are assigned by province) ──
-  /** 3-digit CCCD province code (common/provinces.ts), kept in clear so lists can be scoped by province. */
+  // ── Tỉnh (người quản lý được phân công theo tỉnh) ──
+  /** Mã tỉnh 3 chữ số của CCCD (common/provinces.ts), lưu dạng rõ để lọc danh sách theo tỉnh. */
   @Column({ name: 'province_code', type: 'varchar', length: 3, nullable: true })
   provinceCode: string | null;
 
-  /** Where provinceCode came from: "address" (residence), "cccd" (birth registration), "none"; null = not computed yet. */
+  /** Nguồn của provinceCode: "address" (nơi thường trú), "cccd" (nơi đăng ký khai sinh), "none"; null = chưa tính. */
   @Column({ name: 'province_source', type: 'varchar', length: 10, nullable: true })
   provinceSource: string | null;
 
-  // ── Integrity monitoring (IntegrityService) ──
-  /** ok, tampered, not_anchored, chain_missing, unavailable; null = never checked. */
+  // ── Giám sát toàn vẹn (IntegrityService) ──
+  /** ok, tampered, not_anchored, chain_missing, unavailable; null = chưa kiểm tra lần nào. */
   @Column({ name: 'integrity_status', type: 'varchar', length: 20, nullable: true })
   integrityStatus: string | null;
 
   @Column({ name: 'integrity_checked_at', type: 'timestamptz', nullable: true })
   integrityCheckedAt: Date | null;
 
-  /** Result of the last check (which comparisons failed); never contains personal data. */
+  /** Kết quả lần kiểm tra gần nhất (những phép so sánh nào thất bại); không bao giờ chứa dữ liệu cá nhân. */
   @Column({ name: 'integrity_detail', type: 'jsonb', nullable: true })
   integrityDetail: IntegrityDetail | null;
 
-  // ── Manual review ──────────────────────────
+  // ── Duyệt thủ công ────────────────────────
   @Column({ name: 'review_status', type: 'varchar', length: 20, default: ReviewStatus.NONE })
   reviewStatus: ReviewStatus;
 
-  /** Why the profile needs review: "face_review" (face similarity in the REVIEW band), "ocr_edited". */
+  /** Lý do hồ sơ cần duyệt: "face_review" (độ tương đồng khuôn mặt trong vùng REVIEW), "ocr_edited". */
   @Column({ name: 'review_reasons', type: 'jsonb', nullable: true })
   reviewReasons: string[] | null;
 
@@ -196,7 +196,7 @@ export class Identity {
   @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
   reviewedAt: Date | null;
 
-  // ── Blockchain tx ──────────────────────────
+  // ── Giao dịch Blockchain ──────────────────
   @Column({ name: 'tx_hash', nullable: true })
   txHash: string;
 

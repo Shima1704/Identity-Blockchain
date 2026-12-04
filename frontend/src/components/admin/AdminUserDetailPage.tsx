@@ -45,7 +45,7 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [adminPassword, setAdminPassword] = useState('');
   const [allowReRegister, setAllowReRegister] = useState<boolean | null>(null);
-  // Object URL of the card photo; staff see the VNChain digital ID card, never the real CCCD image.
+  // Object URL của ảnh thẻ; nhân viên xem thẻ định danh số VNChain, không bao giờ xem ảnh CCCD thật.
   const [photo, setPhoto] = useState<string | null>(null);
 
   const load = useCallback(() => {

@@ -24,10 +24,10 @@ import { MailService } from '../../common/mail.service';
 import { Paginated, paginate } from './pagination';
 import { StaffPrincipal } from './staff-auth';
 
-/** Encrypted card photos (written by KycService); staff see the VNChain card, never the citizen's CCCD image. */
+/** Ảnh thẻ đã mã hoá (do KycService ghi); nhân viên xem thẻ VNChain, không bao giờ xem ảnh CCCD của công dân. */
 const photoDir = () => uploadsDir('photos');
 const PHOTO_NAME = /^[0-9a-f-]{36}\.enc$/;
-/** Names the application gives stored files (uuid + extension): nothing else is ever deleted. */
+/** Tên mà ứng dụng đặt cho file đã lưu (uuid + phần mở rộng): ngoài ra không xoá file nào khác. */
 const SAFE_FILE = /^[0-9a-f-]{36}\.(enc|jpe?g|png)$/i;
 const OUT_OF_SCOPE = 'Người dùng này không thuộc tỉnh/thành bạn phụ trách';
 
@@ -74,14 +74,14 @@ export class AdminService {
     return (this.hasher ??= AnchorHasher.fromConfig(this.config.get<string>('anchorHashKey'), this.aesKey));
   }
 
-  /* ── Province scope ──────────────────────────────────────────────────── */
+  /* ── Phạm vi tỉnh ────────────────────────────────────────────────────── */
 
-  /** null: every province (administrator); otherwise the manager's provinces (possibly none). */
+  /** null: mọi tỉnh (quản trị viên); nếu không thì các tỉnh của người quản lý (có thể không có tỉnh nào). */
   private scope(staff: StaffPrincipal): string[] | null {
     return staff.role === StaffRole.ADMIN ? null : staff.provinces ?? [];
   }
 
-  /** Restricts a query joined on identities as "i" to the staff member's provinces. */
+  /** Giới hạn một truy vấn có join identities với bí danh "i" vào các tỉnh của nhân viên. */
   private applyScope<T extends object>(qb: SelectQueryBuilder<T>, staff: StaffPrincipal) {
     const scope = this.scope(staff);
     if (scope === null) return;
@@ -96,7 +96,7 @@ export class AdminService {
     }
   }
 
-  /** Loads a user and their identity, refusing users outside the staff member's provinces. */
+  /** Nạp một người dùng và hồ sơ định danh, từ chối người dùng ngoài các tỉnh của nhân viên. */
   private async load(staff: StaffPrincipal, userId: string) {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('Người dùng không tồn tại');
@@ -105,7 +105,7 @@ export class AdminService {
     return { user, identity };
   }
 
-  /* ── Dashboard ───────────────────────────────────────────────────────── */
+  /* ── Bảng điều khiển ─────────────────────────────────────────────────── */
 
   async getDashboard(staff: StaffPrincipal) {
     const qb = this.userRepo.createQueryBuilder('u').leftJoin(Identity, 'i', 'i.user_id = u.id')
@@ -123,7 +123,7 @@ export class AdminService {
       total_users: n('total'),
       active_users: n('active'),
       kyc_verified: n('verified'),
-      // Everyone who has not finished KYC yet, including users who have not started it.
+      // Tất cả người chưa hoàn tất KYC, kể cả người chưa bắt đầu.
       kyc_pending: Math.max(0, n('total') - n('verified') - n('rejected')),
       kyc_rejected: n('rejected'),
       review_pending: n('review'),
@@ -133,7 +133,7 @@ export class AdminService {
     };
   }
 
-  /** Per-province counts (all 63 for the administrator, the manager's own otherwise). */
+  /** Số liệu theo tỉnh (cả 63 tỉnh với quản trị viên, các tỉnh của mình với quản lý). */
   async provinceStats(staff: StaffPrincipal) {
     const qb = this.identityRepo.createQueryBuilder('i')
       .select('i.province_code', 'code')
@@ -152,13 +152,13 @@ export class AdminService {
       reviewPending: Number(byCode.get(p.code)?.review ?? 0),
     }));
     if (scope !== null) return { items, unknown: null };
-    // Accounts no manager can see: no identity yet, or a province that could not be determined.
+    // Tài khoản mà không quản lý nào thấy được: chưa có hồ sơ định danh, hoặc không xác định được tỉnh.
     const unknown = await this.userRepo.createQueryBuilder('u').leftJoin(Identity, 'i', 'i.user_id = u.id')
       .where('i.province_code IS NULL').getCount();
     return { items, unknown };
   }
 
-  /* ── Users: server-side search, filters, sorting and paging ───────────── */
+  /* ── Người dùng: tìm kiếm, lọc, sắp xếp và phân trang phía máy chủ ───── */
 
   async listUsers(staff: StaffPrincipal, q: UserListQueryDto): Promise<Paginated<UserRow>> {
     const qb = this.userRepo.createQueryBuilder('u')
@@ -199,7 +199,7 @@ export class AdminService {
       case 'oldest':     qb.orderBy('u.created_at', 'ASC'); break;
       case 'last_login': qb.orderBy('u.last_login_at', 'DESC', 'NULLS LAST'); break;
       case 'name':       qb.orderBy('u.first_name', 'ASC', 'NULLS LAST').addOrderBy('u.last_name', 'ASC'); break;
-      // The review queue is worked oldest first.
+      // Hàng đợi duyệt được xử lý từ cũ nhất.
       default:           q.review === 'pending'
         ? qb.orderBy('i.kyc_verified_at', 'ASC')
         : qb.orderBy('u.created_at', 'DESC');
@@ -209,9 +209,9 @@ export class AdminService {
   }
 
   /**
-   * Personal data is encrypted, so it cannot be searched with LIKE. A 12-digit query is matched
-   * against the keyed CCCD hash instead (current and legacy scheme); names, emails and phones
-   * come from the account itself.
+   * Dữ liệu cá nhân được mã hoá nên không tìm bằng LIKE được. Chuỗi 12 chữ số được so
+   * với mã băm CCCD có khoá (cả phiên bản hiện tại và cũ); họ tên, email và số điện thoại
+   * lấy từ chính tài khoản.
    */
   private applySearch<T extends object>(qb: SelectQueryBuilder<T>, search: string | undefined, staff: StaffPrincipal) {
     if (!search) return;
@@ -220,7 +220,7 @@ export class AdminService {
         hashes: [this.anchorHasher.cccdHash(search), this.anchorHasher.cccdHash(search, 1)],
       });
     } else if (/^did:vnchain:/i.test(search)) {
-      // Only the administrator may look people up by DID: it is what links a real person to the chain.
+      // Chỉ quản trị viên được tra người theo DID: đó là thứ nối một người thật với chuỗi.
       if (staff.role !== StaffRole.ADMIN) qb.andWhere('1 = 0');
       else qb.andWhere('i.did = :did', { did: search.toLowerCase() });
     } else if (/^[+\d][\d\s.\-()]*$/.test(search)) {
@@ -232,7 +232,7 @@ export class AdminService {
     }
   }
 
-  /* ── One user ────────────────────────────────────────────────────────── */
+  /* ── Một người dùng ──────────────────────────────────────────────────── */
 
   async getUser(staff: StaffPrincipal, userId: string, ip: string | null) {
     const { user, identity } = await this.load(staff, userId);
@@ -256,8 +256,8 @@ export class AdminService {
       identity: identity ? {
         kycStep: identity.kycStep,
         kycStatus: identity.kycStatus,
-        // Managers do not need the full DID / transaction hash for their work (least privilege):
-        // the back office is the only place that links an anonymous on-chain DID to a real person.
+        // Người quản lý không cần DID / mã giao dịch đầy đủ cho công việc (quyền tối thiểu):
+        // trang quản trị là nơi duy nhất nối một DID ẩn danh trên chuỗi với một người thật.
         did: completed ? this.reveal(staff, identity.did) : null,
         kycScore: identity.kycScore != null ? Number(identity.kycScore) : null,
         faceMatchScore: identity.faceMatchScore != null ? Number(identity.faceMatchScore) : null,
@@ -297,8 +297,8 @@ export class AdminService {
   }
 
   /**
-   * Portrait printed on the user's VNChain digital ID card (decrypted JPEG). Staff see this card,
-   * not the photo of the citizen's real CCCD.
+   * Ảnh chân dung in trên thẻ định danh số VNChain của người dùng (JPEG đã giải mã). Nhân viên xem thẻ này,
+   * không xem ảnh CCCD thật của công dân.
    */
   async getCardPhoto(staff: StaffPrincipal, userId: string): Promise<Buffer> {
     const { identity } = await this.load(staff, userId);
@@ -312,7 +312,7 @@ export class AdminService {
     }
   }
 
-  /* ── Actions ─────────────────────────────────────────────────────────── */
+  /* ── Thao tác ────────────────────────────────────────────────────────── */
 
   async review(staff: StaffPrincipal, userId: string, dto: ReviewDecisionDto, ip: string | null) {
     const { user, identity } = await this.load(staff, userId);
@@ -339,7 +339,7 @@ export class AdminService {
     });
     await this.identityRepo.save(identity);
 
-    // Mirror the decision on-chain so third parties checking isKYCVerified(did) see it too.
+    // Ghi quyết định lên chuỗi để bên thứ ba kiểm tra isKYCVerified(did) cũng thấy.
     let chain: Record<string, unknown> = { status: 'not_anchored' };
     if (identity.txHash) {
       try {
@@ -361,7 +361,7 @@ export class AdminService {
     if (user.isActive === active) return { message: 'Không có thay đổi', isActive: active };
     if (!active && (!reason || reason.length < 5)) throw new BadRequestException('Vui lòng nhập lý do vô hiệu hoá (ít nhất 5 ký tự)');
     await this.userRepo.update(user.id, { isActive: active });
-    if (!active) await this.sessions.revokeAll('user', user.id);   // signed out everywhere at once
+    if (!active) await this.sessions.revokeAll('user', user.id);   // đăng xuất ở mọi nơi cùng lúc
     await this.audit.log(staff, active ? AuditAction.USER_ENABLED : AuditAction.USER_DISABLED, this.target(user),
       reason ? { reason } : null, ip);
     return { message: active ? 'Đã kích hoạt lại tài khoản' : 'Đã vô hiệu hoá tài khoản', isActive: active };
@@ -374,13 +374,13 @@ export class AdminService {
     return { message: 'Đã mở khoá đăng nhập' };
   }
 
-  /* ── Deleting an account ─────────────────────────────────────────────── */
+  /* ── Xoá tài khoản ───────────────────────────────────────────────────── */
 
   /**
-   * Deletes a user account and everything stored about it: the account, the identity profile and
-   * its encrypted history, and every file (CCCD images, face-scan portrait, card photos). What stays:
-   * the on-chain record (keyed hashes only, a blockchain cannot be edited) and the activity log, where
-   * the account now appears only as a masked label.
+   * Xoá tài khoản người dùng và mọi thứ lưu về họ: tài khoản, hồ sơ định danh và
+   * lịch sử đã mã hoá của nó, và mọi file (ảnh CCCD, ảnh chân dung lúc quét khuôn mặt, ảnh thẻ). Những gì còn lại:
+   * bản ghi trên chuỗi (chỉ có mã băm có khoá, Blockchain không sửa được) và nhật ký hoạt động, nơi
+   * tài khoản giờ chỉ xuất hiện dưới dạng nhãn đã che.
    */
   async deleteUser(staff: StaffPrincipal, userId: string, reason: string, allowReRegister: boolean, ip: string | null) {
     const { user, identity } = await this.load(staff, userId);
@@ -392,8 +392,8 @@ export class AdminService {
       ['cccd', identity.cccdBackFilename],
     ] : [];
 
-    // Revoke the DID on the chain first: otherwise the CCCD stays registered there and the same
-    // citizen could never complete identity verification again (CCCDAlreadyRegistered).
+    // Thu hồi DID trên chuỗi trước: nếu không, CCCD vẫn đăng ký ở đó và chính
+    // công dân đó không bao giờ hoàn tất xác thực danh tính lại được (CCCDAlreadyRegistered).
     const chainRevoke = identity?.did ? await this.revokeOnChain(identity.did, !!identity.txHash) : null;
 
     await this.userRepo.manager.transaction(async m => {
@@ -445,7 +445,7 @@ export class AdminService {
     return { message: `Đã xoá tài khoản và toàn bộ dữ liệu của người dùng.${block}${notice}`, files: removed, emailed };
   }
 
-  /* ── Blocked accounts ───────────────────────────────────────────────── */
+  /* ── Tài khoản bị chặn ───────────────────────────────────────────────── */
 
   listBlocked(includeLifted: boolean) {
     return this.blocklist.list(includeLifted);
@@ -458,8 +458,8 @@ export class AdminService {
   }
 
   /**
-   * Revokes a DID on the chain (frees its CCCD). Returns the transaction hash, or a word saying why
-   * nothing was sent. Refuses the deletion when the DID is on the chain but cannot be revoked now.
+   * Thu hồi một DID trên chuỗi (giải phóng CCCD của nó). Trả về mã giao dịch, hoặc một từ cho biết vì sao
+   * không gửi gì. Từ chối việc xoá khi DID có trên chuỗi nhưng hiện không thu hồi được.
    */
   private async revokeOnChain(did: string, anchored: boolean): Promise<string> {
     if (!this.blockchain.isAvailable) {
@@ -468,7 +468,7 @@ export class AdminService {
     }
     const record = await this.blockchain.getRecord(did);
     if (!record) return 'not_on_chain';
-    if (record.didStatus !== 1 && record.didStatus !== 3) return 'already_revoked';   // 1 Active, 3 Suspended
+    if (record.didStatus !== 1 && record.didStatus !== 3) return 'already_revoked';   // 1 Active (hoạt động), 3 Suspended (tạm khoá)
     try {
       const tx = await this.blockchain.revokeIdentity(did, 'ACCOUNT_DELETED');
       return tx?.txHash ?? 'not_on_chain';
@@ -477,7 +477,7 @@ export class AdminService {
     }
   }
 
-  /* ── Data integrity ──────────────────────────────────────────────────── */
+  /* ── Toàn vẹn dữ liệu ────────────────────────────────────────────────── */
 
   private async completedIdentity(staff: StaffPrincipal, userId: string) {
     const { user, identity } = await this.load(staff, userId);
@@ -485,13 +485,13 @@ export class AdminService {
     return { user, identity };
   }
 
-  /** Compares one profile with the blockchain now (admin, or a manager of its province). */
+  /** So sánh một hồ sơ với Blockchain ngay bây giờ (admin, hoặc quản lý của tỉnh đó). */
   async checkIntegrity(staff: StaffPrincipal, userId: string) {
     const { identity } = await this.completedIdentity(staff, userId);
     return this.integrity.check(identity);
   }
 
-  /** Puts back the version that matches the blockchain (administrator; password checked by the caller). */
+  /** Đưa lại phiên bản khớp với Blockchain (quản trị viên; nơi gọi đã kiểm tra mật khẩu). */
   async restoreIntegrity(staff: StaffPrincipal, userId: string, ip: string | null) {
     const { identity } = await this.completedIdentity(staff, userId);
     const { changed, result } = await this.integrity.restore(identity, staff, ip);
@@ -501,7 +501,7 @@ export class AdminService {
     };
   }
 
-  /** Writes a profile that is not on the blockchain (yet / any more). */
+  /** Ghi một hồ sơ chưa (hoặc không còn) có trên Blockchain. */
   async anchorIdentity(staff: StaffPrincipal, userId: string, ip: string | null) {
     const { identity } = await this.completedIdentity(staff, userId);
     const r = await this.integrity.anchor(identity, staff, ip);
@@ -521,7 +521,7 @@ export class AdminService {
     return this.integrity.scanAll();
   }
 
-  /** Profiles that need attention: tampered first, then those missing from the chain. */
+  /** Các hồ sơ cần chú ý: bị sửa trước, rồi đến hồ sơ thiếu trên chuỗi. */
   async integrityIssues(q: IntegrityIssuesQueryDto) {
     const statuses = q.status && q.status !== 'all' ? [q.status] : ['tampered', 'not_anchored', 'chain_missing'];
     const qb = this.identityRepo.createQueryBuilder('i')
@@ -539,7 +539,7 @@ export class AdminService {
     return paginate(items, total, q.page, q.limit);
   }
 
-  /* ── Blockchain records ──────────────────────────────────────────────── */
+  /* ── Bản ghi Blockchain ──────────────────────────────────────────────── */
 
   async listBlockchain(staff: StaffPrincipal, q: ProvinceQueryDto) {
     const qb = this.identityRepo.createQueryBuilder('i')
@@ -567,9 +567,9 @@ export class AdminService {
     return paginate(items.map(r => ({ ...r, blockNumber: r.blockNumber ? Number(r.blockNumber) : null })), total, q.page, q.limit);
   }
 
-  /* ── Helpers ─────────────────────────────────────────────────────────── */
+  /* ── Hàm phụ trợ ─────────────────────────────────────────────────────── */
 
-  /** Full value for the administrator, shortened (e.g. "did:vnchain:0x9738…131ac") for managers. */
+  /** Giá trị đầy đủ cho quản trị viên, rút gọn (ví dụ "did:vnchain:0x9738…131ac") cho quản lý. */
   private reveal(staff: StaffPrincipal, value: string | null | undefined): string | null {
     if (!value) return null;
     if (staff.role === StaffRole.ADMIN) return value;
@@ -590,7 +590,7 @@ export class AdminService {
   }
 }
 
-/** "do***@gmail.com" / "09******75": what the activity log keeps of a deleted account. */
+/** "do***@gmail.com" / "09******75": những gì nhật ký hoạt động giữ lại về một tài khoản đã xoá. */
 export function maskContact(value: string): string {
   if (!value) return '(đã xoá)';
   const at = value.indexOf('@');
@@ -598,7 +598,7 @@ export function maskContact(value: string): string {
   return value.length > 4 ? `${value.slice(0, 2)}${'*'.repeat(value.length - 4)}${value.slice(-2)}` : '***';
 }
 
-/** Keeps the prefix and the first/last characters of an identifier. */
+/** Giữ phần tiền tố và các ký tự đầu/cuối của một mã định danh. */
 export function shorten(value: string): string {
   const m = /^(did:vnchain:)?(0x)?(.*)$/i.exec(value)!;
   const prefix = (m[1] ?? '') + (m[2] ?? '');

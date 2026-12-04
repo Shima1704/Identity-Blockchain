@@ -1,4 +1,4 @@
-// Upgrades only the IdentityRegistry proxy to the current code (storage is kept). Run with the ADMIN key:
+// Chỉ nâng cấp proxy IdentityRegistry lên code hiện tại (giữ nguyên dữ liệu lưu trữ). Chạy bằng khoá ADMIN:
 //   npx hardhat run scripts/upgrade-identity.js --network <network>
 const fs = require("fs");
 const path = require("path");
@@ -10,7 +10,7 @@ async function main() {
   const { identityRegistry: proxy } = JSON.parse(fs.readFileSync(file, "utf8"));
   const before = await upgrades.erc1967.getImplementationAddress(proxy);
   const oldVersion = await (await ethers.getContractAt("IdentityRegistry", proxy)).version();
-  // Always deploy the current code: the plugin's manifest can map new code to an old implementation.
+  // Luôn triển khai code hiện tại: file manifest của plugin có thể ánh xạ code mới sang bản cài đặt cũ.
   const upgraded = await upgrades.upgradeProxy(proxy, await ethers.getContractFactory("IdentityRegistry"),
     { kind: "uups", redeployImplementation: "always" });
   await upgraded.waitForDeployment();

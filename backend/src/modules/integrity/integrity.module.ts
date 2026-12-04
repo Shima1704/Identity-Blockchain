@@ -10,7 +10,7 @@ import { AuditService } from './audit.service';
 import { IntegrityScheduler } from './integrity.scheduler';
 import { IntegrityService } from './integrity.service';
 
-/** Tamper detection: profile fingerprints, version history, and the hash-chained activity log. */
+/** Phát hiện sửa trái phép: dấu vân tay hồ sơ, lịch sử phiên bản, và nhật ký hoạt động dạng chuỗi mã băm. */
 @Module({
   imports: [
     TypeOrmModule.forFeature([Identity, IdentityVersion, AuditLog, AuditAnchor, StaffNotification]),

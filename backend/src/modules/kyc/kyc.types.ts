@@ -39,7 +39,7 @@ export interface AiFaceVerifyResponse {
 export interface AiMatchInfo {
   similarity: number;
   decision:   'MATCH' | 'REVIEW' | 'REJECT';
-  /** Display scale: 50 = rejection threshold, 75 = MATCH threshold, 100 = near-identical. */
+  /** Thang hiển thị: 50 = ngưỡng từ chối, 75 = ngưỡng MATCH, 100 = gần như giống hệt. */
   percent:    number;
 }
 
@@ -49,7 +49,7 @@ export interface AiPortraitResponse {
   decision:          'MATCH' | 'REVIEW' | 'REJECT';
   similarity:        number;
   portrait_jpeg_b64: string | null;
-  /** cccd: vs the CCCD portrait; live: vs the portrait of the verified face scan (null when not available). */
+  /** cccd: so với ảnh chân dung CCCD; live: so với ảnh chân dung của lần quét khuôn mặt đã xác thực (null khi không có). */
   match?:            { cccd: AiMatchInfo | null; live: AiMatchInfo | null };
 }
 
@@ -78,7 +78,7 @@ export interface KYCProfileResponse {
     nationality: string;
     cccd_number: string;
     cccd_expiry: string;
-    cccd_front_url?: string;   // URL or path to front image
-    cccd_back_url?: string;    // URL or path to back image
+    cccd_front_url?: string;   // URL hoặc đường dẫn ảnh mặt trước
+    cccd_back_url?: string;    // URL hoặc đường dẫn ảnh mặt sau
   };
 }

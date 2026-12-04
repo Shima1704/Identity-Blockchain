@@ -43,7 +43,7 @@ describe("DataAccessControl", () => {
     expect(verifiers).to.deep.equal([]);
     await expect(op.revokeAccess(SUBJECT, BANK)).to.be.revertedWithCustomError(acl, "PolicyNotActive");
 
-    // Re-granting does not list the verifier twice.
+    // Cấp lại quyền không liệt kê bên xác minh hai lần.
     await op.grantAccess(SUBJECT, BANK, mask(Field.Gender), "kyc", 0);
     [verifiers] = await acl.getActiveVerifiers(SUBJECT);
     expect(verifiers).to.deep.equal([BANK]);

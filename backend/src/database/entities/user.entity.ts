@@ -51,7 +51,7 @@ export class User {
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
   lastLoginAt: Date;
 
-  // ── Password reset (SHA-256 of the emailed token; never selected by default) ──
+  // ── Đặt lại mật khẩu (SHA-256 của token gửi qua email; mặc định không bao giờ được select) ──
   @Column({ name: 'password_reset_hash', type: 'varchar', length: 64, nullable: true, select: false })
   passwordResetHash: string | null;
 

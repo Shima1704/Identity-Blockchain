@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { BlockchainService, ChainRevertError } from './blockchain.service';
 
-/** A BlockchainService wired to a fake contract and nonce manager (no network). */
+/** BlockchainService nối với hợp đồng và bộ quản lý nonce giả (không dùng mạng). */
 function setup(registerDID: jest.Mock) {
   const service = new BlockchainService({ get: () => undefined } as any);
   const iface = new ethers.Interface(['error CCCDAlreadyRegistered()']);
@@ -48,7 +48,7 @@ describe('BlockchainService writes', () => {
     const a = service.registerIdentity('did:a', HASH, HASH, 1).catch(() => 'failed');
     const b = service.registerIdentity('did:b', HASH, HASH, 1);
     await new Promise(r => setTimeout(r, 10));
-    expect(order).toEqual(['start did:a']);   // b waits for a's send
+    expect(order).toEqual(['start did:a']);   // b chờ a gửi xong
     release();
     await expect(a).resolves.toBe('failed');
     await expect(b).resolves.toEqual({ txHash: '0x2', blockNumber: 7 });

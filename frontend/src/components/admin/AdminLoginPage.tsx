@@ -7,7 +7,7 @@ import VNChainIcon from '@/components/shared/VNChainIcon';
 import PasswordInput from '@/components/shared/PasswordInput';
 import { adminApi, apiError, saveStaffSession } from '@/services/adminApi';
 
-/** One sign-in form for both back-office roles: the server decides who is admin and who is manager. */
+/** Một form đăng nhập cho cả hai vai trò quản trị: máy chủ quyết định ai là admin, ai là quản lý. */
 export default function AdminLoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState('');

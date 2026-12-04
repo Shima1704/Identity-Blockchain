@@ -25,7 +25,7 @@ describe('BlocklistService', () => {
   it('blocks the email, phone and CCCD of a deleted account, storing only hashes', async () => {
     const { service, repo } = setup();
     await service.block({ email: 'An@Gmail.com', phone: '0912345678', cccdHash, label: 'an***@gmail.com', reason: 'Gian lận', by: 'admin' });
-    expect(JSON.stringify(repo.rows).toLowerCase()).not.toContain('an@gmail.com');   // label is masked, values are hashed
+    expect(JSON.stringify(repo.rows).toLowerCase()).not.toContain('an@gmail.com');   // nhãn đã che, giá trị đã băm
     expect(JSON.stringify(repo.rows)).not.toContain('0912345678');
 
     await expect(service.assertAllowed({ email: 'an@gmail.com ' })).rejects.toBeInstanceOf(ForbiddenException);

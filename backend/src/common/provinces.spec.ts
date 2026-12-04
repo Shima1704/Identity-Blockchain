@@ -45,6 +45,6 @@ describe('resolveProvince', () => {
     expect(resolveProvince('không rõ', '048090001234')).toEqual({ code: '048', source: 'cccd' });
     expect(resolveProvince('Cầu Giấy, Hà Nội', '048090001234')).toEqual({ code: '001', source: 'address' });
     expect(resolveProvince('không rõ', '999087583705')).toEqual({ code: null, source: 'none' });
-    expect(provinceFromCccd('003090001234')).toBeNull();   // 003 is not a province code
+    expect(provinceFromCccd('003090001234')).toBeNull();   // 003 không phải mã tỉnh
   });
 });

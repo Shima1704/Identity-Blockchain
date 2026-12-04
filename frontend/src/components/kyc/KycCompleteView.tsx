@@ -7,7 +7,7 @@ import VNChainIcon from "@/components/shared/VNChainIcon";
 import { kycApi, type KycProfile } from "@/services/api";
 
 function Confetti() {
-  // Generated once so re-renders do not reshuffle the particles mid-animation.
+  // Tạo một lần để render lại không xáo trộn các hạt giữa chừng hiệu ứng.
   const particles = useMemo(() => {
     const colors = ["#1a6ef5", "#f5a623", "#10b981", "#a855f7", "#ffffff"];
     return Array.from({ length: 36 }, (_, i) => ({
@@ -47,7 +47,7 @@ function CopyRow({ label, value, icon: Icon }: { label: string; value: string; i
 const STEPS = ["Thông tin cơ bản", "Xác thực CCCD", "Xác nhận khuôn mặt", "Hoàn tất định danh số"];
 
 export default function KycCompleteView() {
-  // Started after mount: the particles use Math.random(), which would differ between server and client render.
+  // Bắt đầu sau khi mount: các hạt dùng Math.random(), giá trị này sẽ khác nhau giữa render phía máy chủ và phía client.
   const [showConfetti, setShowConfetti] = useState(false);
   const [data, setData] = useState<KycProfile | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export default function KycCompleteView() {
       {showConfetti && <Confetti />}
       <main className="flex min-h-screen w-full bg-black p-2 selection:bg-white/30 lg:h-screen lg:p-4">
 
-        {/* Left */}
+        {/* Bên trái */}
         <div className="relative hidden h-full w-[52%] flex-col items-center justify-end overflow-hidden rounded-3xl bg-[#0a0a0a] px-12 pb-32 shadow-2xl lg:flex">
           <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
           <div className="absolute left-1/2 top-1/3 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-3xl" />
@@ -100,7 +100,7 @@ export default function KycCompleteView() {
           </motion.div>
         </div>
 
-        {/* Right */}
+        {/* Bên phải */}
         <div className="flex flex-1 flex-col items-center justify-start overflow-y-auto px-4 py-12 sm:px-12 lg:px-16 lg:py-8 xl:px-20">
           <motion.div className="w-full max-w-md space-y-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.2 }}>
 

@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ethers } from 'ethers';
 
-/** Mirrors IdentityRegistry.KYCStatus */
+/** Tương ứng với IdentityRegistry.KYCStatus */
 export enum OnChainKycStatus { Pending, Processing, Verified, Rejected, Expired }
 
 const IDENTITY_REGISTRY_ABI = [
@@ -16,14 +16,14 @@ const IDENTITY_REGISTRY_ABI = [
   'function anchorAuditLog(uint64 seq, bytes32 chainHash)',
   'function auditAnchor(uint64 seq) view returns (bytes32)',
   'function latestAuditSeq() view returns (uint64)',
-  // Custom errors, so a refused transaction says why.
+  // Các lỗi tuỳ chỉnh, để giao dịch bị từ chối cho biết lý do.
   'error EmptyDID()', 'error ZeroHash()', 'error DIDAlreadyRegistered()', 'error CCCDAlreadyRegistered()',
   'error DIDNotFound()', 'error DIDNotActive()', 'error InvalidKYCScore()', 'error HashUnchanged()',
   'error Unauthorized()', 'error InvalidStatusTransition()', 'error AuditSeqNotIncreasing()',
   'error EnforcedPause()', 'error AccessControlUnauthorizedAccount(address account, bytes32 neededRole)',
 ];
 
-/** What each refusal of the contract means, for the people who see the error. */
+/** Ý nghĩa của từng lần hợp đồng từ chối, cho người nhìn thấy lỗi. */
 const REVERT_MESSAGE: Record<string, string> = {
   CCCDAlreadyRegistered: 'Số CCCD này đã được đăng ký trên Blockchain dưới một DID khác (ví dụ của một tài khoản đã bị xoá). ' +
     'Cần thu hồi DID cũ bằng ví quản trị trước khi ghi lại.',
@@ -41,7 +41,7 @@ const REVERT_MESSAGE: Record<string, string> = {
   EnforcedPause: 'Hợp đồng trên Blockchain đang tạm dừng.',
 };
 
-/** The contract refused the transaction (a business rule), as opposed to a network failure. */
+/** Hợp đồng từ chối giao dịch (một quy tắc nghiệp vụ), khác với lỗi mạng. */
 export class ChainRevertError extends Error {
   constructor(readonly reason: string, message: string) {
     super(message);
@@ -58,7 +58,7 @@ export class BlockchainService implements OnModuleInit {
   private readonly logger = new Logger(BlockchainService.name);
   private registry: ethers.Contract | null = null;
   private signer: ethers.NonceManager | null = null;
-  /** Transactions are handed out one at a time, so nonces stay in order. */
+  /** Giao dịch được gửi lần lượt từng cái, để nonce luôn đúng thứ tự. */
   private sending: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly config: ConfigService) {}
@@ -85,8 +85,8 @@ export class BlockchainService implements OnModuleInit {
       return;
     }
 
-    // One operator wallet signs every registration; NonceManager hands out nonces locally so
-    // concurrent KYC completions don't reuse a nonce from ethers' cached getTransactionCount.
+    // Một ví operator ký mọi lần đăng ký; NonceManager cấp nonce cục bộ để
+    // các lần hoàn tất KYC đồng thời không dùng lại nonce từ getTransactionCount đã cache của ethers.
     this.signer = new ethers.NonceManager(new ethers.Wallet(privateKey, provider));
     this.registry = new ethers.Contract(address, IDENTITY_REGISTRY_ABI, this.signer);
     this.logger.log(`IdentityRegistry ${address} via ${rpcUrl}`);
@@ -101,8 +101,8 @@ export class BlockchainService implements OnModuleInit {
   }
 
   /**
-   * Anchors a verified identity in one transaction. `dataHash` and `cccdHash` are SHA-256 hex digests;
-   * `kycScore` is 0–100. Returns null when the blockchain is not available.
+   * Ghi một danh tính đã xác thực trong một giao dịch. `dataHash` và `cccdHash` là chuỗi hex SHA-256;
+   * `kycScore` từ 0–100. Trả về null khi không có Blockchain.
    */
   async registerIdentity(did: string, dataHash: string, cccdHash: string, kycScore: number) {
     if (!this.registry) return null;
@@ -117,11 +117,11 @@ export class BlockchainService implements OnModuleInit {
   }
 
   /**
-   * Sends one transaction and waits for it. Sends are queued: ethers' NonceManager counts a nonce
-   * as used as soon as it is asked for one, even when the contract then refuses the transaction
-   * (gas estimation fails before anything is broadcast). Its count is therefore resynchronised
-   * with the chain after every failure; otherwise each refusal leaves a gap and every later
-   * transaction is rejected.
+   * Gửi một giao dịch và chờ nó. Việc gửi được xếp hàng: NonceManager của ethers coi một nonce
+   * là đã dùng ngay khi được hỏi, kể cả khi hợp đồng sau đó từ chối giao dịch
+   * (ước tính gas thất bại trước khi có gì được phát đi). Vì vậy bộ đếm được đồng bộ lại
+   * với chuỗi sau mỗi lần thất bại; nếu không, mỗi lần bị từ chối để lại một khoảng trống và mọi
+   * giao dịch sau đó đều bị từ chối.
    */
   private async write(method: string, args: unknown[]): Promise<Written> {
     const registry = this.registry!;
@@ -143,12 +143,12 @@ export class BlockchainService implements OnModuleInit {
     }
   }
 
-  /** Turns a contract refusal into a ChainRevertError with a readable message. */
+  /** Chuyển lần từ chối của hợp đồng thành ChainRevertError với thông báo dễ đọc. */
   private explain(err: unknown): Error {
     const e = err as { revert?: { name?: string }; data?: string; shortMessage?: string; message?: string };
     let name = e.revert?.name;
     if (!name && typeof e.data === 'string' && this.registry) {
-      try { name = this.registry.interface.parseError(e.data)?.name; } catch { /* not a known error */ }
+      try { name = this.registry.interface.parseError(e.data)?.name; } catch { /* không phải lỗi đã biết */ }
     }
     if (name) {
       this.logger.warn(`Contract refused the transaction: ${name}`);
@@ -157,13 +157,13 @@ export class BlockchainService implements OnModuleInit {
     return err instanceof Error ? err : new Error(e.shortMessage ?? e.message ?? String(err));
   }
 
-  /** Changes the on-chain KYC status (e.g. Rejected after a manual review). Returns null when offline. */
+  /** Đổi trạng thái KYC trên chuỗi (ví dụ Rejected sau khi duyệt thủ công). Trả về null khi mất kết nối. */
   async updateKycStatus(did: string, status: OnChainKycStatus, kycScore: number) {
     if (!this.registry) return null;
     return this.write('updateKYCStatus', [did, status, Math.round(kycScore * 100)]);
   }
 
-  /** The on-chain record of a DID, or null when this chain has no such DID. Throws if offline. */
+  /** Bản ghi trên chuỗi của một DID, hoặc null khi chuỗi này không có DID đó. Ném lỗi nếu mất kết nối. */
   async getRecord(did: string): Promise<{ dataHash: string; kycStatus: OnChainKycStatus; didStatus: number } | null> {
     if (!this.registry) throw new Error('Blockchain unavailable');
     try {
@@ -175,25 +175,25 @@ export class BlockchainService implements OnModuleInit {
     }
   }
 
-  /** Revokes a DID (needs IdentityRegistry ≥ 1.3.0 for the operator); its CCCD can then be registered again. */
+  /** Thu hồi một DID (operator cần IdentityRegistry ≥ 1.3.0); sau đó CCCD của nó đăng ký lại được. */
   async revokeIdentity(did: string, reason: string) {
     if (!this.registry) return null;
     return this.write('revokeDID', [did, reason]);
   }
 
-  /** Records a new version of a profile's hash (history stays in DataHashUpdated events). */
+  /** Ghi phiên bản mới của mã băm hồ sơ (lịch sử nằm trong các sự kiện DataHashUpdated). */
   async updateDataHash(did: string, dataHash: string, note: string) {
     if (!this.registry) return null;
     return this.write('updateDataHash', [did, toBytes32(dataHash), note]);
   }
 
-  /** Anchors the activity-log hash chain at entry `seq`. */
+  /** Neo chuỗi mã băm của nhật ký hoạt động tại mục `seq`. */
   async anchorAuditLog(seq: number, chainHash: string) {
     if (!this.registry) return null;
     return this.write('anchorAuditLog', [seq, toBytes32(chainHash)]);
   }
 
-  /** Hash anchored at entry `seq` (null if none), and the last anchored entry number. */
+  /** Mã băm đã neo tại mục `seq` (null nếu không có), và số thứ tự mục cuối cùng đã neo. */
   async auditAnchor(seq: number): Promise<string | null> {
     if (!this.registry) throw new Error('Blockchain unavailable');
     const h = String(await this.registry.auditAnchor(seq));

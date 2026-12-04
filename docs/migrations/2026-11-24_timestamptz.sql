@@ -1,7 +1,7 @@
--- created_at / updated_at were "timestamp without time zone" filled with the database's UTC clock,
--- but read back by Node as local time (UTC+7): every date was shown 7 hours early, and the
+-- created_at / updated_at từng là "timestamp without time zone" được điền bằng đồng hồ UTC của database,
+-- nhưng Node đọc lại như giờ địa phương (UTC+7): mọi ngày giờ bị hiển thị sớm 7 tiếng, và
 -- "Ngày cấp" on the digital ID card could be one day off. Converts them to timestamptz, keeping
--- the values (interpreted as UTC). Run once, BEFORE starting a backend whose entities use timestamptz.
+-- các giá trị (hiểu là UTC). Chạy một lần, TRƯỚC khi khởi động backend có entity dùng timestamptz.
 BEGIN;
 ALTER TABLE users          ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC',
                            ALTER COLUMN updated_at TYPE timestamptz USING updated_at AT TIME ZONE 'UTC';

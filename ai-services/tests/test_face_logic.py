@@ -7,7 +7,7 @@ from liveness_detection.checker import _action_visible, face_geometry
 
 
 def make_face(nose_x=50.0, mouth_half=20.0) -> DetectedFace:
-    # Raw camera image: the subject's right eye appears on the image's left.
+    # Ảnh camera gốc: mắt phải của người trong ảnh nằm bên trái ảnh.
     return DetectedFace(
         box=(0, 0, 100, 100), score=0.99,
         right_eye=(25.0, 40.0), left_eye=(75.0, 40.0), nose=(nose_x, 60.0),
@@ -47,7 +47,7 @@ def test_smile_widens_mouth():
 def test_align_maps_landmarks_onto_insightface_template():
     from face_recognition.engine import ARCFACE_TEMPLATE, align_face
 
-    # Landmarks at 3x the template, shifted: alignment must bring each one back onto its template point.
+    # Điểm mốc gấp 3 lần mẫu, bị dịch đi: phép căn chỉnh phải đưa từng điểm về đúng điểm của mẫu.
     pts = ARCFACE_TEMPLATE * 3 + np.array([40.0, 25.0], dtype=np.float32)
     img = np.zeros((420, 420, 3), np.uint8)
     for i, (x, y) in enumerate(pts):
@@ -80,7 +80,7 @@ def test_portrait_crop_levels_eyes_and_frames_face():
     from face_recognition.portrait import OUT_H, OUT_W, FACE_CENTER_Y, crop_portrait
 
     img = np.zeros((600, 600, 3), np.uint8)
-    # Tilted face: the subject's left eye (image right) is 20 px lower.
+    # Khuôn mặt nghiêng: mắt trái của người trong ảnh (bên phải ảnh) thấp hơn 20 px.
     face = DetectedFace(box=(250, 250, 100, 120), score=0.9, right_eye=(275, 290), left_eye=(325, 310),
                         nose=(300, 315), mouth_right=(280, 340), mouth_left=(320, 350))
     img[int(face.right_eye[1]) - 2:int(face.right_eye[1]) + 3, 273:278] = 255
@@ -89,9 +89,9 @@ def test_portrait_crop_levels_eyes_and_frames_face():
     assert out.shape == (OUT_H, OUT_W, 3)
     ys, xs = np.nonzero(out[:, :, 0] > 128)
     left, right = ys[xs < OUT_W / 2], ys[xs >= OUT_W / 2]
-    assert abs(left.mean() - right.mean()) < 4          # eyes are level after the crop
-    assert abs(xs.mean() - OUT_W / 2) < 20              # face (not eyes) is the rotation centre
-    assert ys.mean() < OUT_H * FACE_CENTER_Y            # eyes above the face centre
+    assert abs(left.mean() - right.mean()) < 4          # hai mắt nằm ngang sau khi cắt
+    assert abs(xs.mean() - OUT_W / 2) < 20              # tâm xoay là khuôn mặt (không phải hai mắt)
+    assert ys.mean() < OUT_H * FACE_CENTER_Y            # hai mắt nằm trên tâm khuôn mặt
 
 
 def test_portrait_without_face_is_rejected():
@@ -109,36 +109,36 @@ def _selfie_face(x, y, w, h):
 
 
 def test_portrait_of_close_webcam_selfie_has_no_stretched_edges():
-    """Webcam frame 640x480 with a big face low in the frame: the bug stretched the last rows into streaks."""
+    """Khung webcam 640x480 với khuôn mặt to nằm thấp trong khung: lỗi cũ kéo giãn các hàng cuối thành vệt."""
     from face_recognition.portrait import OUT_H, crop_portrait, crop_window
 
     rng = np.random.default_rng(1)
     img = rng.integers(0, 255, (480, 640, 3), dtype=np.uint8)
     face = _selfie_face(220, 200, 200, 240)
     wx, wy, cw, ch = crop_window(640, 480, face)
-    assert 0 <= wx - cw / 2 and wx + cw / 2 <= 640 and 0 <= wy - ch / 2 and wy + ch / 2 <= 480   # inside the photo
+    assert 0 <= wx - cw / 2 and wx + cw / 2 <= 640 and 0 <= wy - ch / 2 and wy + ch / 2 <= 480   # nằm trong ảnh
     x, y, w, h = face.box
-    assert wx - cw / 2 <= x and x + w <= wx + cw / 2 and wy - ch / 2 <= y and y + h <= wy + ch / 2  # whole face kept
+    assert wx - cw / 2 <= x and x + w <= wx + cw / 2 and wy - ch / 2 <= y and y + h <= wy + ch / 2  # giữ nguyên cả khuôn mặt
 
     out = crop_portrait(img, face)
     bottom = out[int(OUT_H * 0.8):].astype(np.int16)
-    # Replicated edges make every row identical; real image content does not.
+    # Mép bị sao chép làm mọi hàng giống hệt nhau; nội dung ảnh thật thì không.
     assert np.abs(np.diff(bottom, axis=0)).mean() > 20
 
 
 def test_portrait_fills_missing_area_with_background_not_streaks():
     from face_recognition.portrait import crop_portrait
 
-    img = np.full((300, 300, 3), (200, 210, 220), np.uint8)       # plain wall
-    img[150:300, 100:200] = (30, 60, 90)                            # dark shirt reaching the bottom edge
-    face = _selfie_face(90, 60, 120, 200)                           # face too big for any 3:4 window
+    img = np.full((300, 300, 3), (200, 210, 220), np.uint8)       # tường trơn
+    img[150:300, 100:200] = (30, 60, 90)                            # áo tối kéo tới mép dưới
+    face = _selfie_face(90, 60, 120, 200)                           # khuôn mặt quá to cho mọi khung 3:4
     out = crop_portrait(img, face)
     corners = np.concatenate([out[:20, :20].reshape(-1, 3), out[:20, -20:].reshape(-1, 3)])
-    assert np.abs(corners.astype(int) - (200, 210, 220)).max() <= 3  # uncovered area = wall colour
+    assert np.abs(corners.astype(int) - (200, 210, 220)).max() <= 3  # vùng còn trống = màu tường
 
 
 def test_tilted_close_selfie_window_stays_inside_after_rotation():
-    """The rotated window must not reach past the photo either (it left thin borders)."""
+    """Khung đã xoay cũng không được vượt ra ngoài ảnh (từng để lại viền mỏng)."""
     import math
     from face_recognition.portrait import crop_window, _roll_deg
 
@@ -163,13 +163,13 @@ def test_match_percent_follows_the_decision_thresholds():
 
 def test_card_photo_framing_rules():
     from face_recognition.portrait import framing_issue
-    photo = np.zeros((1000, 750, 3), np.uint8)                       # portrait photo, 3:4
-    assert framing_issue(photo, _selfie_face(275, 300, 200, 260)) is None              # head and shoulders
-    assert "bị cắt" in framing_issue(photo, _selfie_face(275, 20, 200, 260))           # hair cut at the top
-    assert "bị cắt" in framing_issue(photo, _selfie_face(275, 760, 200, 260))          # chin at the bottom
-    assert "bị cắt" in framing_issue(photo, _selfie_face(-30, 300, 200, 260))          # cut on the left
-    assert "quá gần" in framing_issue(photo, _selfie_face(100, 160, 550, 700))         # face fills the photo
-    wide = np.zeros((500, 1600, 3), np.uint8)                        # landscape but enough height: zoomed crop
+    photo = np.zeros((1000, 750, 3), np.uint8)                       # ảnh dọc, 3:4
+    assert framing_issue(photo, _selfie_face(275, 300, 200, 260)) is None              # đầu và vai
+    assert "bị cắt" in framing_issue(photo, _selfie_face(275, 20, 200, 260))           # tóc bị cắt ở trên
+    assert "bị cắt" in framing_issue(photo, _selfie_face(275, 760, 200, 260))          # cằm ở mép dưới
+    assert "bị cắt" in framing_issue(photo, _selfie_face(-30, 300, 200, 260))          # bị cắt bên trái
+    assert "quá gần" in framing_issue(photo, _selfie_face(100, 160, 550, 700))         # khuôn mặt chiếm hết ảnh
+    wide = np.zeros((500, 1600, 3), np.uint8)                        # ảnh ngang nhưng đủ chiều cao: cắt phóng to
     assert framing_issue(wide, _selfie_face(700, 150, 190, 260)) is None
 
 
@@ -183,7 +183,7 @@ class _M:
 
 
 def _check_with(monkeypatch, cccd, live):
-    """check_portrait with the face models stubbed: cccd/live are the decisions of the two comparisons."""
+    """check_portrait với các mô hình khuôn mặt được giả lập: cccd/live là kết quả của hai lần so sánh."""
     import face_recognition.portrait as P
     face = _selfie_face(275, 300, 200, 260)
     monkeypatch.setattr(P, "detect_faces", lambda img: [face])
@@ -197,13 +197,13 @@ def _check_with(monkeypatch, cccd, live):
 
 
 def test_card_photo_must_match_the_verified_face(monkeypatch):
-    assert _check_with(monkeypatch, "MATCH", None).success                       # no live face: CCCD decides
+    assert _check_with(monkeypatch, "MATCH", None).success                       # không có khuôn mặt thật: CCCD quyết định
     assert _check_with(monkeypatch, "REVIEW", None).success
     assert _check_with(monkeypatch, "MATCH", "MATCH").success
-    assert _check_with(monkeypatch, "REVIEW", "MATCH").success                   # weak CCCD match, strong live match
+    assert _check_with(monkeypatch, "REVIEW", "MATCH").success                   # khớp CCCD yếu, khớp khuôn mặt thật mạnh
     r = _check_with(monkeypatch, "REVIEW", "REVIEW")
     assert not r.success and "chưa đủ giống" in r.error
-    r = _check_with(monkeypatch, "MATCH", "REJECT")                               # looks like the CCCD, not like you
+    r = _check_with(monkeypatch, "MATCH", "REJECT")                               # giống CCCD, nhưng không giống bạn
     assert not r.success and "đã xác thực" in r.error
     r = _check_with(monkeypatch, "REJECT", "MATCH")
     assert not r.success and "CCCD" in r.error

@@ -24,7 +24,7 @@ import { CCCD_FIELDS, LOCKED_FIELDS, OCR_FIELD_LABELS, isLocked, toForm, validat
 import { getErrorMessage } from "@/utils/error";
 
 /* ─────────────────────────────────────────
-   Types
+   Kiểu dữ liệu
 ───────────────────────────────────────── */
 type Side = "front" | "back";
 type CardStage = "idle" | "camera" | "uploading" | "analyzing" | "done" | "error";
@@ -36,7 +36,7 @@ interface CardState {
 }
 
 /* ─────────────────────────────────────────
-   Review form: the user checks every OCR field and fixes misreads
+   Form xem lại: người dùng kiểm tra từng trường OCR và sửa chỗ đọc sai
 ───────────────────────────────────────── */
 function ReviewForm({ ocr, form, onChange }: {
   ocr: APICCCDData;
@@ -112,7 +112,7 @@ function ReviewForm({ ocr, form, onChange }: {
 }
 
 /* ─────────────────────────────────────────
-   Step badge (shared)
+   Nhãn bước (dùng chung)
 ───────────────────────────────────────── */
 function StepBadge({ number, label, active, done }: { number: number; label: string; active: boolean; done: boolean }) {
   return (
@@ -126,7 +126,7 @@ function StepBadge({ number, label, active, done }: { number: number; label: str
 }
 
 /* ─────────────────────────────────────────
-   Card upload/capture box
+   Khung tải lên/chụp thẻ
 ───────────────────────────────────────── */
 function CCCDCard({
   side,
@@ -166,7 +166,7 @@ function CCCDCard({
         )}
       </div>
 
-      {/* Box */}
+      {/* Khung */}
       <div
         className={`relative rounded-2xl overflow-hidden transition-all border ${
           state.stage === "done"
@@ -179,14 +179,14 @@ function CCCDCard({
       >
         <AnimatePresence mode="wait">
 
-          {/* Idle — choose method */}
+          {/* Chờ — chọn cách */}
           {state.stage === "idle" && (
             <motion.div
               key="idle"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4"
             >
-              {/* Card outline illustration */}
+              {/* Hình minh hoạ viền thẻ */}
               <div className={`w-24 h-14 rounded-lg border-2 flex items-center justify-center ${isFront ? "border-blue-400/30" : "border-purple-400/30"}`}>
                 <CreditCard size={20} className={isFront ? "text-blue-400/50" : "text-purple-400/50"} />
               </div>
@@ -211,7 +211,7 @@ function CCCDCard({
             </motion.div>
           )}
 
-          {/* Uploading */}
+          {/* Đang tải lên */}
           {(state.stage === "uploading" || state.stage === "analyzing") && (
             <motion.div
               key="loading"
@@ -225,7 +225,7 @@ function CCCDCard({
             </motion.div>
           )}
 
-          {/* Done — preview */}
+          {/* Xong — xem trước */}
           {state.stage === "done" && state.preview && (
             <motion.div
               key="done"
@@ -242,7 +242,7 @@ function CCCDCard({
             </motion.div>
           )}
 
-          {/* Error */}
+          {/* Lỗi */}
           {state.stage === "error" && (
             <motion.div
               key="error"
@@ -267,7 +267,7 @@ function CCCDCard({
 }
 
 /* ─────────────────────────────────────────
-   Camera modal
+   Cửa sổ camera
 ───────────────────────────────────────── */
 function CameraModal({
   side,
@@ -296,7 +296,7 @@ function CameraModal({
         className="w-full max-w-md rounded-3xl bg-[#111] border border-white/10 overflow-hidden"
         initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }}
       >
-        {/* Header */}
+        {/* Tiêu đề */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
             <p className="text-sm font-medium text-white">
@@ -321,10 +321,10 @@ function CameraModal({
             onUserMedia={() => setReady(true)}
             className="w-full h-full object-cover"
           />
-          {/* Card guide frame */}
+          {/* Khung hướng dẫn đặt thẻ */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="border-2 border-white/60 rounded-xl w-4/5 h-3/5 flex items-center justify-center relative">
-              {/* Corner dots */}
+              {/* Chấm ở các góc */}
               {["tl","tr","bl","br"].map(c => (
                 <span key={c} className={`absolute w-4 h-4 border-white ${c==="tl"?"top-0 left-0 border-t-2 border-l-2 rounded-tl":c==="tr"?"top-0 right-0 border-t-2 border-r-2 rounded-tr":c==="bl"?"bottom-0 left-0 border-b-2 border-l-2 rounded-bl":"bottom-0 right-0 border-b-2 border-r-2 rounded-br"}`} />
               ))}
@@ -338,7 +338,7 @@ function CameraModal({
           )}
         </div>
 
-        {/* Capture btn */}
+        {/* Nút chụp */}
         <div className="p-5">
           <button
             onClick={shoot}
@@ -354,7 +354,7 @@ function CameraModal({
 }
 
 /* ─────────────────────────────────────────
-   Main page
+   Trang chính
 ───────────────────────────────────────── */
 
 export default function CCCDPage() {
@@ -377,19 +377,19 @@ export default function CCCDPage() {
     setForm(f => f && { ...f, [field]: field === "full_name" ? value.toUpperCase() : value });
   };
 
-  /* ── Real OCR call for front; back just previews ── */
+  /* ── Gọi OCR thật cho mặt trước; mặt sau chỉ xem trước ── */
   const processImage = async (side: Side, dataUrl: string, file?: File) => {
     const set = side === "front" ? setFront : setBack;
     set({ stage: "uploading", preview: dataUrl, error: null });
 
     if (side === "back") {
-      // Back side: just preview, no OCR needed
+      // Mặt sau: chỉ xem trước, không cần OCR
       await new Promise(r => setTimeout(r, 600));
       set(s => ({ ...s, stage: "done" }));
       return;
     }
 
-    // Front side: call real OCR API
+    // Mặt trước: gọi API OCR thật
     set(s => ({ ...s, stage: "analyzing" }));
     try {
       if (!file) throw new Error("File not available");
@@ -417,7 +417,7 @@ export default function CCCDPage() {
 
   const handleCapture = (img: string) => {
     if (!cameraOpen) return;
-    // Convert base64 to File
+    // Chuyển base64 thành File
     const byteStr = atob(img.split(",")[1]);
     const arr = new Uint8Array(byteStr.length);
     for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
@@ -453,14 +453,14 @@ export default function CCCDPage() {
   return (
     <main className="flex min-h-screen w-full bg-black selection:bg-white/30 p-2 transition-all duration-500 lg:h-screen lg:p-4">
 
-      {/* ── Left panel ── */}
+      {/* ── Khung bên trái ── */}
       <div className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-y-auto shadow-2xl h-full lg:flex bg-[#0a0a0a]">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-indigo-500/10 blur-3xl" />
         <div className="absolute bottom-1/4 right-1/4 w-60 h-60 rounded-full bg-blue-500/10 blur-3xl" />
 
         <motion.div className="relative z-10 w-full max-w-xs space-y-8" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-          {/* Brand */}
+          {/* Thương hiệu */}
           <div className="flex items-center gap-2">
             <svg width="22" height="22" viewBox="0 0 48 48" fill="none">
               <polygon points="24,2 44,13 44,35 24,46 4,35 4,13" fill="white" />
@@ -473,7 +473,7 @@ export default function CCCDPage() {
             <span className="text-xl font-semibold tracking-tight text-white">VNChain</span>
           </div>
 
-          {/* Progress */}
+          {/* Tiến độ */}
           <div className="space-y-2">
             <p className="text-xs text-white/30 uppercase tracking-widest mb-4">Tiến trình đăng ký</p>
             <StepBadge number={1} label="Thông tin cơ bản" active={false} done={true} />
@@ -485,7 +485,7 @@ export default function CCCDPage() {
             <StepBadge number={4} label="Hoàn tất định danh số" active={false} done={false} />
           </div>
 
-          {/* Tips */}
+          {/* Mẹo */}
           <div className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-3">
             <div className="flex items-center gap-2">
               <AlertCircle size={15} className="text-yellow-400" />
@@ -504,7 +504,7 @@ export default function CCCDPage() {
             ))}
           </div>
 
-          {/* Format */}
+          {/* Định dạng */}
           <div className="space-y-2">
             <p className="text-xs text-white/30 uppercase tracking-widest">Định dạng hỗ trợ</p>
             <div className="flex gap-2">
@@ -517,11 +517,11 @@ export default function CCCDPage() {
         </motion.div>
       </div>
 
-      {/* ── Right: form ── */}
+      {/* ── Bên phải: form ── */}
       <div className="flex flex-1 flex-col items-center justify-start py-12 lg:py-8 px-4 sm:px-12 lg:px-16 xl:px-20 overflow-y-auto">
         <motion.div className="w-full max-w-md space-y-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, ease: "easeOut" }}>
 
-          {/* Header */}
+          {/* Tiêu đề */}
           <div className="space-y-1">
             <h2 className="text-3xl font-medium tracking-tight text-white">Xác thực CCCD</h2>
             <p className="text-white/40 text-sm">Bước 2 / 4 — Chụp hoặc tải lên ảnh Căn cước công dân</p>
@@ -529,7 +529,7 @@ export default function CCCDPage() {
 
           <AnimatePresence mode="wait">
 
-            {/* ── Upload view ── */}
+            {/* ── Màn hình tải lên ── */}
             {!confirming && (
               <motion.div key="upload" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
 
@@ -549,7 +549,7 @@ export default function CCCDPage() {
                   onRetake={() => handleRetake("back")}
                 />
 
-                {/* Status */}
+                {/* Trạng thái */}
                 {bothDone && form && (
                   <motion.div
                     initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
@@ -577,7 +577,7 @@ export default function CCCDPage() {
                   </motion.div>
                 )}
 
-                {/* API warning (mock data notice) */}
+                {/* Cảnh báo API (thông báo dữ liệu giả lập) */}
                 {apiWarning && (
                   <motion.div
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -598,7 +598,7 @@ export default function CCCDPage() {
               </motion.div>
             )}
 
-            {/* ── Confirm view ── */}
+            {/* ── Màn hình xác nhận ── */}
             {confirming && ocr && form && (
               <motion.div key="confirm" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
                 <div className="rounded-2xl bg-[#1A1A1A] border border-white/5 overflow-hidden">
@@ -654,7 +654,7 @@ export default function CCCDPage() {
         </motion.div>
       </div>
 
-      {/* ── Camera modal ── */}
+      {/* ── Cửa sổ camera ── */}
       <AnimatePresence>
         {cameraOpen && (
           <CameraModal

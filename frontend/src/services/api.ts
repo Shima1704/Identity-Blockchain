@@ -20,12 +20,12 @@ const refreshUser = createRefresher("/api/auth/refresh", {
   },
 });
 
-/** Clears what the page keeps of the session (the cookie is cleared by /api/auth/logout). */
+/** Xoá những gì trang giữ về phiên (cookie do /api/auth/logout xoá). */
 export function clearUserSession() {
   try { ["access_token", "user", "kyc_avatar"].forEach(k => localStorage.removeItem(k)); } catch {}
 }
 
-/* ── Auto-attach JWT token ─────────────────────────────────────── */
+/* ── Tự gắn JWT token ──────────────────────────────────────────── */
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
     const token = readToken();
@@ -35,12 +35,12 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-/* ── Expired access token: refresh once and repeat; otherwise sign out ── */
+/* ── Access token hết hạn: làm mới một lần rồi gửi lại; nếu không được thì đăng xuất ── */
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
-    // A 401 from the sign-in endpoints means "wrong credentials", not "session expired":
-    // let the form show the message instead of reloading the page.
+    // Lỗi 401 từ các endpoint đăng nhập nghĩa là "sai thông tin đăng nhập", không phải "phiên hết hạn":
+    // để form hiện thông báo thay vì tải lại trang.
     const isAuthEndpoint = /\/api\/auth\/(login|register|forgot-password|reset-password|confirm-contact|refresh|logout)$/.test(err.config?.url ?? "");
     if (typeof window === "undefined" || isAuthEndpoint || err.response?.status !== 401) return Promise.reject(err);
 
@@ -60,7 +60,7 @@ api.interceptors.response.use(
 );
 
 /* ═══════════════════════════════════════════════════════════════
-   AUTH
+   XÁC THỰC
 ═══════════════════════════════════════════════════════════════ */
 export interface RegisterPayload {
   lastName: string;
@@ -108,10 +108,10 @@ export const authApi = {
 
   me: () => api.get<AuthUser>('/api/auth/me'),
 
-  /** Ends this browser's session on the server and clears the HttpOnly cookie. */
+  /** Kết thúc phiên của trình duyệt này trên máy chủ và xoá cookie HttpOnly. */
   logout: () => api.post<{ message: string }>('/api/auth/logout', null, { timeout: 8_000 }),
 
-  /** Residence changes at once; a new email/phone only after the emailed link is opened. */
+  /** Nơi thường trú đổi ngay; email/số điện thoại mới chỉ đổi sau khi mở link gửi qua email. */
   updateMe: (data: { currentPassword: string; email?: string; phone?: string; address?: string }) =>
     api.patch<{ message: string; user: AuthUser; pending: { email: string | null; phone: string | null; sentTo: string } | null }>('/api/auth/me', data),
 
@@ -176,13 +176,13 @@ export interface KycProfile {
   network: string;
   kyc_verified_at: string | null;
   has_card_photo?: boolean;
-  /** Manual review by a manager: none | pending | approved | rejected. */
+  /** Quản lý duyệt thủ công: none | pending | approved | rejected. */
   review_status?: string;
   review_note?: string | null;
   card_photo_updated_at?: string | null;
-  /** "card": photo the user added; "face": temporary photo from the face verification; null: none. */
+  /** "card": ảnh người dùng thêm; "face": ảnh tạm từ lần xác thực khuôn mặt; null: không có. */
   card_photo_source?: "card" | "face" | null;
-  /** The card photo can be changed once a year: date from which it can be changed again (null = now). */
+  /** Ảnh thẻ đổi được mỗi năm một lần: ngày từ đó được đổi lại (null = đổi được ngay). */
   card_photo_next_change_at?: string | null;
   profile: {
     full_name: string; dob: string; age: number | null;
@@ -192,7 +192,7 @@ export interface KycProfile {
   } | null;
 }
 
-/** How well a card photo matches: 50 % = rejection threshold, 75 % = clear match (display scale). */
+/** Mức khớp của ảnh thẻ: 50 % = ngưỡng từ chối, 75 % = khớp rõ ràng (thang hiển thị). */
 export interface MatchLevel { percent: number; decision: "MATCH" | "REVIEW" | "REJECT" }
 export interface CardPhotoMatch { cccd: MatchLevel | null; face: MatchLevel | null }
 
@@ -234,14 +234,14 @@ export const kycApi = {
 
 
 
-  /** Card photo step 1: checked against the CCCD portrait and cropped to 3:4, returned as a preview. */
+  /** Ảnh thẻ bước 1: so với ảnh chân dung CCCD và cắt 3:4, trả về để xem trước. */
   uploadCardPhoto: (photo: Blob) => {
     const form = new FormData();
     form.append("photo", photo, "photo.jpg");
     return api.post<{ message: string; preview: string; match?: CardPhotoMatch }>("/api/kyc/card-photo", form, { timeout: 90_000 });
   },
 
-  /** Card photo step 2: put the checked photo on the card. */
+  /** Ảnh thẻ bước 2: đưa ảnh đã kiểm tra lên thẻ. */
   confirmCardPhoto: () => api.post<{ message: string }>("/api/kyc/card-photo/confirm"),
 
   cardPhoto: () => api.get<Blob>("/api/kyc/card-photo", { responseType: "blob" }),

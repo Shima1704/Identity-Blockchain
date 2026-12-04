@@ -13,7 +13,7 @@ import { getErrorMessage } from "@/utils/error";
 import EditAccountModal from "@/components/dashboard/EditAccountModal";
 import VNChainIdCard from "@/components/dashboard/VNChainIdCard";
 
-/* ── Helpers ─────────────────────────────────────────────────────────────── */
+/* ── Hàm phụ trợ ─────────────────────────────────────────────────────────── */
 
 function parseDate(value?: string | null): Date | null {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value ?? "");
@@ -37,7 +37,7 @@ const fade = (delay = 0) => ({
   transition: { duration: 0.45, delay },
 });
 
-/* ── Small building blocks ───────────────────────────────────────────────── */
+/* ── Các khối giao diện nhỏ ──────────────────────────────────────────────── */
 
 function Card({ title, icon: Icon, action, children, delay = 0 }: {
   title: string; icon: React.ElementType; action?: React.ReactNode; children: React.ReactNode; delay?: number;
@@ -56,7 +56,7 @@ function Card({ title, icon: Icon, action, children, delay = 0 }: {
   );
 }
 
-/* ── KYC progress (account not verified yet) ─────────────────────────────── */
+/* ── Tiến độ KYC (tài khoản chưa xác thực) ───────────────────────────────── */
 
 const STEPS: { key: KycStep; label: string; hint: string }[] = [
   { key: "not_started", label: "Chụp CCCD", hint: "Chụp mặt trước và mặt sau, kiểm tra lại thông tin" },
@@ -125,7 +125,7 @@ function KycProgress({ step, onCompleted }: { step: KycStep; onCompleted: () => 
   );
 }
 
-/* ── Stats ───────────────────────────────────────────────────────────────── */
+/* ── Thống kê ────────────────────────────────────────────────────────────── */
 
 function StatusTile({ icon: Icon, label, value, detail, tone }: {
   icon: React.ElementType; label: string; value: string; detail: string; tone: "ok" | "warn" | "neutral";
@@ -163,11 +163,11 @@ function Stats({ data }: { data: KycProfile }) {
   );
 }
 
-/* ── Header user menu ────────────────────────────────────────────────────── */
+/* ── Menu người dùng ở thanh trên ────────────────────────────────────────── */
 
 function UserMenu({ name, onEdit, onLogout, photoLabel, photoLockedUntil }: {
   name: string; onEdit: () => void; onLogout: () => void; photoLabel?: string;
-  /** Formatted date from which the card photo can be changed again. */
+  /** Ngày (đã định dạng) mà từ đó ảnh thẻ được đổi lại. */
   photoLockedUntil?: string | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -226,7 +226,7 @@ const editButton = (onClick: () => void) => (
   </button>
 );
 
-/* ── Page ────────────────────────────────────────────────────────────────── */
+/* ── Trang ───────────────────────────────────────────────────────────────── */
 
 export default function DashboardPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -234,7 +234,7 @@ export default function DashboardPage() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [cardPhoto, setCardPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  /** The server could not be reached (e.g. restarting after an update): show a retry screen, not the login page. */
+  /** Không kết nối được máy chủ (ví dụ đang khởi động lại sau khi cập nhật): hiện màn hình thử lại, không chuyển về trang đăng nhập. */
   const [loadError, setLoadError] = useState(false);
   const [showId, setShowId] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -259,14 +259,14 @@ export default function DashboardPage() {
       })
       .then(() => setLoadError(false))
       .catch(err => {
-        // 401 (expired session) is handled by the API client, which signs the user out.
+        // 401 (phiên hết hạn) do API client xử lý, nó sẽ đăng xuất người dùng.
         if ((err as { response?: { status?: number } })?.response?.status === 401) return;
         setLoadError(true);
       })
       .finally(() => setLoading(false));
   }, []);
 
-  // While the server is unreachable, try again every 10 s.
+  // Khi chưa kết nối được máy chủ, thử lại mỗi 10 giây.
   useEffect(() => {
     if (!loadError) return;
     const t = setInterval(() => { load(); }, 10_000);

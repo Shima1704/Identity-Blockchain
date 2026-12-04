@@ -1,6 +1,6 @@
 import { SessionService, credentialFingerprint } from './session.service';
 
-/** Minimal in-memory stand-in for Repository<RefreshToken> (supports the IsNull() filters used). */
+/** Bản thay thế tối giản trong bộ nhớ cho Repository<RefreshToken> (hỗ trợ các bộ lọc IsNull() được dùng). */
 function memoryRepo() {
   const rows: any[] = [];
   const matches = (row: any, where: any) =>
@@ -80,16 +80,16 @@ describe('SessionService', () => {
     await service.rotate('user', req(`vn_rt=${t1}`), r2);
     const t2 = r2.jar.vn_rt!.value;
 
-    // Within seconds: another tab refreshing at the same time. Refused, session kept.
+    // Trong vài giây: một tab khác làm mới cùng lúc. Bị từ chối, phiên vẫn giữ.
     expect(await service.rotate('user', req(`vn_rt=${t1}`), fakeRes())).toBeNull();
     const t2row = repo.rows.find((r) => r.usedAt === null)!;
     expect(t2row.revokedAt).toBeNull();
 
     repo.rows[0].usedAt = new Date(Date.now() - 60_000);
     const r3 = fakeRes();
-    expect(await service.rotate('user', req(`vn_rt=${t1}`), r3)).toBeNull();   // replay later
+    expect(await service.rotate('user', req(`vn_rt=${t1}`), r3)).toBeNull();   // dùng lại sau đó
     expect(r3.jar.vn_rt).toBeNull();
-    expect(await service.rotate('user', req(`vn_rt=${t2}`), fakeRes())).toBeNull();   // legit one revoked too
+    expect(await service.rotate('user', req(`vn_rt=${t2}`), fakeRes())).toBeNull();   // token hợp lệ cũng bị thu hồi
   });
 
   it('expired tokens and tokens of the other kind are refused', async () => {

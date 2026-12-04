@@ -24,10 +24,10 @@ export interface AuditActor {
 export const SYSTEM_ACTOR: AuditActor = { id: null, username: 'system', role: 'system' };
 
 const GENESIS = '0'.repeat(64);
-/** pg_advisory_xact_lock key: one writer at a time, so the chain never forks. */
+/** Khoá của pg_advisory_xact_lock: mỗi lúc chỉ một bên ghi, để chuỗi không bao giờ bị rẽ nhánh. */
 const CHAIN_LOCK = 742_001;
 
-/** JSON with object keys sorted, so jsonb round-trips (which reorder keys) hash the same. */
+/** JSON với khoá của object được sắp xếp, để jsonb (vốn đổi thứ tự khoá) cho cùng mã băm. */
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value ?? null);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -38,7 +38,7 @@ export function canonicalJson(value: unknown): string {
 export interface ChainCheck {
   ok: boolean;
   entries: number;
-  /** First entry that no longer matches, and why. */
+  /** Mục đầu tiên không còn khớp, và lý do. */
   brokenAt: number | null;
   problem: 'modified' | 'deleted' | 'anchor_mismatch' | 'anchored_entry_missing' | null;
   anchors: { checked: number; latestSeq: number | null; chain: 'match' | 'mismatch' | 'unavailable' | 'none' };
@@ -46,10 +46,10 @@ export interface ChainCheck {
 }
 
 /**
- * Activity log of the back office, kept as a hash chain: each entry stores the HMAC of its
- * content together with the previous entry's hash. Editing an entry breaks its hash and every
- * hash after it; deleting one leaves a gap in the sequence. The chain head is anchored on the
- * blockchain periodically, so even rewriting the whole chain is detected up to the last anchor.
+ * Nhật ký hoạt động của trang quản trị, lưu dạng chuỗi mã băm: mỗi mục lưu HMAC của
+ * nội dung cùng với mã băm của mục trước. Sửa một mục làm hỏng mã băm của nó và mọi
+ * mã băm sau nó; xoá một mục để lại khoảng trống trong dãy số thứ tự. Đầu chuỗi được neo lên
+ * Blockchain định kỳ, nên kể cả viết lại toàn bộ chuỗi cũng bị phát hiện tới điểm neo gần nhất.
  */
 @Injectable()
 export class AuditService implements OnModuleInit {
@@ -69,7 +69,7 @@ export class AuditService implements OnModuleInit {
     return (this.hasher ??= AnchorHasher.fromConfig(this.config.get<string>('anchorHashKey'), this.config.get<string>('aes.secretKey') ?? ''));
   }
 
-  /** Entries written before the chain existed are chained once, in their original order. */
+  /** Các mục được ghi trước khi có chuỗi được nối chuỗi một lần, theo đúng thứ tự ban đầu. */
   async onModuleInit() {
     try {
       const pending = await this.repo.count({ where: { seq: null as unknown as string } });
@@ -96,7 +96,7 @@ export class AuditService implements OnModuleInit {
       .orderBy('a.seq', 'DESC').limit(1).getOne();
   }
 
-  /** The hashed content of an entry: every field that matters, in a fixed order. */
+  /** Nội dung được băm của một mục: mọi trường quan trọng, theo thứ tự cố định. */
   entryHash(e: AuditLog): string {
     return this.mac.mac(canonicalJson([
       String(e.seq), e.prevHash, e.actorId, e.actorUsername, e.actorRole, e.action, e.targetType, e.targetId,
@@ -110,7 +110,7 @@ export class AuditService implements OnModuleInit {
     e.hash = this.entryHash(e);
   }
 
-  /** Records an action. A failure to write the log is reported but never breaks the action itself. */
+  /** Ghi một thao tác. Ghi nhật ký thất bại thì được báo lỗi nhưng không bao giờ làm hỏng chính thao tác đó. */
   async log(
     actor: AuditActor,
     action: AuditAction,
@@ -155,9 +155,9 @@ export class AuditService implements OnModuleInit {
     return paginate(items, total, q.page, q.limit);
   }
 
-  /* ── Verification ────────────────────────────────────────────────────── */
+  /* ── Kiểm chứng ──────────────────────────────────────────────────────── */
 
-  /** Walks the whole chain, then compares the anchored points with the blockchain. */
+  /** Duyệt toàn bộ chuỗi, rồi so các điểm đã neo với Blockchain. */
   async verify(): Promise<ChainCheck> {
     const result: ChainCheck = {
       ok: true, entries: 0, brokenAt: null, problem: null,
@@ -184,7 +184,7 @@ export class AuditService implements OnModuleInit {
       }
     }
 
-    // Anchors: the blockchain is the reference, the audit_anchors table only lists where to look.
+    // Điểm neo: Blockchain là chuẩn đối chiếu, bảng audit_anchors chỉ ghi chỗ cần tra.
     if (this.blockchain.isAvailable) {
       try {
         const latest = await this.blockchain.latestAuditSeq();
@@ -218,9 +218,9 @@ export class AuditService implements OnModuleInit {
     return this.lastCheck;
   }
 
-  /* ── Anchoring ───────────────────────────────────────────────────────── */
+  /* ── Neo lên Blockchain ──────────────────────────────────────────────── */
 
-  /** Writes the current chain head to the blockchain if it moved since the last anchor. */
+  /** Ghi đầu chuỗi hiện tại lên Blockchain nếu nó đã thay đổi kể từ lần neo trước. */
   async anchorNow(): Promise<{ status: 'anchored' | 'up_to_date' | 'unavailable' | 'empty'; seq?: number; txHash?: string }> {
     if (!this.blockchain.isAvailable) return { status: 'unavailable' };
     const head = await this.repo.createQueryBuilder('a').where('a.seq IS NOT NULL').orderBy('a.seq', 'DESC').limit(1).getOne();

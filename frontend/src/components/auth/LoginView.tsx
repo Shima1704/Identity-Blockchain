@@ -28,7 +28,7 @@ export default function LoginView() {
   const [error, setError] = useState("");
   const setAuth = useAuthStore(s => s.setAuth);
 
-  // Already signed in: skip the form (an expired token is cleared by the API interceptor on 401).
+  // Đã đăng nhập: bỏ qua form (token hết hạn được interceptor của API xoá khi gặp 401).
   useEffect(() => {
     try {
       if (localStorage.getItem("access_token")) window.location.replace("/dashboard");

@@ -74,7 +74,7 @@ export default function PrivacyPage() {
 
   return (
     <div className="min-h-screen bg-[#f5f0eb] flex flex-col">
-      {/* Header */}
+      {/* Tiêu đề */}
       <header className="bg-[#f5f0eb] border-b border-[#e0d8d0]">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           {/* Logo */}
@@ -82,7 +82,7 @@ export default function PrivacyPage() {
             <VNChainLogo size="sm" />
           </Link>
 
-          {/* Right — authority info */}
+          {/* Bên phải — thông tin cơ quan */}
           <div className="text-right">
             <p className="text-primary font-bold text-sm tracking-wide uppercase">
               VNChain
@@ -94,10 +94,10 @@ export default function PrivacyPage() {
         </div>
       </header>
 
-      {/* Main content */}
+      {/* Nội dung chính */}
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-8">
         <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          {/* Intro section */}
+          {/* Phần giới thiệu */}
           <div className="px-8 py-8 border-b border-gray-100">
             <h1 className="text-2xl font-bold text-gray-900 mb-5">
               Chính sách quyền riêng tư
@@ -124,7 +124,7 @@ export default function PrivacyPage() {
             </div>
           </div>
 
-          {/* Accordion sections */}
+          {/* Các mục thu gọn */}
           <div className="divide-y divide-gray-100">
             {sections.map((section, i) => (
               <div key={i}>
@@ -152,7 +152,7 @@ export default function PrivacyPage() {
                   </svg>
                 </button>
 
-                {/* Expanded content */}
+                {/* Nội dung khi mở rộng */}
                 {openIndex === i && (
                   <div className="px-8 pb-6 bg-gray-50 border-t border-gray-100">
                     <div className="pt-4">
@@ -181,7 +181,7 @@ export default function PrivacyPage() {
             ))}
           </div>
 
-          {/* Contact footer */}
+          {/* Chân trang liên hệ */}
           <div className="px-8 py-6 bg-primary/5 border-t border-primary/10">
             <p className="text-sm text-gray-600 leading-relaxed">
               Nếu bạn có câu hỏi về Chính sách Quyền riêng tư này, vui lòng liên hệ:{" "}
@@ -196,7 +196,7 @@ export default function PrivacyPage() {
         </div>
       </main>
 
-      {/* Footer */}
+      {/* Chân trang */}
       <footer className="py-5 px-4">
         <div className="max-w-5xl mx-auto flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-500 mb-2">
           {["Điều khoản", "Chính sách quyền riêng tư", "Cookie", "Trợ giúp"].map(

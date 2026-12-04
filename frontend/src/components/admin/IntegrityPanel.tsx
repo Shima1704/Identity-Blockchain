@@ -21,7 +21,7 @@ const CHAIN_TEXT: Record<string, string> = {
   unavailable: 'Không kết nối được Blockchain để đối chiếu.',
 };
 
-/** Integrity of one profile: compare with the chain, restore the trusted version, or write it to the chain. */
+/** Toàn vẹn của một hồ sơ: so với chuỗi, khôi phục phiên bản tin cậy, hoặc ghi nó lên chuỗi. */
 export default function IntegrityPanel({ userId, role, integrity, onChanged }: Props) {
   const [busy, setBusy] = useState<'' | 'check' | 'anchor'>('');
   const [error, setError] = useState('');

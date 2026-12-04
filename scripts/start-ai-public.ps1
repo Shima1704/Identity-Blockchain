@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-  Runs the VNChain AI service on this computer and makes it reachable from the internet through a
-  Cloudflare quick tunnel, so the backend on Railway can call it.
+  Chạy dịch vụ AI VNChain trên máy này và mở nó ra internet qua
+  Cloudflare quick tunnel, để backend trên Railway gọi được.
 
 .DESCRIPTION
-  1. Checks ai-services\.env has AI_SERVICE_API_KEY (same value as on Railway).
-  2. Starts the AI service with REQUIRE_API_KEY=1 (every request without the key is refused).
-  3. Opens a tunnel https://<random>.trycloudflare.com -> http://localhost:<Port>.
-  4. Verifies the public URL (health OK, request without key refused), copies it to the clipboard.
-  5. Keeps the computer awake until you press Ctrl+C, then stops both processes.
+  1. Kiểm tra ai-services\.env có AI_SERVICE_API_KEY (cùng giá trị với trên Railway).
+  2. Khởi động dịch vụ AI với REQUIRE_API_KEY=1 (mọi request không có khoá đều bị từ chối).
+  3. Mở tunnel https://<ngẫu nhiên>.trycloudflare.com -> http://localhost:<Port>.
+  4. Kiểm tra địa chỉ công khai (health OK, request không có khoá bị từ chối), copy nó vào clipboard.
+  5. Giữ máy không ngủ cho đến khi bạn bấm Ctrl+C, rồi tắt cả hai tiến trình.
 
-  The tunnel URL changes every time: paste it into Railway -> backend -> Variables -> AI_SERVICE_URL.
+  Địa chỉ tunnel đổi mỗi lần chạy: dán nó vào Railway -> backend -> Variables -> AI_SERVICE_URL.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\start-ai-public.ps1
@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Force $logDir | Out-Null
 
 function Fail($msg) { Write-Host "`n[LOI] $msg`n" -ForegroundColor Red; exit 1 }
 
-# ── 1. Checks ─────────────────────────────────────────────────────────────
+# ── 1. Kiểm tra ───────────────────────────────────────────────────────────
 if (-not (Test-Path $Cloudflared)) { Fail "Khong tim thay cloudflared tai $Cloudflared" }
 if (-not (Test-Path $python))      { Fail "Khong tim thay Python venv tai $python" }
 if (-not (Test-Path $envFile))     { Fail "Chua co ai-services\.env. Tao file va dien AI_SERVICE_API_KEY." }
@@ -39,15 +39,15 @@ $key = "$key".Trim().Trim('"')
 if ($key.Length -lt 16) { Fail "AI_SERVICE_API_KEY trong ai-services\.env trong hoac ngan hon 16 ky tu (phai giong gia tri tren Railway)." }
 try { Invoke-RestMethod "http://localhost:$Port/health" -TimeoutSec 2 | Out-Null; Fail "Cong $Port dang co dich vu khac chay. Tat no truoc (vd. AI service dang chay o che do dev)." } catch [System.Net.WebException] { }
 
-# Keep the computer awake while the script runs (released automatically on exit).
+# Giữ máy không ngủ trong lúc script chạy (tự huỷ khi thoát).
 Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
 [Win32.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 
 $aiProc = $null; $cfProc = $null
 try {
-  # ── 2. AI service ───────────────────────────────────────────────────────
-  # Another copy of this script (or of the AI service) already holds the port: the new one could
-  # not start and every check would reach the old one.
+  # ── 2. Dịch vụ AI ─────────────────────────────────────────────────────
+  # Một bản khác của script này (hoặc của dịch vụ AI) đang giữ cổng: bản mới không
+  # khởi động được và mọi bước kiểm tra sẽ gặp bản cũ.
   $busy = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
   if ($busy) {
     $owner = (Get-Process -Id ($busy | Select-Object -First 1).OwningProcess -ErrorAction SilentlyContinue).ProcessName
@@ -72,7 +72,7 @@ try {
   Write-Host "Dang mo Cloudflare Tunnel..." -ForegroundColor Cyan
   $cfLog = Join-Path $logDir "cloudflared.log"
   $url = $null
-  # Cloudflare sometimes answers 429 (too many quick tunnels): retry a few times.
+  # Cloudflare đôi khi trả 429 (quá nhiều quick tunnel): thử lại vài lần.
   for ($attempt = 1; $attempt -le 5 -and -not $url; $attempt++) {
     Remove-Item $cfLog -ErrorAction SilentlyContinue
     $cfProc = Start-Process -FilePath $Cloudflared -ArgumentList "tunnel","--no-autoupdate","--url","http://localhost:$Port" `
@@ -92,9 +92,9 @@ try {
   }
   if (-not $url) { Fail "Khong lay duoc dia chi tunnel sau 5 lan thu. Xem log: $cfLog" }
 
-  # ── 4. Verify from the internet side ───────────────────────────────────
-  # A new quick-tunnel name takes 10-60 s to appear in DNS. Asking Windows too early makes it
-  # remember "not found" for minutes, so first wait until a public resolver knows the name.
+  # ── 4. Kiểm tra từ phía internet ───────────────────────────────────────
+  # Tên quick tunnel mới cần 10-60 giây mới có trong DNS. Hỏi Windows quá sớm thì nó
+  # nhớ "không tìm thấy" trong vài phút, nên trước hết chờ tới khi DNS công cộng biết tên đó.
   Write-Host "Dang cho dia chi tunnel co hieu luc (10-60 giay)..." -ForegroundColor Cyan
   $tunnelHost = ([uri]$url).Host
   for ($i = 0; $i -lt 45; $i++) {
@@ -108,8 +108,8 @@ try {
     try { $ok = (Invoke-RestMethod "$url/health" -TimeoutSec 10).status -eq "ok" } catch { Start-Sleep 3 }
   }
   if (-not $ok) {
-    # The tunnel itself is up; only this computer cannot see it yet. Railway resolves the name
-    # with its own DNS, so keep running instead of shutting everything down.
+    # Bản thân tunnel đã chạy; chỉ máy này chưa thấy nó. Railway phân giải tên
+    # bằng DNS riêng, nên tiếp tục chạy thay vì tắt hết.
     Write-Host "  Canh bao: may nay chua mo duoc $url/health (DNS cham), nhung tunnel van chay." -ForegroundColor DarkYellow
     Write-Host "  Van dan dia chi vao Railway; thu mo lai link sau 1-2 phut." -ForegroundColor DarkYellow
   }

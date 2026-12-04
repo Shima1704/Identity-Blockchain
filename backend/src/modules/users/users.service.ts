@@ -63,7 +63,7 @@ export class UsersService {
     return bcrypt.compare(password, user.passwordHash);
   }
 
-  /** Spends the same bcrypt time as a real check, so response time does not reveal unknown accounts. */
+  /** Tốn cùng thời gian bcrypt như một lần kiểm tra thật, để thời gian phản hồi không làm lộ tài khoản không tồn tại. */
   async burnPasswordCheck(password: string): Promise<void> {
     await bcrypt.compare(password, DUMMY_HASH);
   }
@@ -87,7 +87,7 @@ export class UsersService {
     });
   }
 
-  /** Includes the hidden reset columns, which are not loaded by default. */
+  /** Bao gồm các cột đặt lại mật khẩu bị ẩn, vốn không được nạp mặc định. */
   async findByEmailWithReset(email: string): Promise<User | null> {
     return this.userRepo
       .createQueryBuilder('u')
@@ -112,7 +112,7 @@ export class UsersService {
     });
   }
 
-  /** Sets a new password, consumes the reset token and lifts any login lock. */
+  /** Đặt mật khẩu mới, dùng hết token đặt lại và gỡ khoá đăng nhập nếu có. */
   async resetPassword(id: string, password: string): Promise<void> {
     await this.userRepo.update(id, {
       passwordHash: await bcrypt.hash(password, 12),
@@ -124,7 +124,7 @@ export class UsersService {
     });
   }
 
-  /** `phone: null` removes the phone number. */
+  /** `phone: null` là gỡ số điện thoại. */
   async updateContact(id: string, changes: { email?: string; phone?: string | null }): Promise<User> {
     await this.userRepo.update(id, changes as Partial<User>);
     return (await this.findById(id))!;

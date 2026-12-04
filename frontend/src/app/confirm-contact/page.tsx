@@ -7,8 +7,8 @@ import { authApi } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 
 /**
- * Opened from the confirmation email. The change is applied only when the button is pressed
- * (not on page load), so mail scanners that open links cannot confirm it by themselves.
+ * Mở từ email xác nhận. Thay đổi chỉ được áp dụng khi bấm nút
+ * (không phải lúc tải trang), để trình quét email tự mở link không thể tự xác nhận.
  */
 export default function ConfirmContactPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export default function ConfirmContactPage() {
     try {
       const { data } = await authApi.confirmContact(token);
       try {
-        // Keep the stored profile in step if this browser is signed in to the same account.
+        // Giữ hồ sơ đã lưu đồng bộ nếu trình duyệt này đang đăng nhập cùng tài khoản.
         const raw = localStorage.getItem("user");
         if (raw && JSON.parse(raw)?.id === data.user.id) localStorage.setItem("user", JSON.stringify(data.user));
       } catch {}

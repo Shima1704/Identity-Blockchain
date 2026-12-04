@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
-# Smoke test for the admin API: login, dashboard, user list.
-# Usage:  ./test-login.ps1 [-ApiUrl http://localhost:3000] [-Username admin]
-# The password is asked for (or read from $env:ADMIN_PASSWORD); it is never stored in this file or printed.
+# Kiểm tra nhanh API admin: đăng nhập, bảng điều khiển, danh sách người dùng.
+# Cách dùng:  ./test-login.ps1 [-ApiUrl http://localhost:3000] [-Username admin]
+# Mật khẩu được hỏi khi chạy (hoặc đọc từ $env:ADMIN_PASSWORD); không bao giờ lưu trong file này hay in ra.
 param(
     [string]$ApiUrl = "http://localhost:3000",
     [string]$Username = "admin"
@@ -9,7 +9,7 @@ param(
 
 Write-Host "=== Admin API smoke test ===" -ForegroundColor Cyan
 
-# 1. Backend reachable (any HTTP answer, even 401/404, means it is up)
+# 1. Backend truy cập được (bất kỳ phản hồi HTTP nào, kể cả 401/404, nghĩa là đang chạy)
 Write-Host "1. Backend connection..." -ForegroundColor Yellow
 try {
     Invoke-WebRequest -Uri "$ApiUrl/api/auth/me" -UseBasicParsing -ErrorAction Stop | Out-Null
@@ -23,7 +23,7 @@ try {
     }
 }
 
-# 2. Admin login
+# 2. Đăng nhập admin
 $password = $env:ADMIN_PASSWORD
 if (-not $password) {
     $secure = Read-Host "Admin password for '$Username'" -AsSecureString
@@ -42,7 +42,7 @@ try {
     $password = $null
 }
 
-# 3. Dashboard
+# 3. Bảng điều khiển
 Write-Host "3. Dashboard..." -ForegroundColor Yellow
 try {
     $stats = Invoke-RestMethod -Uri "$ApiUrl/api/admin/dashboard" -Headers $headers -ErrorAction Stop
@@ -51,7 +51,7 @@ try {
     Write-Host "   Dashboard request failed: $($_.Exception.Message)" -ForegroundColor Red
 }
 
-# 4. Users
+# 4. Người dùng
 Write-Host "4. Users list..." -ForegroundColor Yellow
 try {
     $users = Invoke-RestMethod -Uri "$ApiUrl/api/admin/users" -Headers $headers -ErrorAction Stop

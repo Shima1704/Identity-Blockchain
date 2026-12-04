@@ -1,13 +1,13 @@
 /**
- * Extract human-readable error message from Axios error response.
- * Handles NestJS validation errors (array), string messages, and objects.
+ * Lấy thông báo lỗi dễ đọc từ response lỗi của Axios.
+ * Xử lý lỗi kiểm tra dữ liệu của NestJS (mảng), thông báo dạng chuỗi, và object.
  */
 export function getErrorMessage(err: any, fallback = "Đã xảy ra lỗi. Vui lòng thử lại."): string {
-  // Axios wraps response in err.response.data
+  // Axios bọc response trong err.response.data
   const data = err?.response?.data;
   if (!data) return err?.message || fallback;
 
-  // NestJS sometimes wraps message inside another message object
+  // NestJS đôi khi bọc message trong một object message khác
   const msg = data?.message?.message ?? data?.message ?? data?.error;
 
   if (!msg) return fallback;
@@ -19,7 +19,7 @@ export function getErrorMessage(err: any, fallback = "Đã xảy ra lỗi. Vui l
     return JSON.stringify(first);
   }
   if (typeof msg === "object") {
-    // Nested object — extract message field if exists
+    // Object lồng nhau — lấy trường message nếu có
     const inner = (msg as any).message;
     if (typeof inner === "string") return inner;
     return JSON.stringify(msg);

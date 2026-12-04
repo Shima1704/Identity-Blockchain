@@ -8,10 +8,10 @@ export const PROXY_KEY_HEADER = 'x-vnchain-proxy-key';
 const digest = (v: string) => createHash('sha256').update(v).digest();
 
 /**
- * Requests forwarded by the frontend's proxy (Vercel) reach the backend from Vercel's address, and
- * the hosting edge (Railway) replaces X-Forwarded-For with that address. The proxy therefore sends
- * the visitor's address in its own header, with a shared secret: only then is it used as req.ip
- * (activity log, rate limits, sessions). Anyone else sending these headers is ignored.
+ * Request do proxy của frontend (Vercel) chuyển tiếp đến backend từ địa chỉ của Vercel, và
+ * lớp biên của máy chủ (Railway) thay X-Forwarded-For bằng địa chỉ đó. Vì vậy proxy gửi
+ * địa chỉ của người truy cập trong header riêng, kèm khoá bí mật chung: chỉ khi đó nó mới được dùng làm req.ip
+ * (nhật ký hoạt động, giới hạn tốc độ, phiên đăng nhập). Ai khác gửi các header này đều bị bỏ qua.
  */
 export function clientIpFromProxy(secret: string) {
   const expected = digest(secret);

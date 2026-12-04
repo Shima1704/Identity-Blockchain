@@ -70,9 +70,9 @@ describe('KycService confirmCCCD', () => {
   });
 
   it('rejects impossible or expired dates', async () => {
-    const unreadDob = setup({ ...cccdDone, cccdDataJson: { ...ocr, dob: '' } });           // OCR could not read it: typed in
+    const unreadDob = setup({ ...cccdDone, cccdDataJson: { ...ocr, dob: '' } });           // OCR không đọc được: tự nhập
     await expect(unreadDob.service.confirmCCCD(USER, { ...corrected, dob: '31/02/1990' } as any)).rejects.toThrow('Ngày sinh');
-    const expired = setup({ ...cccdDone, cccdDataJson: { ...ocr, expiry: '01/01/2001' } }); // expired card, read correctly
+    const expired = setup({ ...cccdDone, cccdDataJson: { ...ocr, expiry: '01/01/2001' } }); // thẻ hết hạn, đọc đúng
     await expect(expired.service.confirmCCCD(USER, { ...corrected, expiry: '01/01/2001' } as any)).rejects.toThrow('hết hạn');
   });
 
@@ -83,9 +83,9 @@ describe('KycService confirmCCCD', () => {
     for (const [field, value] of Object.entries(changes)) {
       const { service, current } = setup({ ...cccdDone, cccdDataJson: ocr });
       await expect(service.confirmCCCD(USER, { ...corrected, [field]: value } as any)).rejects.toThrow('Không thể sửa');
-      expect(current()!.cccdDataJson).toBe(ocr);                     // nothing saved
+      expect(current()!.cccdDataJson).toBe(ocr);                     // không lưu gì
     }
-    // Spacing differences are not changes.
+    // Khác nhau về khoảng trắng không tính là thay đổi.
     const { service } = setup({ ...cccdDone, cccdDataJson: ocr });
     await expect(service.confirmCCCD(USER, { ...corrected, hometown: ' Phường 1;  Huế ' } as any)).resolves.toBeDefined();
   });
@@ -250,7 +250,7 @@ describe('KycService card photo', () => {
     await service.uploadCardPhoto(USER, image());
     created.push(current()!.cardPhotoPendingFilename);
     await service.confirmCardPhoto(USER);
-    // The face-scan portrait stays: later card photos are compared with it.
+    // Ảnh chân dung lúc quét khuôn mặt được giữ: các ảnh thẻ sau sẽ so với nó.
     expect(current()).toMatchObject({ facePhotoFilename: 'face.enc' });
     expect((await service.getProfile(USER)).card_photo_source).toBe('card');
   });
@@ -266,7 +266,7 @@ describe('KycService card photo', () => {
     const res = await service.uploadCardPhoto(USER, image());
     created.push(current()!.cardPhotoPendingFilename);
     const form = (http.post as jest.Mock).mock.calls[0][1];
-    // Headers and in-memory parts of the multipart body (the CCCD file itself is a stream).
+    // Header và các phần trong bộ nhớ của body multipart (bản thân file CCCD là một stream).
     const body = (form as any)._streams
       .filter((x: unknown) => typeof x === 'string' || Buffer.isBuffer(x))
       .map((x: string | Buffer) => x.toString())
@@ -301,7 +301,7 @@ describe('KycService completeKYC', () => {
     await service.completeKYC(USER);
     const plain = require('crypto').createHash('sha256').update('999090000001').digest('hex');
     expect(current()).toMatchObject({ kycStep: 'completed', hashVersion: 3 });
-    // v3 covers the whole profile: changing the residence changes the fingerprint.
+    // v3 bao gồm toàn bộ hồ sơ: đổi nơi thường trú làm đổi dấu vân tay.
     const { AnchorHasher } = require('../../common/anchor-hash');
     const h = AnchorHasher.fromConfig(undefined, 'fallback_key_32_chars_minimum!!!');
     const p = { full_name: 'A', dob: '01/01/1990', gender: 'Nam', nationality: 'Việt Nam', hometown: 'H', address: 'X', cccd_number: '999090000001', cccd_expiry: '01/01/2040' };

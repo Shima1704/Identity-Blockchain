@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 
 def check_expiry(expiry_str: str) -> bool:
-    """True if the expiry date (DD/MM/YYYY) has not passed. Unparseable dates don't block."""
+    """True nếu ngày hết hạn (DD/MM/YYYY) chưa qua. Ngày không đọc được thì không chặn."""
     try:
         return datetime.strptime(expiry_str.strip(), "%d/%m/%Y").date() >= date.today()
     except Exception:
@@ -31,7 +31,7 @@ def _clean(value: str) -> str:
 
 
 def _fix_upper_name(name: str) -> str:
-    """In an all-caps name OCR often reads the letter I as a lowercase l."""
+    """Với họ tên viết hoa toàn bộ, OCR hay đọc chữ I thành chữ l thường."""
     letters = [c for c in name if c.isalpha()]
     if letters and sum(c.isupper() for c in letters) >= 0.8 * len(letters):
         return name.replace("l", "I")
@@ -43,7 +43,7 @@ def _is_value(candidate: str) -> bool:
 
 
 def extract_cccd_fields(ocr_lines: list[str]) -> dict:
-    """Parse OCR lines of a Vietnamese chip-based CCCD (front side, bilingual labels)."""
+    """Phân tích các dòng OCR của CCCD gắn chip (mặt trước, nhãn song ngữ)."""
     text = "\n".join(ocr_lines)
     lines = [l.strip() for l in ocr_lines if l.strip()]
 
@@ -63,7 +63,7 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
             result["cccd_number"] = m.group(1)
             break
 
-    # First date on the front side is the DOB, last one is the expiry.
+    # Ngày đầu tiên ở mặt trước là ngày sinh, ngày cuối cùng là ngày hết hạn.
     all_dates = re.findall(r'\b(\d{2}/\d{2}/\d{4})\b', text)
     if all_dates:
         result["dob"] = all_dates[0]
@@ -77,7 +77,7 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
             result["gender"] = "Nam"
             break
 
-    # Field value follows its label on the same line, or is on one of the 3 lines after it.
+    # Giá trị của trường nằm sau nhãn trên cùng dòng, hoặc ở một trong 3 dòng tiếp theo.
     for field_name, patterns in _LABEL_PATTERNS.items():
         for i, line in enumerate(lines):
             if not any(re.search(p, line, re.IGNORECASE) for p in patterns):
@@ -87,7 +87,7 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
             if not _is_value(same_line):
                 result[field_name] = following
             elif field_name == "address" and following:
-                # The residence on a real card wraps: it starts after the label and continues on a later line.
+                # Nơi thường trú trên thẻ thật bị xuống dòng: bắt đầu sau nhãn và tiếp tục ở một dòng sau.
                 result[field_name] = f"{same_line}, {following}"
             else:
                 result[field_name] = same_line

@@ -7,7 +7,7 @@ MAX_SIDE = 1600
 
 
 async def read_image(file: UploadFile) -> np.ndarray:
-    """Decode an uploaded image in memory (BGR). Uploads are never written to disk."""
+    """Giải mã ảnh tải lên trong bộ nhớ (BGR). Ảnh tải lên không bao giờ được ghi xuống đĩa."""
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"Ảnh '{file.filename}' vượt quá 10MB")

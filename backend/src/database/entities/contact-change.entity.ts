@@ -1,9 +1,9 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
- * A requested change of a citizen's email and/or phone. It takes effect only when the emailed
- * link is opened (the new email for an email change, the current email for a phone change).
- * Only the SHA-256 of the link's token is stored.
+ * Yêu cầu đổi email và/hoặc số điện thoại của công dân. Chỉ có hiệu lực khi link gửi trong email
+ * được mở (email mới khi đổi email, email hiện tại khi đổi số điện thoại).
+ * Chỉ lưu SHA-256 của token trong link.
  */
 @Entity('contact_changes')
 @Index('idx_contact_changes_user', ['userId', 'createdAt'])
@@ -14,11 +14,11 @@ export class ContactChange {
   @Column({ name: 'user_id', type: 'uuid' })
   userId: string;
 
-  /** New email, or null when the email stays. */
+  /** Email mới, hoặc null khi giữ nguyên email. */
   @Column({ name: 'new_email', type: 'varchar', length: 255, nullable: true })
   newEmail: string | null;
 
-  /** Whether the phone changes; newPhone null with changePhone true removes the phone. */
+  /** Có đổi số điện thoại không; newPhone null với changePhone true là gỡ số điện thoại. */
   @Column({ name: 'change_phone', type: 'boolean', default: false })
   changePhone: boolean;
 
@@ -28,7 +28,7 @@ export class ContactChange {
   @Column({ name: 'token_hash', type: 'varchar', length: 64, unique: true })
   tokenHash: string;
 
-  /** Address the confirmation link was sent to. */
+  /** Địa chỉ đã nhận link xác nhận. */
   @Column({ name: 'sent_to', type: 'varchar', length: 255 })
   sentTo: string;
 
@@ -38,7 +38,7 @@ export class ContactChange {
   @Column({ name: 'confirmed_at', type: 'timestamptz', nullable: true })
   confirmedAt: Date | null;
 
-  /** Replaced by a newer request (only the latest link works). */
+  /** Bị thay bằng một yêu cầu mới hơn (chỉ link mới nhất còn dùng được). */
   @Column({ name: 'cancelled_at', type: 'timestamptz', nullable: true })
   cancelledAt: Date | null;
 

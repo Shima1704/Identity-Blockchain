@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'crypto';
 import * as bcrypt from 'bcrypt';
 
-/** Hash of a random string: compared against when the admin login is disabled, so timing stays the same. */
+/** Mã băm của một chuỗi ngẫu nhiên: dùng để so khi đăng nhập admin bị tắt, để thời gian xử lý không đổi. */
 const DISABLED_HASH = '$2b$12$dkPZtiq/ZDcEFhGUSu32XufePJ8hWDdD7BmR5ejm8hGiCif6MeIzW';
 
 export const ADMIN_SUBJECT = 'admin';
@@ -18,8 +18,8 @@ function sameText(a: string, b: string): boolean {
 }
 
 /**
- * Checks the single admin account configured with ADMIN_USERNAME / ADMIN_PASSWORD_HASH (bcrypt).
- * Without ADMIN_PASSWORD_HASH the admin login is disabled. Always does the bcrypt work.
+ * Kiểm tra tài khoản admin duy nhất được cấu hình bằng ADMIN_USERNAME / ADMIN_PASSWORD_HASH (bcrypt).
+ * Không có ADMIN_PASSWORD_HASH thì đăng nhập admin bị tắt. Luôn chạy bcrypt.
  */
 export async function verifyAdmin(admin: AdminConfig, username: string, password: string): Promise<boolean> {
   const enabled = !!admin.passwordHash;

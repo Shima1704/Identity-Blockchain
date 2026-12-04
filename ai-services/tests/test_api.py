@@ -78,10 +78,10 @@ def test_internal_key_required_when_deployed(monkeypatch):
     monkeypatch.setattr(main, "REQUIRE_KEY", True)
     monkeypatch.setattr(main, "INTERNAL_KEY", "")
     r = client.post("/api/face/detect", files={"file": ("b.jpg", BLANK, "image/jpeg")})
-    assert r.status_code == 503                       # not configured: refuse everything
+    assert r.status_code == 503                       # chưa cấu hình: từ chối tất cả
 
     monkeypatch.setattr(main, "INTERNAL_KEY", "k" * 24)
     r = client.post("/api/face/detect", files={"file": ("b.jpg", BLANK, "image/jpeg")})
-    assert r.status_code == 401                       # wrong / missing key
+    assert r.status_code == 401                       # sai khoá / thiếu khoá
     r = client.post("/api/face/detect", files={"file": ("b.jpg", BLANK, "image/jpeg")}, headers={"X-Internal-Key": "k" * 24})
     assert r.status_code == 200

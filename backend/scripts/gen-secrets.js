@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Prints fresh random secrets for a new deployment. Paste them into the host's environment
- * variables (Railway → backend; AI_SERVICE_API_KEY also into the AI service). Keep them private and
- * never change AES_SECRET_KEY / ANCHOR_HASH_KEY once real data exists.
+ * In ra các khoá bí mật ngẫu nhiên mới cho một lần triển khai. Dán chúng vào biến môi trường
+ * của máy chủ (Railway → backend; AI_SERVICE_API_KEY dán thêm vào dịch vụ AI). Giữ kín và
+ * không bao giờ đổi AES_SECRET_KEY / ANCHOR_HASH_KEY khi đã có dữ liệu thật.
  *   npm run secrets
  */
 const { randomBytes } = require('crypto');

@@ -1,9 +1,9 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
- * Every legitimate state of a profile (encrypted). When the database is tampered with, the
- * version whose hash equals the hash on the blockchain is the trusted copy to restore from;
- * a tampered history row cannot be used because its recomputed hash would not match the chain.
+ * Mọi trạng thái hợp lệ của một hồ sơ (đã mã hoá). Khi database bị sửa trái phép,
+ * phiên bản có mã băm bằng mã băm trên Blockchain là bản tin cậy để khôi phục;
+ * một dòng lịch sử bị sửa không dùng được vì mã băm tính lại sẽ không khớp với chuỗi.
  */
 @Entity('identity_versions')
 @Index('idx_identity_versions_identity', ['identityId', 'version'])
@@ -17,7 +17,7 @@ export class IdentityVersion {
   @Column({ type: 'int' })
   version: number;
 
-  /** AES-encrypted JSON of the profile fields and KYC status. */
+  /** JSON đã mã hoá AES của các trường hồ sơ và trạng thái KYC. */
   @Column({ name: 'data_enc', type: 'text' })
   dataEnc: string;
 

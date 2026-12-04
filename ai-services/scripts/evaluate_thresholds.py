@@ -1,35 +1,35 @@
 """
-Choose the face-matching thresholds from measured FAR/FRR instead of defaults found online.
+Chọn ngưỡng so khớp khuôn mặt từ FAR/FRR đo được thay vì dùng giá trị mặc định trên mạng.
 
-Every score is produced by the production pipeline (YuNet -> 5-point alignment -> InsightFace
-w600k_r50, flip-averaged; small reference faces upscaled), and selfie-side images go through the same
-quality gate as the live system, so the thresholds apply exactly to what the service runs.
+Mọi điểm số đều do đúng quy trình chạy thật tạo ra (YuNet -> căn 5 điểm -> InsightFace
+w600k_r50, lấy trung bình với ảnh lật; khuôn mặt tham chiếu nhỏ được phóng to), và ảnh phía selfie đi qua cùng
+bộ lọc chất lượng như hệ thống thật, nên các ngưỡng áp dụng đúng cho những gì dịch vụ đang chạy.
 
-Data
+Dữ liệu
 ----
---kyc-dataset DIR  Real data, one folder per consenting person: cccd.* (photo of the card front) +
-                   selfies. Real CCCD-vs-selfie pairs are the most valuable; collect as many as possible.
---faces-dir DIR    A public face dataset with one sub-folder per person (e.g. LFW). For people with
-                   >= 2 photos, one photo is turned into a simulated CCCD portrait (small, printed,
-                   security pattern, blur, JPEG) in memory and compared with that person's other photos
-                   (genuine) and with everybody else's photos (impostor). No ID document is rendered.
+--kyc-dataset DIR  Dữ liệu thật, mỗi người đồng ý tham gia một thư mục: cccd.* (ảnh mặt trước thẻ) +
+                   các ảnh selfie. Cặp CCCD–selfie thật là quý nhất; thu thập càng nhiều càng tốt.
+--faces-dir DIR    Bộ dữ liệu khuôn mặt công khai, mỗi người một thư mục con (ví dụ LFW). Với người có
+                   >= 2 ảnh, một ảnh được biến thành ảnh chân dung CCCD mô phỏng (nhỏ, in,
+                   hoa văn bảo an, mờ, JPEG) trong bộ nhớ và so với các ảnh khác của chính người đó
+                   (cặp thật) và với ảnh của mọi người khác (cặp giả). Không dựng giấy tờ tuỳ thân nào.
 
-Method
+Phương pháp
 ------
-* All pairs are scored with a matrix product (no sampling of impostor pairs).
-* People are split in two halves: thresholds are CHOSEN on the calibration half and error rates are
-  REPORTED on the held-out half, with 95% Wilson confidence intervals.
-* Three levels:
-    MATCH   score >= θ_high   θ_high: lowest threshold with FAR <= --target-far  (default 0.01%)
-    REJECT  score <  θ_low    θ_low : lowest threshold with FAR <= --review-far  (default 1%)
-    REVIEW  in between
-  Auto-approval is kept strict (fraud risk). Below θ_low a face scores like 99% of strangers, so it is
-  rejected; at most --review-far of impostor attempts reach a human reviewer. The FRR this costs at
-  θ_low is measured and reported with its confidence interval. (Choosing θ_low from an FRR target
-  instead lets the hardest genuine pairs, which overlap completely with strangers, drag θ_low down and
-  flood the review queue.)
+* Mọi cặp được chấm điểm bằng phép nhân ma trận (không lấy mẫu cặp giả).
+* Chia người thành hai nửa: ngưỡng được CHỌN trên nửa hiệu chỉnh và tỉ lệ lỗi được
+  BÁO CÁO trên nửa giữ lại, kèm khoảng tin cậy Wilson 95%.
+* Ba mức:
+    MATCH   điểm >= θ_high   θ_high: ngưỡng thấp nhất có FAR <= --target-far  (mặc định 0.01%)
+    REJECT  điểm <  θ_low    θ_low : ngưỡng thấp nhất có FAR <= --review-far  (mặc định 1%)
+    REVIEW  ở giữa
+  Tự động duyệt được giữ chặt (rủi ro gian lận). Dưới θ_low một khuôn mặt có điểm như 99% người lạ, nên bị
+  từ chối; nhiều nhất --review-far số lần giả mạo đến được người duyệt. FRR phải trả cho việc này ở
+  θ_low được đo và báo cáo kèm khoảng tin cậy. (Nếu chọn θ_low theo mục tiêu FRR thì
+  những cặp thật khó nhất, trùng hẳn với người lạ, sẽ kéo θ_low xuống và
+  làm ngập hàng đợi duyệt.)
 
-Usage (from ai-services/):
+Cách dùng (chạy trong ai-services/):
     venv\\Scripts\\python scripts\\evaluate_thresholds.py --kyc-dataset data\\kyc --faces-dir data\\lfw
 """
 
@@ -56,10 +56,10 @@ def images_in(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGE_EXT)
 
 
-# ─── Simulated CCCD portrait ──────────────────────────────────────────────────
+# ─── Ảnh chân dung CCCD mô phỏng ──────────────────────────────────────────────
 
 def simulate_card_portrait(img: np.ndarray, rng: np.random.Generator) -> np.ndarray | None:
-    """Turns a photo into what the camera sees of a printed card portrait."""
+    """Biến một ảnh thành những gì camera nhìn thấy từ ảnh chân dung in trên thẻ."""
     faces = fr.detect_faces(img)
     if not faces:
         return None
@@ -70,16 +70,16 @@ def simulate_card_portrait(img: np.ndarray, rng: np.random.Generator) -> np.ndar
     if crop.size == 0:
         return None
 
-    # Face about 110-160 px tall, like the portrait on a phone photo of a card.
+    # Khuôn mặt cao khoảng 110-160 px, như ảnh chân dung trong ảnh điện thoại chụp thẻ.
     scale = rng.uniform(110, 160) / h
     portrait = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA).astype(np.float32)
 
-    # Print: lower contrast, slight desaturation and colour cast.
+    # In ấn: giảm tương phản, giảm nhẹ độ bão hoà và ám màu.
     gray = portrait.mean(axis=2, keepdims=True)
     portrait = gray + (portrait - gray) * rng.uniform(0.6, 0.9)
     portrait = portrait * rng.uniform(0.75, 0.95) + rng.uniform(15, 40) + rng.uniform(-6, 6, size=3)
 
-    # Faint guilloche-like security pattern printed over the photo.
+    # Hoa văn bảo an mờ kiểu guilloche in đè lên ảnh.
     yy, xx = np.mgrid[0:portrait.shape[0], 0:portrait.shape[1]]
     pattern = np.sin(xx * rng.uniform(0.25, 0.45) + np.sin(yy * rng.uniform(0.05, 0.12)) * 6)
     portrait += (pattern * rng.uniform(4, 10))[..., None]
@@ -91,10 +91,10 @@ def simulate_card_portrait(img: np.ndarray, rng: np.random.Generator) -> np.ndar
     return cv2.imdecode(buf, cv2.IMREAD_COLOR)
 
 
-# ─── Embeddings ───────────────────────────────────────────────────────────────
+# ─── Vector đặc trưng ─────────────────────────────────────────────────────────
 
 class Embedder:
-    """Embeds each selfie-side image once (cached on disk); references are recomputed."""
+    """Tính vector đặc trưng cho mỗi ảnh phía selfie một lần (lưu cache trên đĩa); ảnh tham chiếu thì tính lại."""
 
     def __init__(self, cache: Path):
         self.cache_path = cache
@@ -105,7 +105,7 @@ class Embedder:
         self.refused = 0
 
     def selfie(self, path: Path) -> np.ndarray | None:
-        """None if no face, or if the live system would refuse the selfie (too small / not frontal)."""
+        """None nếu không có khuôn mặt, hoặc nếu hệ thống thật sẽ từ chối ảnh selfie (quá nhỏ / không nhìn thẳng)."""
         key = "selfie:" + str(path.resolve())
         if key not in self.cache:
             img = cv2.imread(str(path))
@@ -130,10 +130,10 @@ class Embedder:
         np.savez_compressed(self.cache_path, cache=np.array(self.cache, dtype=object))
 
 
-# ─── Statistics ───────────────────────────────────────────────────────────────
+# ─── Thống kê ─────────────────────────────────────────────────────────────────
 
 def wilson(errors: int, n: int) -> tuple[float, float, float]:
-    """Rate and 95% Wilson interval."""
+    """Tỉ lệ và khoảng Wilson 95%."""
     if n == 0:
         return float("nan"), float("nan"), float("nan")
     z, p = 1.96, errors / n
@@ -143,7 +143,7 @@ def wilson(errors: int, n: int) -> tuple[float, float, float]:
 
 
 def threshold_at_far(impostor: np.ndarray, far: float) -> float:
-    """Lowest threshold (rounded up to 0.001) with at most `far` of impostor scores at or above it."""
+    """Ngưỡng thấp nhất (làm tròn lên 0.001) có tối đa `far` điểm cặp giả bằng hoặc cao hơn nó."""
     imp = np.sort(impostor.astype(np.float64))[::-1]
     allowed = int(np.floor(far * len(imp)))
     return round(float(np.ceil((imp[allowed] + 1e-6) * 1000) / 1000), 3)
@@ -214,7 +214,7 @@ def plot(out: Path, genuine, impostor, theta_high, theta_low):
     plt.close(fig)
 
 
-# ─── Main ─────────────────────────────────────────────────────────────────────
+# ─── Chính ────────────────────────────────────────────────────────────────────
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -237,7 +237,7 @@ def main():
     rng, nprng = random.Random(args.seed), np.random.default_rng(args.seed)
     embed = Embedder(args.cache)
 
-    # people: {"ref": embedding of the CCCD (real or simulated), "probes": [selfie embeddings], "real": bool}
+    # people: {"ref": vector đặc trưng của CCCD (thật hoặc mô phỏng), "probes": [các vector selfie], "real": bool}
     people: list[dict] = []
     probes_only: list[np.ndarray] = []
 
@@ -274,7 +274,7 @@ def main():
                 probes_only.append(e)
     embed.save()
 
-    # ── Split people: choose thresholds on one half, report on the other ──
+    # ── Chia người: chọn ngưỡng trên một nửa, báo cáo trên nửa còn lại ──
     order = list(range(len(people)))
     rng.shuffle(order)
     half = set(order[: len(order) // 2])

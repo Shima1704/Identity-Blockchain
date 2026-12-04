@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-/** A point of the activity-log hash chain that was written to the blockchain (IdentityRegistry.anchorAuditLog). */
+/** Một điểm của chuỗi mã băm nhật ký hoạt động đã được ghi lên Blockchain (IdentityRegistry.anchorAuditLog). */
 @Entity('audit_anchors')
 export class AuditAnchor {
   @PrimaryGeneratedColumn('uuid')

@@ -8,15 +8,15 @@ export enum StaffRole {
 }
 
 /**
- * Back-office accounts. The root administrator is configured in the environment
- * (ADMIN_USERNAME / ADMIN_PASSWORD_HASH) and manages these accounts; managers handle users.
+ * Tài khoản quản trị. Quản trị viên gốc được cấu hình bằng biến môi trường
+ * (ADMIN_USERNAME / ADMIN_PASSWORD_HASH) và quản lý các tài khoản này; người quản lý xử lý người dùng.
  */
 @Entity('staff_accounts')
 export class StaffAccount {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  /** Lower-case, unique. */
+  /** Chữ thường, không trùng. */
   @Column({ unique: true, length: 50 })
   username: string;
 
@@ -29,18 +29,18 @@ export class StaffAccount {
   @Column({ type: 'varchar', length: 20, default: StaffRole.MANAGER })
   role: StaffRole;
 
-  /** Provinces (3-digit codes, common/provinces.ts) this manager is responsible for. */
+  /** Các tỉnh (mã 3 chữ số, common/provinces.ts) mà người quản lý này phụ trách. */
   @Column({ name: 'province_codes', type: 'varchar', length: 3, array: true, default: () => "'{}'" })
   provinceCodes: string[];
 
   @Column({ name: 'is_active', default: true })
   isActive: boolean;
 
-  /** Set when an admin creates the account or resets its password: the manager must choose a new one. */
+  /** Được đặt khi admin tạo tài khoản hoặc đặt lại mật khẩu: người quản lý phải chọn mật khẩu mới. */
   @Column({ name: 'must_change_password', default: true })
   mustChangePassword: boolean;
 
-  /** Tokens issued before this moment are rejected (password changed, account disabled). */
+  /** Token cấp trước thời điểm này bị từ chối (đổi mật khẩu, tài khoản bị vô hiệu hoá). */
   @Column({ name: 'password_changed_at', type: 'timestamptz', default: () => 'now()' })
   passwordChangedAt: Date;
 
@@ -56,11 +56,11 @@ export class StaffAccount {
   @Column({ name: 'created_by', length: 50 })
   createdBy: string;
 
-  /** Soft delete: the account can no longer sign in, but its history (activity log) is kept. */
+  /** Xoá mềm: tài khoản không đăng nhập được nữa, nhưng lịch sử (nhật ký hoạt động) vẫn giữ. */
   @Column({ name: 'deleted_at', type: 'timestamptz', nullable: true })
   deletedAt: Date | null;
 
-  /** Shown to the manager when they try to sign in. */
+  /** Hiển thị cho người quản lý khi họ thử đăng nhập. */
   @Column({ name: 'deleted_reason', type: 'varchar', length: 500, nullable: true })
   deletedReason: string | null;
 

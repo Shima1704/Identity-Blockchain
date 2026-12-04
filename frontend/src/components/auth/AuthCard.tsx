@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
 
-/** Centered card used by the small auth pages (forgot / reset password). */
+/** Thẻ ở giữa màn hình dùng cho các trang xác thực nhỏ (quên / đặt lại mật khẩu). */
 export default function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <main className="flex min-h-screen w-full items-center justify-center bg-black px-4 py-12 selection:bg-white/30">

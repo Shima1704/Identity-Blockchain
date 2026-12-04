@@ -1,4 +1,4 @@
-// Gas used by the calls the backend makes (run: npx hardhat run scripts/gas-report.js).
+// Lượng gas của các lời gọi mà backend thực hiện (chạy: npx hardhat run scripts/gas-report.js).
 const { ethers, upgrades } = require("hardhat");
 
 async function main() {
