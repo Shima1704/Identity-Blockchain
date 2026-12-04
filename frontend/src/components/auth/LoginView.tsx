@@ -57,7 +57,7 @@ export default function LoginView() {
   return (
     <main className="flex min-h-screen w-full bg-black p-2 selection:bg-white/30 lg:h-screen lg:overflow-hidden lg:p-4">
       <AuthShowcase title="Chào mừng trở lại" subtitle="Đăng nhập để quản lý danh tính số của bạn trên nền tảng Blockchain.">
-        <FeatureItem icon={ShieldCheck} text="Dữ liệu cá nhân được mã hoá AES-256" />
+        <FeatureItem icon={ShieldCheck} text="Dữ liệu cá nhân đều được mã hóa" />
         <FeatureItem icon={Fingerprint} text="Xác thực CCCD + nhận diện khuôn mặt" />
         <FeatureItem icon={Link2} text="Mã băm hồ sơ lưu bất biến trên Blockchain" />
       </AuthShowcase>
