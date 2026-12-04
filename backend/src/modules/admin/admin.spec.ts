@@ -344,15 +344,58 @@ describe('Deleting a user account', () => {
   });
   afterEach(() => { process.env.UPLOAD_DIR = prev; fs.rmSync(dir, { recursive: true, force: true }); });
 
-  function setup(identity: any) {
+  function setup(identity: any, chain: any = {}) {
     const queries: [string, unknown[]][] = [];
     const manager = { transaction: async (fn: any) => fn({ query: async (q: string, p: unknown[]) => { queries.push([q, p]); } }) };
     const userRepo = { findOne: jest.fn(async () => ({ id: 'u1', email: 'doanmh@gmail.com' })), manager };
     const identityRepo = { findOne: jest.fn(async () => identity) };
     const log = audit();
-    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, {} as any, log as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
+    const service = new AdminService(userRepo as any, identityRepo as any, { get: () => 'k'.repeat(32) } as any, chain as any, log as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any));
     return { service, queries, log };
   }
+
+  const onChain = (didStatus: number, revoke = jest.fn(async () => ({ txHash: '0xrevoked', blockNumber: 1 }))) => ({
+    isAvailable: true,
+    getRecord: jest.fn(async () => ({ dataHash: 'h', kycStatus: 2, didStatus })),
+    revokeIdentity: revoke,
+  });
+
+  it('revokes the DID on the blockchain before deleting, so the CCCD can register again', async () => {
+    const chain = onChain(1);
+    const { service, queries, log } = setup({ id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: '0xabc', ...names }, chain);
+    await service.deleteUser(ADMIN, 'u1', 'Người dùng yêu cầu xoá', null);
+    expect(chain.revokeIdentity).toHaveBeenCalledWith('did:vnchain:0x1', 'ACCOUNT_DELETED');
+    expect(queries.length).toBe(4);
+    expect(log.log).toHaveBeenCalledWith(ADMIN, AuditAction.USER_DELETED, expect.anything(),
+      expect.objectContaining({ did: 'did:vnchain:0x1', did_revoked: '0xrevoked' }), null);
+  });
+
+  it('also revokes a DID registered on the chain even if its transaction hash was never saved', async () => {
+    const chain = onChain(1);
+    const { service } = setup({ id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: null, ...names }, chain);
+    await service.deleteUser(ADMIN, 'u1', undefined, null);
+    expect(chain.revokeIdentity).toHaveBeenCalled();
+  });
+
+  it('does not send a transaction for a DID already revoked', async () => {
+    const chain = onChain(2);
+    const { service, queries } = setup({ id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: '0xabc', ...names }, chain);
+    await service.deleteUser(ADMIN, 'u1', undefined, null);
+    expect(chain.revokeIdentity).not.toHaveBeenCalled();
+    expect(queries.length).toBe(4);
+  });
+
+  it('keeps the account when the DID cannot be revoked (chain down or transaction refused)', async () => {
+    const anchored = { id: 'i1', userId: 'u1', did: 'did:vnchain:0x1', txHash: '0xabc', ...names };
+    const down = setup(anchored, { isAvailable: false });
+    await expect(down.service.deleteUser(ADMIN, 'u1', undefined, null)).rejects.toThrow('Không kết nối được Blockchain');
+    expect(down.queries).toEqual([]);
+
+    const refused = setup(anchored, onChain(1, jest.fn(async () => { throw new Error('nonce too low'); })));
+    await expect(refused.service.deleteUser(ADMIN, 'u1', undefined, null)).rejects.toThrow('chưa xoá tài khoản');
+    expect(refused.queries).toEqual([]);
+    expect(fs.readdirSync(path.join(dir, 'photos')).length).toBe(2);   // files kept too
+  });
 
   it('deletes the account, the profile, its history and every stored file, and logs a masked label', async () => {
     const { service, queries, log } = setup({ id: 'i1', userId: 'u1', ...names });

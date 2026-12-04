@@ -151,7 +151,16 @@ describe("IdentityRegistry", () => {
       expect(id.revokedAt).to.equal(0n);
       expect(id.createdAt).to.equal(id.updatedAt);
       expect(id.kycStatus).to.equal(KYC.Processing);
-      expect(await registry.version()).to.equal("1.2.0");
+      expect(await registry.version()).to.equal("1.3.0");
+    });
+
+    it("the operator (backend) can revoke the DID of a deleted account, freeing its CCCD", async () => {
+      const { registry, operator } = await loadFixture(registered);
+      await expect(registry.connect(operator).revokeDID(DID_A, "ACCOUNT_DELETED"))
+        .to.emit(registry, "DIDStatusChanged").withArgs(DID_A, DID_STATUS.Revoked, "ACCOUNT_DELETED");
+      expect(await registry.isCCCDRegistered(CCCD_A)).to.be.false;
+      await registry.connect(operator).registerDID(DID_B, ethers.ZeroAddress, DATA_A, CCCD_A, KYC.Verified, 9000);
+      expect(await registry.isValidDID(DID_B)).to.be.true;
     });
 
     it("strangers cannot revoke", async () => {

@@ -147,9 +147,13 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
 
     /// @notice Permanently revokes a DID. The record is kept (the chain cannot forget), only its status changes.
     ///         The CCCD is released, so the same citizen can later be issued a new DID.
+    ///         Allowed to the controller, the admin, and the operator (the backend revokes the DID of
+    ///         an account it deletes; otherwise the CCCD would stay taken and could never register again).
     function revokeDID(string calldata did, string calldata reason) external whenNotPaused {
         Identity storage id = _existing(did);
-        _requireControllerOrRole(id, DEFAULT_ADMIN_ROLE);
+        if (msg.sender != id.controller && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender) && !hasRole(OPERATOR_ROLE, msg.sender)) {
+            revert Unauthorized();
+        }
         if (id.didStatus == DIDStatus.Revoked) revert InvalidStatusTransition();
 
         uint64 now_ = uint64(block.timestamp);
@@ -198,7 +202,7 @@ contract IdentityRegistry is Initializable, AccessControlUpgradeable, PausableUp
 
     /// @notice Implementation version, bumped on every upgrade.
     function version() external pure returns (string memory) {
-        return "1.2.0";
+        return "1.3.0";
     }
 
     function getIdentity(string calldata did) external view returns (Identity memory) {

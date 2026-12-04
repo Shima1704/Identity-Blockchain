@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AnchorHasher, CURRENT_HASH_VERSION, PROFILE_FIELDS, ProfileFields } from '../../common/anchor-hash';
 import { CryptoUtil } from '../../common/crypto.util';
-import { BlockchainService, OnChainKycStatus } from '../../blockchain/blockchain.service';
+import { BlockchainService, ChainRevertError, OnChainKycStatus } from '../../blockchain/blockchain.service';
 import { AuditAction } from '../../database/entities/audit-log.entity';
 import { Identity, KycStatus } from '../../database/entities/identity.entity';
 import { IdentityVersion } from '../../database/entities/identity-version.entity';
@@ -394,7 +394,13 @@ export class IntegrityService {
     identity.hashVersion = CURRENT_HASH_VERSION;
     identity.dataHash = this.hashProfile(profile);
     const cccdHash = this.anchorHasher.cccdHash(profile.cccd_number);
-    const tx = await this.blockchain.registerIdentity(identity.did, identity.dataHash, cccdHash, Number(identity.kycScore ?? 0));
+    let tx: Awaited<ReturnType<BlockchainService['registerIdentity']>>;
+    try {
+      tx = await this.blockchain.registerIdentity(identity.did, identity.dataHash, cccdHash, Number(identity.kycScore ?? 0));
+    } catch (e) {
+      if (e instanceof ChainRevertError) throw new BadRequestException(e.message);
+      throw new BadRequestException(`Không ghi được lên Blockchain: ${(e as Error).message}`.slice(0, 300));
+    }
     if (!tx) throw new BadRequestException('Không ghi được lên Blockchain');
     if (identity.kycStatus === KycStatus.REJECTED) {
       await this.blockchain.updateKycStatus(identity.did, OnChainKycStatus.Rejected, Number(identity.kycScore ?? 0));

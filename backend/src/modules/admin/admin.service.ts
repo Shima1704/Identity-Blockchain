@@ -388,6 +388,10 @@ export class AdminService {
       ['cccd', identity.cccdBackFilename],
     ] : [];
 
+    // Revoke the DID on the chain first: otherwise the CCCD stays registered there and the same
+    // citizen could never complete identity verification again (CCCDAlreadyRegistered).
+    const chainRevoke = identity?.did ? await this.revokeOnChain(identity.did, !!identity.txHash) : null;
+
     await this.userRepo.manager.transaction(async m => {
       if (identity) {
         await m.query('DELETE FROM identity_versions WHERE identity_id = $1', [identity.id]);
@@ -410,9 +414,32 @@ export class AdminService {
     }
     const label = maskContact(user.email || user.phone || '');
     await this.audit.log(staff, AuditAction.USER_DELETED, { type: 'user', id: user.id, label },
-      { had_identity: !!identity, files: removed, reason: reason?.trim() || null }, ip);
+      {
+        had_identity: !!identity, files: removed, reason: reason?.trim() || null,
+        ...(identity?.did ? { did: identity.did, did_revoked: chainRevoke } : {}),
+      }, ip);
     this.logger.log(`User=${userId} deleted by ${staff.username} (${removed} file(s))`);
     return { message: 'Đã xoá tài khoản và toàn bộ dữ liệu của người dùng', files: removed };
+  }
+
+  /**
+   * Revokes a DID on the chain (frees its CCCD). Returns the transaction hash, or a word saying why
+   * nothing was sent. Refuses the deletion when the DID is on the chain but cannot be revoked now.
+   */
+  private async revokeOnChain(did: string, anchored: boolean): Promise<string> {
+    if (!this.blockchain.isAvailable) {
+      if (anchored) throw new BadRequestException('Không kết nối được Blockchain để thu hồi DID của người dùng. Vui lòng thử lại sau.');
+      return 'not_on_chain';
+    }
+    const record = await this.blockchain.getRecord(did);
+    if (!record) return 'not_on_chain';
+    if (record.didStatus !== 1 && record.didStatus !== 3) return 'already_revoked';   // 1 Active, 3 Suspended
+    try {
+      const tx = await this.blockchain.revokeIdentity(did, 'ACCOUNT_DELETED');
+      return tx?.txHash ?? 'not_on_chain';
+    } catch (e) {
+      throw new BadRequestException(`Không thu hồi được DID trên Blockchain nên chưa xoá tài khoản: ${(e as Error).message}`.slice(0, 300));
+    }
   }
 
   /* ── Data integrity ──────────────────────────────────────────────────── */
