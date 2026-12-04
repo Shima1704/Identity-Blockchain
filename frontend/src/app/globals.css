@@ -9,6 +9,66 @@
   --color-brand-gray: #1A1A1A;
 }
 
+/* ── Giao diện sáng / tối của trang người dùng ─────────────────────────────
+   Màu trắng/đen và các lớp nền trong Tailwind đọc từ các biến dưới đây (tailwind.config.js).
+   Mặc định là giao diện tối như cũ; lớp "light" trên <html> (nút ☀/☾, components/shared/ThemeToggle)
+   đảo các biến. Trang quản trị không bao giờ được gắn lớp "light" nên giữ nguyên. */
+:root {
+  --c-white: 255 255 255;
+  --c-black: 0 0 0;
+  --c-panel: 10 10 10;
+  --c-panel-2: 15 15 15;
+  --c-panel-3: 26 26 26;
+  --c-panel-ok: 15 31 24;
+  --c-link: 110 162 255;
+  --c-link-soft: 141 182 255;
+}
+
+html.light {
+  color-scheme: light;
+  --c-white: 17 24 39;      /* chữ: xám rất đậm */
+  --c-black: 245 246 248;   /* nền trang */
+  --c-panel: 236 238 242;
+  --c-panel-2: 255 255 255;
+  --c-panel-3: 238 240 244;
+  --c-panel-ok: 236 253 245;
+  --c-link: 26 110 245;
+  --c-link-soft: 21 88 192;
+}
+
+/* Chữ/biểu tượng trắng trên nền màu đặc (nút, huy hiệu bước) vẫn giữ màu trắng ở giao diện sáng. */
+html.light :is(.bg-emerald-500, .bg-emerald-400, .bg-emerald-600, .bg-red-500, .bg-red-600, .bg-blue-500, .bg-blue-600,
+  .bg-yellow-400, .bg-amber-500, .bg-primary, .bg-\[\#1a6ef5\], .bg-emerald-500\/90, .bg-red-500\/90) {
+  --c-white: 255 255 255;
+}
+
+/* Vùng giữ nguyên bảng màu gốc ở mọi giao diện: khung camera, khung ảnh nền tím, trang chính sách (vốn đã là nền sáng). */
+.theme-locked {
+  --c-white: 255 255 255;
+  --c-black: 0 0 0;
+  --c-panel: 10 10 10;
+  --c-panel-2: 15 15 15;
+  --c-panel-3: 26 26 26;
+}
+
+/* Màu nhấn tông nhạt (300–400) đọc tốt trên nền tối nhưng quá nhạt trên nền sáng: dùng tông đậm hơn. */
+html.light :is(.text-emerald-200, .text-emerald-300, .text-emerald-400) { color: rgb(4 120 87); }
+html.light :is(.text-green-400, .text-green-300) { color: rgb(21 128 61); }
+html.light :is(.text-red-200\/90, .text-red-300, .text-red-400) { color: rgb(185 28 28); }
+html.light :is(.text-yellow-300, .text-yellow-400) { color: rgb(161 98 7); }
+html.light .text-yellow-300\/80 { color: rgb(161 98 7 / 0.9); }
+html.light :is(.text-amber-200, .text-amber-300, .text-amber-400) { color: rgb(180 83 9); }
+html.light :is(.text-amber-300\/80, .text-amber-400\/80) { color: rgb(180 83 9 / 0.9); }
+html.light .text-blue-400 { color: rgb(29 78 216); }
+html.light .text-blue-400\/50 { color: rgb(29 78 216 / 0.6); }
+html.light .text-purple-400 { color: rgb(126 34 206); }
+html.light .text-purple-400\/50 { color: rgb(126 34 206 / 0.6); }
+html.light :is(.border-emerald-400, .border-emerald-400\/60) { border-color: rgb(5 150 105 / 0.7); }
+html.light .border-red-400 { border-color: rgb(220 38 38 / 0.7); }
+/* Lớp phủ mờ sau hộp thoại: ở giao diện sáng dùng màu tối nhẹ thay vì phủ trắng. */
+html.light .fixed.inset-0.bg-black\/80 { background-color: rgb(15 23 42 / 0.45); }
+html.light .fixed.inset-0.bg-black\/60 { background-color: rgb(15 23 42 / 0.35); }
+
 @layer base {
   * {
     box-sizing: border-box;

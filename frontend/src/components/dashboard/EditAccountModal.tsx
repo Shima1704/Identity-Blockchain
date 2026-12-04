@@ -74,7 +74,7 @@ export default function EditAccountModal({ email, phone, address, onClose, onSav
       {/* Không đóng khi bấm ra nền ngoài: bôi đen chữ rồi thả chuột bên ngoài form sẽ làm mất các thay đổi. */}
       <motion.form onSubmit={save} noValidate role="dialog" aria-label="Chỉnh sửa thông tin"
         initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0f0f0f] sm:rounded-3xl"
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-panel-2 sm:rounded-3xl"
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
           <div>

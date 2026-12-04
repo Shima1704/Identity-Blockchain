@@ -73,7 +73,7 @@ export default function PrivacyPage() {
   const toggle = (i: number) => setOpenIndex(openIndex === i ? null : i);
 
   return (
-    <div className="min-h-screen bg-[#f5f0eb] flex flex-col">
+    <div className="theme-locked min-h-screen bg-[#f5f0eb] flex flex-col">
       {/* Tiêu đề */}
       <header className="bg-[#f5f0eb] border-b border-[#e0d8d0]">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">

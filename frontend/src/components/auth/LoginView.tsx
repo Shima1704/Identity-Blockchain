@@ -12,7 +12,7 @@ import { getErrorMessage } from "@/utils/error";
 
 function FeatureItem({ icon: Icon, text }: { icon: React.ElementType; text: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-[#1A1A1A] px-4 py-3">
+    <div className="flex items-center gap-3 rounded-2xl bg-panel-3 px-4 py-3">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10">
         <Icon size={14} className="text-white/70" />
       </span>
@@ -79,7 +79,7 @@ export default function LoginView() {
               <label htmlFor="identifier" className="text-sm font-medium text-white">Email hoặc số điện thoại</label>
               <input id="identifier" type="text" inputMode="email" autoComplete="username" autoFocus
                 placeholder="ban@gmail.com hoặc 0912 345 678" value={identifier} onChange={e => setIdentifier(e.target.value)}
-                className="h-11 rounded-xl bg-[#1A1A1A] px-4 text-white outline-none transition-all placeholder:text-white/20 focus:ring-2 focus:ring-white/20" />
+                className="h-11 rounded-xl bg-panel-3 px-4 text-white outline-none transition-all placeholder:text-white/20 focus:ring-2 focus:ring-white/20" />
             </div>
 
             <div className="flex flex-col gap-1.5">

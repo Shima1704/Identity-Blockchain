@@ -31,7 +31,7 @@ export default function PasswordInput({ id, value, onChange, autoComplete, place
           onChange={e => onChange(e.target.value)} onKeyDown={checkCaps} onKeyUp={checkCaps} onBlur={() => { setCapsLock(false); onBlur?.(); }}
           className={light
             ? `h-11 w-full rounded-lg border bg-white px-4 pr-11 text-gray-900 placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-blue-600 ${invalid ? "border-red-400" : "border-gray-300"}`
-            : `h-11 w-full rounded-xl bg-[#1A1A1A] px-4 pr-11 text-white placeholder:text-white/20 outline-none transition-all focus:ring-2 ${invalid ? "ring-1 ring-red-500/60 focus:ring-red-500/60" : "focus:ring-white/20"}`} />
+            : `h-11 w-full rounded-xl bg-panel-3 px-4 pr-11 text-white placeholder:text-white/20 outline-none transition-all focus:ring-2 ${invalid ? "ring-1 ring-red-500/60 focus:ring-red-500/60" : "focus:ring-white/20"}`} />
         <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
           className={`absolute right-3 top-1/2 -translate-y-1/2 ${light ? "text-gray-400 hover:text-gray-700" : "text-white/30 hover:text-white/60"}`}>
           {show ? <EyeOff size={16} /> : <Eye size={16} />}

@@ -102,7 +102,7 @@ function Checklist({ progress, done }: { progress: number; done: boolean }) {
         const active = !done && i === progress;
         return (
           <li key={label} className="flex items-center gap-3 text-sm">
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full ${finished ? "bg-emerald-500/15 text-emerald-400" : active ? "text-[#6ea2ff]" : "text-white/20"}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full ${finished ? "bg-emerald-500/15 text-emerald-400" : active ? "text-link" : "text-white/20"}`}>
               {finished ? <CheckCircle2 size={15} /> : active ? <Loader2 size={15} className="animate-spin" /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
             </span>
             <span className={finished ? "text-white/80" : active ? "text-white" : "text-white/30"}>{label}</span>
@@ -231,14 +231,14 @@ export default function CardPhotoView() {
       {pickers}
 
       {/* Bên trái */}
-      <div className="relative hidden h-full w-[42%] flex-col justify-end overflow-hidden rounded-3xl bg-[#0a0a0a] px-12 pb-24 shadow-2xl lg:flex">
+      <div className="relative hidden h-full w-[42%] flex-col justify-end overflow-hidden rounded-3xl bg-panel px-12 pb-24 shadow-2xl lg:flex">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
         <div className="absolute left-1/2 top-1/3 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1a6ef5]/15 blur-3xl" />
         <motion.div className="relative z-10 mx-auto w-full max-w-xs space-y-8" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
           <div className="flex items-center gap-2"><VNChainIcon size={22} /><span className="text-xl font-semibold tracking-tight text-white">VNChain</span></div>
           <StepRail />
           <div className="flex gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
-            <Lock size={16} className="mt-0.5 shrink-0 text-[#6ea2ff]" />
+            <Lock size={16} className="mt-0.5 shrink-0 text-link" />
             <p className="text-xs leading-relaxed text-white/50">
               Ảnh thẻ được đối chiếu với ảnh chân dung trên CCCD và khuôn mặt bạn đã xác thực, rồi mã hoá trước khi lưu.
             </p>
@@ -252,7 +252,7 @@ export default function CardPhotoView() {
           <div className="flex items-center gap-2 lg:hidden"><VNChainIcon size={20} /><span className="text-lg font-semibold text-white">VNChain</span></div>
 
           <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1a6ef5]/30 bg-[#1a6ef5]/10 px-3 py-1 text-xs font-medium text-[#8db6ff]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1a6ef5]/30 bg-[#1a6ef5]/10 px-3 py-1 text-xs font-medium text-link-soft">
               <ImagePlus size={12} /> {replacing ? "Đổi ảnh thẻ" : "Bước cuối · Ảnh thẻ"}
             </span>
             <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
@@ -291,12 +291,12 @@ export default function CardPhotoView() {
                   onDrop={e => { e.preventDefault(); setDragging(false); onFiles(e.dataTransfer.files); }}
                   onClick={() => fileInput.current?.click()}
                   role="button" tabIndex={0} onKeyDown={e => (e.key === "Enter" || e.key === " ") && fileInput.current?.click()}
-                  className={`group relative flex cursor-pointer flex-col items-center gap-4 rounded-3xl border-2 border-dashed px-6 py-10 text-center transition-all ${dragging ? "border-[#1a6ef5] bg-[#1a6ef5]/10" : "border-white/10 bg-[#0f0f0f] hover:border-white/25 hover:bg-white/[0.03]"}`}>
+                  className={`group relative flex cursor-pointer flex-col items-center gap-4 rounded-3xl border-2 border-dashed px-6 py-10 text-center transition-all ${dragging ? "border-[#1a6ef5] bg-[#1a6ef5]/10" : "border-white/10 bg-panel-2 hover:border-white/25 hover:bg-white/[0.03]"}`}>
                   <div className="relative">
                     <div className="flex h-24 w-[72px] items-center justify-center rounded-xl border border-white/15 bg-white/5">
                       <User size={34} className="text-white/30" />
                     </div>
-                    <span className="absolute -bottom-2 -right-3 flex h-9 w-9 items-center justify-center rounded-full border-4 border-[#0f0f0f] bg-[#1a6ef5] text-white transition-transform group-hover:scale-110">
+                    <span className="absolute -bottom-2 -right-3 flex h-9 w-9 items-center justify-center rounded-full border-4 border-panel-2 bg-[#1a6ef5] text-white transition-transform group-hover:scale-110">
                       <Upload size={15} />
                     </span>
                   </div>
@@ -308,17 +308,17 @@ export default function CardPhotoView() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button onClick={() => cameraInput.current?.click()}
-                    className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0f0f0f] text-sm font-medium text-white/80 transition-colors hover:bg-white/5">
+                    className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-panel-2 text-sm font-medium text-white/80 transition-colors hover:bg-white/5">
                     <Camera size={16} /> Chụp ảnh mới
                   </button>
                   {faceScan ? (
                     <button onClick={useFaceScan}
-                      className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0f0f0f] text-sm font-medium text-white/80 transition-colors hover:bg-white/5">
+                      className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-panel-2 text-sm font-medium text-white/80 transition-colors hover:bg-white/5">
                       <img src={faceScan} alt="" className="h-7 w-7 rounded-full object-cover" /> Dùng ảnh lúc quét khuôn mặt
                     </button>
                   ) : (
                     <button onClick={() => fileInput.current?.click()}
-                      className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0f0f0f] text-sm font-medium text-white/80 transition-colors hover:bg-white/5">
+                      className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-panel-2 text-sm font-medium text-white/80 transition-colors hover:bg-white/5">
                       <ImagePlus size={16} /> Chọn từ thư viện
                     </button>
                   )}
@@ -326,7 +326,7 @@ export default function CardPhotoView() {
 
                 <div className="grid grid-cols-2 gap-3">
                   {TIPS.map(t => (
-                    <div key={t.title} className="flex gap-3 rounded-2xl border border-white/5 bg-[#0f0f0f] p-3.5 [&:last-child:nth-child(odd)]:col-span-2">
+                    <div key={t.title} className="flex gap-3 rounded-2xl border border-white/5 bg-panel-2 p-3.5 [&:last-child:nth-child(odd)]:col-span-2">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400"><t.icon size={15} /></span>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-white">{t.title}</p>
@@ -340,12 +340,12 @@ export default function CardPhotoView() {
 
             {stage === "checking" && (
               <motion.section key="checking" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-                className="flex flex-col items-center gap-6 rounded-3xl border border-white/5 bg-[#0f0f0f] p-6 sm:flex-row sm:items-center">
+                className="flex flex-col items-center gap-6 rounded-3xl border border-white/5 bg-panel-2 p-6 sm:flex-row sm:items-center">
                 <div className="relative h-48 w-36 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-white/5">
                   {original && <img src={original} alt="Ảnh đang kiểm tra" className="h-full w-full object-cover" />}
                   <motion.div className="absolute inset-x-0 h-16 bg-gradient-to-b from-transparent via-[#1a6ef5]/40 to-transparent"
                     animate={{ top: ["-20%", "100%"] }} transition={{ duration: 1.6, repeat: Infinity, ease: "linear" }} />
-                  <div className="absolute inset-3 rounded-xl border border-[#6ea2ff]/50" />
+                  <div className="absolute inset-3 rounded-xl border border-link/50" />
                 </div>
                 <div className="w-full space-y-4">
                   <p className="text-base font-semibold text-white">Đang kiểm tra ảnh...</p>
@@ -362,7 +362,7 @@ export default function CardPhotoView() {
                 </div>
 
                 {(match?.cccd || match?.face) && (
-                  <div className="space-y-3 rounded-2xl border border-white/5 bg-[#0f0f0f] p-4">
+                  <div className="space-y-3 rounded-2xl border border-white/5 bg-panel-2 p-4">
                     <p className="text-xs uppercase tracking-widest text-white/30">Mức trùng khớp</p>
                     {match.cccd && <MatchBar label="Với ảnh chân dung trên CCCD" level={match.cccd} />}
                     {match.face && <MatchBar label="Với khuôn mặt bạn đã xác thực" level={match.face} />}
@@ -370,10 +370,10 @@ export default function CardPhotoView() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-[auto_1fr] items-center gap-4 rounded-3xl border border-white/5 bg-[#0f0f0f] p-4">
+                <div className="grid grid-cols-[auto_1fr] items-center gap-4 rounded-3xl border border-white/5 bg-panel-2 p-4">
                   <img src={preview} alt="Ảnh thẻ đã cắt" className="h-32 w-24 rounded-xl border border-white/10 object-cover" />
                   <div className="space-y-2">
-                    <p className="flex items-center gap-1.5 text-sm font-semibold text-white"><Crop size={14} className="text-[#6ea2ff]" /> Ảnh thẻ 3:4</p>
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-white"><Crop size={14} className="text-link" /> Ảnh thẻ 3:4</p>
                     <Checklist progress={CHECKS.length} done />
                   </div>
                 </div>

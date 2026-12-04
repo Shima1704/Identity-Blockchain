@@ -24,7 +24,7 @@ export default function AuthShowcase({ title, subtitle, children }: { title: str
   }, []);
 
   return (
-    <div className="relative hidden h-full w-[52%] flex-col items-center justify-end overflow-hidden rounded-3xl bg-[#0a0a0a] px-12 pb-32 shadow-2xl lg:flex">
+    <div className="theme-locked relative hidden h-full w-[52%] flex-col items-center justify-end overflow-hidden rounded-3xl bg-panel px-12 pb-32 shadow-2xl lg:flex">
       {large && (
         <video className="absolute inset-0 h-full w-full object-cover" autoPlay muted loop playsInline preload="auto" aria-hidden="true">
           <source src={VIDEO_URL} type="video/mp4" />

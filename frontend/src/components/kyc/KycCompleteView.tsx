@@ -69,7 +69,7 @@ export default function KycCompleteView() {
       <main className="flex min-h-screen w-full bg-black p-2 selection:bg-white/30 lg:h-screen lg:p-4">
 
         {/* Bên trái */}
-        <div className="relative hidden h-full w-[52%] flex-col items-center justify-end overflow-hidden rounded-3xl bg-[#0a0a0a] px-12 pb-32 shadow-2xl lg:flex">
+        <div className="relative hidden h-full w-[52%] flex-col items-center justify-end overflow-hidden rounded-3xl bg-panel px-12 pb-32 shadow-2xl lg:flex">
           <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
           <div className="absolute left-1/2 top-1/3 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-3xl" />
           <motion.div className="relative z-10 w-full max-w-xs space-y-8" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
@@ -125,9 +125,9 @@ export default function KycCompleteView() {
               </span>
             </motion.section>
 
-            <motion.section className="overflow-hidden rounded-2xl border border-white/5 bg-[#1A1A1A]" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
+            <motion.section className="overflow-hidden rounded-2xl border border-white/5 bg-panel-3" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
               <div className="flex items-center gap-2 border-b border-white/5 px-5 py-4">
-                <Blocks size={14} className="text-[#6ea2ff]" />
+                <Blocks size={14} className="text-link" />
                 <p className="text-sm font-medium text-white">Định danh trên Blockchain</p>
               </div>
               {data ? (

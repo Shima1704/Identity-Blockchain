@@ -10,6 +10,21 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // Trắng/đen đọc từ biến CSS để trang người dùng đổi được giao diện sáng/tối (globals.css).
+        // Mặc định vẫn là trắng/đen thật, nên trang quản trị không đổi.
+        white: "rgb(var(--c-white) / <alpha-value>)",
+        black: "rgb(var(--c-black) / <alpha-value>)",
+        // Các lớp nền tối của trang người dùng (trước đây viết cứng #0a0a0a, #0f0f0f, #1A1A1A…).
+        panel: {
+          DEFAULT: "rgb(var(--c-panel) / <alpha-value>)",
+          2: "rgb(var(--c-panel-2) / <alpha-value>)",
+          3: "rgb(var(--c-panel-3) / <alpha-value>)",
+          ok: "rgb(var(--c-panel-ok) / <alpha-value>)",
+        },
+        link: {
+          DEFAULT: "rgb(var(--c-link) / <alpha-value>)",
+          soft: "rgb(var(--c-link-soft) / <alpha-value>)",
+        },
         primary: {
           DEFAULT: "#1a6ef5",
           dark: "#1558c0",

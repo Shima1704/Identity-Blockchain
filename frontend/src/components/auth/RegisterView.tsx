@@ -36,7 +36,7 @@ function validate(f: Form): Partial<Record<Field, string>> {
 
 function StepItem({ number, text, active = false }: { number: number; text: string; active?: boolean }) {
   return (
-    <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${active ? "border border-white bg-white text-black" : "bg-[#1A1A1A] text-white"}`}>
+    <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${active ? "border border-white bg-white text-black" : "bg-panel-3 text-white"}`}>
       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${active ? "bg-black text-white" : "bg-white/10 text-white/40"}`}>{number}</span>
       <span className={`text-sm font-medium ${active ? "text-black" : "text-white/70"}`}>{text}</span>
     </div>
@@ -44,7 +44,7 @@ function StepItem({ number, text, active = false }: { number: number; text: stri
 }
 
 const inputClass = (bad?: string) =>
-  `h-11 w-full rounded-xl bg-[#1A1A1A] px-4 text-white placeholder:text-white/20 outline-none transition-all focus:ring-2 ${bad ? "ring-1 ring-red-500/60 focus:ring-red-500/60" : "focus:ring-white/20"}`;
+  `h-11 w-full rounded-xl bg-panel-3 px-4 text-white placeholder:text-white/20 outline-none transition-all focus:ring-2 ${bad ? "ring-1 ring-red-500/60 focus:ring-red-500/60" : "focus:ring-white/20"}`;
 
 export default function RegisterView() {
   const [form, setForm] = useState<Form>({ lastName: "", firstName: "", email: "", phone: "", password: "", confirm: "", consent: false });

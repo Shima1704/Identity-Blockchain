@@ -174,7 +174,7 @@ function CCCDCard({
             ? "border-emerald-500/30 bg-emerald-500/5"
             : state.stage === "error"
             ? "border-red-500/30 bg-red-500/5"
-            : "border-white/10 bg-[#1A1A1A]"
+            : "border-white/10 bg-panel-3"
         }`}
         style={{ aspectRatio: "16/10" }}
       >
@@ -306,7 +306,7 @@ function CameraModal({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <motion.div
-        className="w-full max-w-md rounded-3xl bg-[#111] border border-white/10 overflow-hidden"
+        className="w-full max-w-md rounded-3xl bg-panel-2 border border-white/10 overflow-hidden"
         initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }}
       >
         {/* Tiêu đề */}
@@ -325,7 +325,7 @@ function CameraModal({
         </div>
 
         {/* Camera */}
-        <div className="relative bg-black" style={{ aspectRatio: "4/3" }}>
+        <div className="theme-locked relative bg-black" style={{ aspectRatio: "4/3" }}>
           <Webcam
             ref={webcamRef}
             audio={false}
@@ -480,7 +480,7 @@ export default function CCCDPage() {
     <main className="flex min-h-screen w-full bg-black selection:bg-white/30 p-2 transition-all duration-500 lg:h-screen lg:p-4">
 
       {/* ── Khung bên trái ── */}
-      <div className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-y-auto shadow-2xl h-full lg:flex bg-[#0a0a0a]">
+      <div className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-y-auto shadow-2xl h-full lg:flex bg-panel">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-indigo-500/10 blur-3xl" />
         <div className="absolute bottom-1/4 right-1/4 w-60 h-60 rounded-full bg-blue-500/10 blur-3xl" />
@@ -628,7 +628,7 @@ export default function CCCDPage() {
             {/* ── Màn hình xác nhận ── */}
             {confirming && ocr && form && (
               <motion.div key="confirm" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
-                <div className="rounded-2xl bg-[#1A1A1A] border border-white/5 overflow-hidden">
+                <div className="rounded-2xl bg-panel-3 border border-white/5 overflow-hidden">
                   <div className="px-5 py-4 border-b border-white/5">
                     <p className="text-sm font-medium text-white">Xác nhận thông tin CCCD</p>
                     <p className="text-xs text-white/40 mt-0.5">

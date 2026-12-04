@@ -43,7 +43,7 @@ function Card({ title, icon: Icon, action, children, delay = 0 }: {
   title: string; icon: React.ElementType; action?: React.ReactNode; children: React.ReactNode; delay?: number;
 }) {
   return (
-    <motion.section {...fade(delay)} className="rounded-2xl bg-[#0f0f0f] border border-white/5 overflow-hidden">
+    <motion.section {...fade(delay)} className="rounded-2xl bg-panel-2 border border-white/5 overflow-hidden">
       <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Icon size={15} className="text-[#1a6ef5]" />
@@ -87,7 +87,7 @@ function KycProgress({ step, onCompleted }: { step: KycStep; onCompleted: () => 
   const cta = ["Bắt đầu: chụp CCCD", "Tiếp tục: quét khuôn mặt", "Hoàn tất định danh"][current];
 
   return (
-    <motion.section {...fade()} className="rounded-3xl bg-[#0f0f0f] border border-white/5 p-6 sm:p-8 space-y-6">
+    <motion.section {...fade()} className="rounded-3xl bg-panel-2 border border-white/5 p-6 sm:p-8 space-y-6">
       <div className="flex items-start gap-4">
         <div className="w-12 h-12 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center shrink-0">
           <ShieldQuestion size={22} className="text-yellow-400" />
@@ -130,9 +130,9 @@ function KycProgress({ step, onCompleted }: { step: KycStep; onCompleted: () => 
 function StatusTile({ icon: Icon, label, value, detail, tone }: {
   icon: React.ElementType; label: string; value: string; detail: string; tone: "ok" | "warn" | "neutral";
 }) {
-  const color = { ok: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", warn: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20", neutral: "text-[#6ea2ff] bg-[#1a6ef5]/10 border-[#1a6ef5]/20" }[tone];
+  const color = { ok: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", warn: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20", neutral: "text-link bg-[#1a6ef5]/10 border-[#1a6ef5]/20" }[tone];
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-white/5 bg-[#0f0f0f] p-4">
+    <div className="flex items-start gap-3 rounded-2xl border border-white/5 bg-panel-2 p-4">
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${color}`}><Icon size={16} /></span>
       <div className="min-w-0">
         <p className="text-xs text-white/40">{label}</p>
@@ -192,7 +192,7 @@ function UserMenu({ name, onEdit, onLogout, photoLabel, photoLockedUntil }: {
       <AnimatePresence>
         {open && (
           <motion.div role="menu" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-            className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-white/10 bg-[#141414] p-1 shadow-2xl">
+            className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-white/10 bg-panel-2 p-1 shadow-2xl">
             <button role="menuitem" onClick={() => { setOpen(false); onEdit(); }}
               className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/5">
               <Pencil size={15} className="text-white/50" /> Chỉnh sửa thông tin
@@ -221,7 +221,7 @@ function UserMenu({ name, onEdit, onLogout, photoLabel, photoLockedUntil }: {
 }
 
 const editButton = (onClick: () => void) => (
-  <button onClick={onClick} className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-[#6ea2ff] hover:underline">
+  <button onClick={onClick} className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-link hover:underline">
     <Pencil size={12} /> Chỉnh sửa
   </button>
 );
@@ -321,7 +321,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-black text-white">
-      <header className="sticky top-0 z-10 border-b border-white/5 bg-black/80 px-4 py-3 backdrop-blur-sm sm:px-6">
+      <header className="sticky top-0 z-10 border-b border-white/5 bg-black/80 py-3 pl-4 pr-16 backdrop-blur-sm sm:pl-6 lg:px-6">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <VNChainIcon size={22} />
@@ -367,7 +367,7 @@ export default function DashboardPage() {
             {!data.has_card_photo && (
               <motion.a href="/kyc/photo" {...fade(0.05)}
                 className="group flex items-center gap-4 rounded-2xl border border-[#1a6ef5]/30 bg-gradient-to-r from-[#1a6ef5]/15 to-transparent p-4 transition-colors hover:border-[#1a6ef5]/60">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1a6ef5]/20 text-[#8db6ff]"><ImagePlus size={20} /></span>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1a6ef5]/20 text-link-soft"><ImagePlus size={20} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">Thêm ảnh thẻ cho thẻ định danh</p>
                   <p className="text-xs text-white/50">
@@ -462,7 +462,7 @@ export default function DashboardPage() {
       <AnimatePresence>
         {toast && (
           <motion.div role="status" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-emerald-500/30 bg-[#0f1f18] px-4 py-3 text-sm text-emerald-300 shadow-2xl">
+            className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-emerald-500/30 bg-panel-ok px-4 py-3 text-sm text-emerald-300 shadow-2xl">
             <CheckCircle2 size={16} /> {toast}
           </motion.div>
         )}

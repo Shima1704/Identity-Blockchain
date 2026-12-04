@@ -320,7 +320,7 @@ export default function FaceScanPage() {
   return (
     <main className="flex min-h-screen w-full bg-black selection:bg-white/30 p-2 lg:h-screen lg:p-4">
       {/* Khung bên trái */}
-      <div className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-hidden shadow-2xl h-full lg:flex bg-[#0a0a0a]">
+      <div className="relative hidden w-[52%] flex-col items-center justify-end pb-32 px-12 rounded-3xl overflow-hidden shadow-2xl h-full lg:flex bg-panel">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px)", backgroundSize: "40px 40px" }} />
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-blue-500/10 blur-3xl" />
         <motion.div className="relative z-10 w-full max-w-xs space-y-8" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
@@ -370,7 +370,7 @@ export default function FaceScanPage() {
             {/* GIỚI THIỆU */}
             {stage === "intro" && (
               <motion.div key="intro" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-5">
-                <div className="flex items-center justify-center h-48 rounded-2xl bg-[#1A1A1A] border border-white/5">
+                <div className="flex items-center justify-center h-48 rounded-2xl bg-panel-3 border border-white/5">
                   <div className="flex flex-col items-center gap-3">
                     <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center"><Camera size={28} className="text-white/70" /></div>
                     <p className="text-white/50 text-sm text-center px-6">
@@ -383,7 +383,7 @@ export default function FaceScanPage() {
                   {(Object.keys(ACTION_TEXT) as LivenessAction[]).map(a => {
                     const Icon = ACTION_ICON[a];
                     return (
-                      <div key={a} className="flex flex-col items-center gap-2 rounded-xl bg-[#1A1A1A] p-4 border border-white/5">
+                      <div key={a} className="flex flex-col items-center gap-2 rounded-xl bg-panel-3 p-4 border border-white/5">
                         <Icon size={20} className="text-white/60" />
                         <span className="text-xs text-white/50 text-center">{ACTION_TEXT[a].label}</span>
                       </div>
@@ -399,7 +399,7 @@ export default function FaceScanPage() {
             {/* CAMERA: đang tải / đang căn vị trí / kiểm tra người thật */}
             {showCamera && (
               <motion.div key="camera" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-4">
-                <div className="relative rounded-2xl overflow-hidden bg-[#111] aspect-[3/4] w-full max-w-sm mx-auto">
+                <div className="theme-locked relative rounded-2xl overflow-hidden bg-panel-2 aspect-[3/4] w-full max-w-sm mx-auto">
                   {camError ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                       <XCircle size={40} className="text-red-400" />
@@ -468,7 +468,7 @@ export default function FaceScanPage() {
             {/* ĐANG PHÂN TÍCH */}
             {stage === "analyzing" && (
               <motion.div key="analyzing" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
-                <div className="flex flex-col items-center justify-center gap-5 h-56 rounded-2xl bg-[#1A1A1A] border border-white/5">
+                <div className="flex flex-col items-center justify-center gap-5 h-56 rounded-2xl bg-panel-3 border border-white/5">
                   <div className="relative">
                     <div className="w-20 h-20 rounded-full border-2 border-white/10 flex items-center justify-center"><Loader2 size={32} className="text-white/60 animate-spin" /></div>
                     <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-blue-500 flex items-center justify-center"><ShieldCheck size={10} className="text-white" /></span>
@@ -494,7 +494,7 @@ export default function FaceScanPage() {
                   </motion.div>
                   <div className="text-center"><p className="text-xl font-semibold text-white">Xác nhận thành công!</p><p className="text-white/50 text-sm">Khuôn mặt khớp với ảnh CCCD.</p></div>
                 </div>
-                <ul className="rounded-2xl bg-[#1A1A1A] border border-white/5 divide-y divide-white/5">
+                <ul className="rounded-2xl bg-panel-3 border border-white/5 divide-y divide-white/5">
                   {["Người thật trước camera", "Thực hiện đúng các hành động", "Khuôn mặt khớp với ảnh trên CCCD"].map((label, i) => (
                     <motion.li key={label} className="flex items-center justify-between gap-3 px-4 py-3"
                       initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + i * 0.12 }}>

@@ -23,7 +23,7 @@ export default function AuthCard({ title, subtitle, children }: { title: string;
 }
 
 export const inputClass =
-  "h-11 w-full rounded-xl bg-[#1A1A1A] px-4 text-white placeholder:text-white/20 outline-none focus:ring-2 focus:ring-white/20 transition-all";
+  "h-11 w-full rounded-xl bg-panel-3 px-4 text-white placeholder:text-white/20 outline-none focus:ring-2 focus:ring-white/20 transition-all";
 
 export const primaryButtonClass =
   "h-12 w-full rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 active:scale-[0.98] transition-all disabled:opacity-60 flex items-center justify-center gap-2";

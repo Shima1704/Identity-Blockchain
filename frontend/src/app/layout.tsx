@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import ThemeToggle, { THEME_BOOT_SCRIPT } from "@/components/shared/ThemeToggle";
 
 export const metadata: Metadata = {
   title: "VNChain – Định danh số Blockchain",
@@ -13,8 +14,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi">
-      <body>{children}</body>
+    // Lớp "light" được gắn trước khi React chạy (THEME_BOOT_SCRIPT) nên bỏ qua cảnh báo lệch thuộc tính.
+    <html lang="vi" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body>
+        {children}
+        <ThemeToggle />
+      </body>
     </html>
   );
 }
