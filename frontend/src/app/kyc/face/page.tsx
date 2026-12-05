@@ -27,8 +27,14 @@ const MAX_RETRIES = 3;
 /** Bước đầu tiên: giữ yên trong khoảng thời gian này; khung hình nét nhất thành ảnh thẻ (tạm). */
 const PORTRAIT_HOLD_MS = 1800;
 const PORTRAIT_SAMPLE_MS = 300;
-const ACTION_HOLD_FRAMES = 4;
-const ACTION_TIMEOUT_MS = 15_000;
+/** Giữ hành động (quay đầu / cười) liên tục bao lâu thì tính là xong (theo thời gian, không theo số khung hình). */
+const ACTION_HOLD_MS = 800;
+/** Lỡ một vài khung hình không nhận ra hành động thì không tính lại từ đầu. */
+const ACTION_GRACE_MS = 250;
+/** Nghỉ giữa hai hành động (và trước hành động đầu) để người dùng quay lại nhìn thẳng và đọc yêu cầu tiếp theo. */
+const ACTION_PAUSE_MS = 2000;
+const FIRST_ACTION_PAUSE_MS = 1200;
+const ACTION_TIMEOUT_MS = 20_000;
 
 interface Captured { blob: Blob; dataUrl: string; sharpness: number; }
 
@@ -108,9 +114,11 @@ export default function FaceScanPage() {
   const neutralRef    = useRef<FaceMetrics | null>(null);
   const selfieRef     = useRef<Captured | null>(null);
   const framesRef     = useRef<{ label: string; blob: Blob }[]>([]);
-  const counterRef    = useRef(0);
   const actionIdxRef  = useRef(0);
   const actionStartRef = useRef(0);
+  const actionHoldRef = useRef<number | null>(null);   // lúc bắt đầu giữ hành động hiện tại
+  const actionOkRef   = useRef(0);                     // lần cuối thấy hành động đúng
+  const pauseUntilRef = useRef(0);                     // đang nghỉ giữa hai hành động đến thời điểm này
   const busyRef       = useRef(false);
   const retryRef      = useRef(0);
   // Bước đầu tiên: người dùng giữ tư thế bình thường, nhìn thẳng; khung hình nét nhất là ảnh chân dung.
@@ -125,6 +133,7 @@ export default function FaceScanPage() {
   const [hint, setHint]                 = useState("Đưa khuôn mặt vào khung");
   const [faceReady, setFaceReady]       = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
+  const [pauseProgress, setPauseProgress] = useState<number | null>(null);   // null = không nghỉ
   const [retryCount, setRetryCount]     = useState(0);
   const [decision, setDecision]         = useState<string | null>(null);
   const [completing, setCompleting]     = useState(false);
@@ -159,7 +168,9 @@ export default function FaceScanPage() {
     holdAnchorRef.current = null;
     candidatesRef.current = [];
     setHoldProgress(0);
-    counterRef.current = 0;
+    setPauseProgress(null);
+    actionHoldRef.current = null;
+    pauseUntilRef.current = 0;
     actionIdxRef.current = 0;
     busyRef.current = false;
     try {
@@ -253,36 +264,64 @@ export default function FaceScanPage() {
       neutralRef.current = m;
       selfieRef.current = candidatesRef.current.reduce((a, b) => (b.sharpness > a.sharpness ? b : a));
       candidatesRef.current = [];
-      counterRef.current = 0;
-      actionStartRef.current = performance.now();
+      actionHoldRef.current = null;
+      setHoldProgress(0);
+      pauseUntilRef.current = performance.now() + FIRST_ACTION_PAUSE_MS;
+      setPauseProgress(0);
       setStage("liveness");
       return;
     }
 
     const actions = challengeRef.current!.actions;
     const action = actions[actionIdxRef.current];
-    if (m && m.faceCount > 1) {
-      setHint("Chỉ một người trong khung hình");
-      counterRef.current = 0;
-    } else {
-      setHint(m ? ACTION_TEXT[action].hint : "Đưa khuôn mặt vào khung");
-      counterRef.current = actionDone(action, m, neutralRef.current!) ? counterRef.current + 1 : 0;
+    const now = performance.now();
+
+    // Đang nghỉ giữa hai hành động: chưa nhận diện, chưa tính giờ.
+    if (pauseUntilRef.current) {
+      const total = actionIdxRef.current === 0 ? FIRST_ACTION_PAUSE_MS : ACTION_PAUSE_MS;
+      const left = pauseUntilRef.current - now;
+      if (left > 0) {
+        setPauseProgress(1 - left / total);
+        return;
+      }
+      pauseUntilRef.current = 0;
+      setPauseProgress(null);
+      actionStartRef.current = now;
+      actionHoldRef.current = null;
     }
 
-    if (counterRef.current >= ACTION_HOLD_FRAMES) {
+    let ok = false;
+    if (m && m.faceCount > 1) {
+      setHint("Chỉ một người trong khung hình");
+    } else {
+      ok = actionDone(action, m, neutralRef.current!);
+      setHint(!m ? "Đưa khuôn mặt vào khung" : ok ? "Tốt, giữ nguyên tư thế..." : ACTION_TEXT[action].hint);
+    }
+    if (ok) {
+      actionOkRef.current = now;
+      if (actionHoldRef.current === null) actionHoldRef.current = now;
+    } else if (actionHoldRef.current !== null && now - actionOkRef.current > ACTION_GRACE_MS) {
+      actionHoldRef.current = null;
+    }
+    const progress = actionHoldRef.current === null ? 0 : Math.min(1, (now - actionHoldRef.current) / ACTION_HOLD_MS);
+    setHoldProgress(progress);
+
+    if (progress >= 1 && ok) {
       busyRef.current = true;
       const { blob } = await captureFrame(video);
       framesRef.current.push({ label: action, blob });
-      counterRef.current = 0;
+      actionHoldRef.current = null;
+      setHoldProgress(0);
       actionIdxRef.current += 1;
       setActionIdx(actionIdxRef.current);
-      actionStartRef.current = performance.now();
       if (actionIdxRef.current >= actions.length) {
         submit();
         return;
       }
+      pauseUntilRef.current = performance.now() + ACTION_PAUSE_MS;
+      setPauseProgress(0);
       busyRef.current = false;
-    } else if (performance.now() - actionStartRef.current > ACTION_TIMEOUT_MS) {
+    } else if (now - actionStartRef.current > ACTION_TIMEOUT_MS) {
       busyRef.current = true;
       attemptFailed(`Không nhận diện được hành động ${ACTION_TEXT[action].label}. Vui lòng thử lại.`);
     }
@@ -447,13 +486,31 @@ export default function FaceScanPage() {
                       )}
                       {stage === "liveness" && currentAction && (() => {
                         const Icon = ACTION_ICON[currentAction];
+                        const pausing = pauseProgress !== null;
                         return (
-                          <motion.div key={actionIdx} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="absolute bottom-4 inset-x-4">
-                            <div className="rounded-xl bg-black/70 backdrop-blur-sm border border-white/10 p-4">
-                              <div className="flex items-center gap-3">
-                                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon size={18} className="text-white" /></div>
-                                <div><p className="text-sm font-medium text-white">{ACTION_TEXT[currentAction].label}</p><p className="text-xs text-white/50">{hint}</p></div>
-                                <span className="ml-auto text-xs text-white/40">{actionIdx + 1}/{challenge!.actions.length}</span>
+                          <motion.div key={`${actionIdx}-${pausing}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="absolute bottom-4 inset-x-4">
+                            <div className="rounded-xl bg-black/70 backdrop-blur-sm border border-white/10 p-4 space-y-2">
+                              {pausing ? (
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/20">
+                                    {actionIdx === 0 ? <Loader2 size={18} className="text-emerald-400 animate-spin" /> : <CheckCircle2 size={18} className="text-emerald-400" />}
+                                  </div>
+                                  <div>
+                                    <p className="text-sm font-medium text-white">{actionIdx === 0 ? "Chuẩn bị..." : "Tốt lắm! Quay lại nhìn thẳng"}</p>
+                                    <p className="text-xs text-white/50">Tiếp theo: <span className="text-white/80">{ACTION_TEXT[currentAction].label}</span></p>
+                                  </div>
+                                  <span className="ml-auto text-xs text-white/40">{actionIdx + 1}/{challenge!.actions.length}</span>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon size={18} className="text-white" /></div>
+                                  <div><p className="text-sm font-medium text-white">{ACTION_TEXT[currentAction].label}</p><p className="text-xs text-white/50">{hint}</p></div>
+                                  <span className="ml-auto text-xs text-white/40">{actionIdx + 1}/{challenge!.actions.length}</span>
+                                </div>
+                              )}
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                <div className={`h-full rounded-full transition-[width] duration-150 ${pausing ? "bg-white/40" : "bg-emerald-400"}`}
+                                  style={{ width: `${Math.round((pausing ? 1 - pauseProgress! : holdProgress) * 100)}%` }} />
                               </div>
                             </div>
                           </motion.div>
