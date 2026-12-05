@@ -23,6 +23,7 @@ import {
 import { CCCD_FIELDS, LOCKED_FIELDS, OCR_FIELD_LABELS, isLocked, toForm, validateField, type CCCDField, type CCCDForm } from "@/utils/cccdFields";
 import { getErrorMessage } from "@/utils/error";
 import VNChainIcon from "@/components/shared/VNChainIcon";
+import { cameraConstraints, cameraErrorCode, describeCameraError, MAX_CAMERA_ATTEMPT, shouldRetryCamera } from "@/utils/camera";
 import { checkImageLight, measureLight, LIGHT_MESSAGES, type LightIssue } from "@/utils/imageQuality";
 
 /* ─────────────────────────────────────────
@@ -283,6 +284,14 @@ function CameraModal({
   const webcamRef = useRef<Webcam>(null);
   const [ready, setReady] = useState(false);
   const [light, setLight] = useState<LightIssue>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [camError, setCamError] = useState<{ message: string; code: string } | null>(null);
+
+  // Không mở được camera: thử cấu hình đơn giản hơn trước, chỉ báo lỗi khi đã hết cách.
+  const onCameraError = useCallback((err: string | DOMException) => {
+    if (shouldRetryCamera(err) && attempt < MAX_CAMERA_ATTEMPT) { setAttempt(a => a + 1); return; }
+    setCamError({ message: describeCameraError(err), code: cameraErrorCode(err) });
+  }, [attempt]);
 
   // Đo độ sáng khung hình camera liên tục; quá tối / cháy sáng thì khoá nút chụp và hướng dẫn người dùng.
   useEffect(() => {
@@ -327,14 +336,18 @@ function CameraModal({
 
         {/* Camera */}
         <div className="theme-locked relative bg-black" style={{ aspectRatio: "4/3" }}>
-          <Webcam
-            ref={webcamRef}
-            audio={false}
-            screenshotFormat="image/jpeg"
-            videoConstraints={{ facingMode: "environment", width: 1280, height: 960 }}
-            onUserMedia={() => setReady(true)}
-            className="w-full h-full object-cover"
-          />
+          {!camError && (
+            <Webcam
+              key={attempt}
+              ref={webcamRef}
+              audio={false}
+              screenshotFormat="image/jpeg"
+              videoConstraints={cameraConstraints("environment", attempt, 1280, 960) as MediaTrackConstraints}
+              onUserMedia={() => setReady(true)}
+              onUserMediaError={onCameraError}
+              className="w-full h-full object-cover"
+            />
+          )}
           {/* Khung hướng dẫn đặt thẻ */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="border-2 border-white/60 rounded-xl w-4/5 h-3/5 flex items-center justify-center relative">
@@ -351,9 +364,20 @@ function CameraModal({
               <span>{LIGHT_MESSAGES[light]}</span>
             </div>
           )}
-          {!ready && (
+          {!ready && !camError && (
             <div className="absolute inset-0 flex items-center justify-center bg-black">
               <Loader2 size={28} className="text-white/40 animate-spin" />
+            </div>
+          )}
+          {camError && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black px-5">
+              <XCircle size={32} className="text-red-400" />
+              <p className="text-white/70 text-xs text-center leading-relaxed">{camError.message}</p>
+              <button onClick={() => { setCamError(null); setReady(false); setAttempt(0); }}
+                className="flex items-center gap-1.5 h-8 px-4 rounded-xl bg-white text-black text-xs font-semibold hover:bg-white/90">
+                <RotateCcw size={12} /> Thử lại
+              </button>
+              <p className="text-[10px] text-white/30">Mã lỗi: {camError.code} · Bạn vẫn có thể đóng cửa sổ này và chọn &quot;Tải lên&quot;.</p>
             </div>
           )}
         </div>
@@ -384,6 +408,7 @@ export default function CCCDPage() {
   const [ocr, setOcr]               = useState<APICCCDData | null>(null);
   const [form, setForm]             = useState<CCCDForm | null>(null);
   const [apiWarning, setApiWarning] = useState<string | null>(null);
+  const [backNote, setBackNote]     = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -410,9 +435,31 @@ export default function CCCDPage() {
     }
 
     if (side === "back") {
-      // Mặt sau: chỉ xem trước, không cần OCR
-      await new Promise(r => setTimeout(r, 600));
-      set(s => ({ ...s, stage: "done" }));
+      // Mặt sau: thẻ Căn cước mẫu 2024 in nơi cư trú, nơi đăng ký khai sinh, ngày hết hạn ở đây.
+      if (front.stage !== "done" || !ocr) {
+        set({ stage: "error", preview: dataUrl, error: "Vui lòng chụp mặt trước CCCD trước, sau đó chụp mặt sau." });
+        return;
+      }
+      set(s => ({ ...s, stage: "analyzing" }));
+      try {
+        if (!file) throw new Error("File not available");
+        const resp = await kycApi.scanCCCDBack(file);
+        const d = resp.data.data;
+        setOcr(d);
+        setForm(toForm(d));
+        setBackNote(null);
+        if (resp.data.warning) setApiWarning(resp.data.warning);
+        set(s => ({ ...s, stage: "done" }));
+      } catch (err) {
+        const msg = getErrorMessage(err, "Không đọc được mặt sau CCCD");
+        if (/không khớp|mặt trước/i.test(msg)) {
+          set({ stage: "error", preview: dataUrl, error: msg });
+        } else {
+          // Không đọc được chữ mặt sau thì vẫn cho tiếp tục: các trường còn thiếu sẽ tự nhập và được duyệt.
+          setBackNote(`${msg} Bạn có thể chụp lại, hoặc tự nhập các thông tin còn thiếu ở bước xác nhận.`);
+          set(s => ({ ...s, stage: "done" }));
+        }
+      }
       return;
     }
 
@@ -456,7 +503,12 @@ export default function CCCDPage() {
   const handleRetake = (side: Side) => {
     const set = side === "front" ? setFront : setBack;
     set({ stage: "idle", preview: null, error: null });
-    if (side === "front") { setOcr(null); setForm(null); setApiWarning(null); setConfirming(false); }
+    setBackNote(null);
+    if (side === "front") {
+      // Quét lại mặt trước thì máy chủ bỏ kết quả mặt sau cũ, nên mặt sau cũng phải chụp lại.
+      setBack({ stage: "idle", preview: null, error: null });
+      setOcr(null); setForm(null); setApiWarning(null); setConfirming(false);
+    }
   };
 
   const handleConfirm = async () => {
@@ -570,6 +622,12 @@ export default function CCCDPage() {
                   onRetake={() => handleRetake("back")}
                 />
 
+                {backNote && (
+                  <div className="rounded-xl bg-yellow-500/10 border border-yellow-500/20 px-4 py-3">
+                    <p className="text-yellow-400 text-xs leading-relaxed">⚠️ {backNote}</p>
+                  </div>
+                )}
+
                 {/* Trạng thái */}
                 {bothDone && form && (
                   <motion.div
@@ -628,6 +686,10 @@ export default function CCCDPage() {
                     <p className="text-xs text-white/40 mt-0.5">
                       Đối chiếu với thẻ của bạn. Bạn chỉ sửa được Họ và tên, Nơi thường trú; các thông tin in cố định trên thẻ
                       được giữ theo ảnh chụp. Nếu bị đọc sai, hãy bấm Chụp lại với ảnh rõ hơn.
+                    </p>
+                    <p className="text-xs text-white/30 mt-1.5">
+                      Thẻ Căn cước mẫu mới (từ 07/2024): Quê quán = &quot;Nơi đăng ký khai sinh&quot;, Nơi thường trú = &quot;Nơi cư trú&quot;,
+                      cùng ngày hết hạn đều in ở mặt sau.
                     </p>
                   </div>
                   <ReviewForm ocr={ocr} form={form} onChange={updateField} />

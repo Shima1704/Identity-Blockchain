@@ -127,6 +127,33 @@ async def scan_cccd(file: UploadFile = File(...)):
     return {"success": True, "data": fields, "error": None, "warning": _quality_warning(quality)}
 
 
+def _scan_cccd_back(img: np.ndarray) -> tuple[cccd_ocr.Quality, dict | None]:
+    quality = cccd_ocr.assess_quality(img)
+    if quality.reject:
+        return quality, None
+    return quality, cccd_ocr.scan_back_fields(img, quality)
+
+
+@app.post("/api/cccd/scan-back", dependencies=[Depends(require_internal_key)])
+async def scan_cccd_back(file: UploadFile = File(...)):
+    """Mặt sau: thẻ Căn cước mới in nơi cư trú, nơi đăng ký khai sinh, ngày hết hạn ở đây; mọi thẻ chip có MRZ."""
+    img = await read_image(file)
+    try:
+        quality, fields = await run_in_threadpool(_scan_cccd_back, img)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    if fields is None:
+        return {"success": False, "data": {"image_quality": {**quality.metrics, "issues": quality.issues}},
+                "error": quality.message, "retake": True}
+    if not fields["card_format"]:
+        return {"success": False, "data": fields, "retake": True,
+                "error": _retake("Không nhận ra mặt sau CCCD (không thấy vùng mã MRZ hoặc dòng Nơi cư trú).", quality)}
+    if fields["expiry"] and not cccd_ocr.check_expiry(fields["expiry"]):
+        return {"success": False, "data": fields, "error": "CCCD đã hết hạn"}
+    return {"success": True, "data": fields, "error": None, "warning": _quality_warning(quality)}
+
+
 # ─── Xác thực khuôn mặt ───────────────────────────────────────────────────────
 
 def _verify(selfie: np.ndarray, reference: np.ndarray, frames: dict[str, np.ndarray], actions: list[str]) -> dict:

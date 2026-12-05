@@ -5,6 +5,7 @@ import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { kycApi, type FaceChallenge } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 import VNChainIcon from "@/components/shared/VNChainIcon";
+import { cameraConstraints, cameraErrorCode, describeCameraError, MAX_CAMERA_ATTEMPT, shouldRetryCamera } from "@/utils/camera";
 import {
   ACTION_TEXT, actionDone, faceMoved, measureFace, portraitIssue,
   type FaceMetrics, type LivenessAction,
@@ -129,7 +130,19 @@ export default function FaceScanPage() {
   const [completing, setCompleting]     = useState(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
   const [warning, setWarning]           = useState<string | null>(null);
-  const [camError, setCamError]         = useState(false);
+  const [camError, setCamError]         = useState<{ message: string; code: string } | null>(null);
+  const [camAttempt, setCamAttempt]     = useState(0);
+
+  // Không mở được camera: thử cấu hình đơn giản hơn trước, chỉ báo lỗi khi đã hết cách.
+  const onCameraError = useCallback((err: string | DOMException) => {
+    if (shouldRetryCamera(err) && camAttempt < MAX_CAMERA_ATTEMPT) {
+      setCamAttempt(a => a + 1);
+      return;
+    }
+    setCamError({ message: describeCameraError(err), code: cameraErrorCode(err) });
+  }, [camAttempt]);
+
+  const retryCamera = () => { setCamError(null); setCamAttempt(0); };
 
   useEffect(() => () => landmarkerRef.current?.close(), []);
 
@@ -396,15 +409,19 @@ export default function FaceScanPage() {
               <motion.div key="camera" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-4">
                 <div className="theme-locked relative rounded-2xl overflow-hidden bg-panel-2 aspect-[3/4] w-full max-w-sm mx-auto">
                   {camError ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-5">
                       <XCircle size={40} className="text-red-400" />
-                      <p className="text-white/50 text-sm text-center px-4">Không truy cập được camera. Hãy cấp quyền camera cho trình duyệt.</p>
+                      <p className="text-white/70 text-sm text-center leading-relaxed">{camError.message}</p>
+                      <button onClick={retryCamera} className="mt-1 flex items-center gap-1.5 h-9 px-4 rounded-xl bg-white text-black text-xs font-semibold hover:bg-white/90">
+                        <RefreshCw size={13} /> Thử lại
+                      </button>
+                      <p className="text-[10px] text-white/30">Mã lỗi: {camError.code}</p>
                     </div>
                   ) : (
                     <>
-                      <Webcam ref={webcamRef} audio={false} mirrored
-                        videoConstraints={{ facingMode: "user", width: 640, height: 480 }}
-                        onUserMediaError={() => setCamError(true)}
+                      <Webcam key={camAttempt} ref={webcamRef} audio={false} mirrored
+                        videoConstraints={cameraConstraints("user", camAttempt, 640, 480) as MediaTrackConstraints}
+                        onUserMediaError={onCameraError}
                         className="absolute inset-0 w-full h-full object-cover" />
                       <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(ellipse 60% 70% at 50% 45%, transparent 40%, rgba(0,0,0,0.7) 100%)" }} />
                       <FaceOval pulse={stage === "positioning" && !faceReady} />

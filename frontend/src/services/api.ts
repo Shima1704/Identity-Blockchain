@@ -207,6 +207,17 @@ export const kycApi = {
     );
   },
 
+  /** Mặt sau (sau khi đã quét mặt trước): điền nơi cư trú, nơi đăng ký khai sinh, ngày hết hạn của thẻ mẫu 2024. */
+  scanCCCDBack: (backFile: File) => {
+    const form = new FormData();
+    form.append("file", backFile);
+    return api.post<{ success: boolean; message: string; data: CCCDData; filled_fields: string[]; warning?: string | null }>(
+      "/api/kyc/cccd/scan-back",
+      form,
+      { headers: { "Content-Type": "multipart/form-data" } }
+    );
+  },
+
   confirmCCCD: (data: Omit<CCCDData, "ocr_confidence">) =>
     api.post<{ success: boolean; data: CCCDData; edited_fields: string[] }>("/api/kyc/cccd/confirm", data),
 

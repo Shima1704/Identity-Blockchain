@@ -110,6 +110,61 @@ describe('KycService confirmCCCD', () => {
   });
 });
 
+describe('KycService scanCCCDBack (thẻ Căn cước mẫu 2024)', () => {
+  // Mặt trước thẻ mới không có quê quán / nơi cư trú / ngày hết hạn.
+  const front = {
+    cccd_number: '999085760369', full_name: 'VŨ MINH DŨNG', dob: '11/04/1985', gender: 'Nam',
+    hometown: '', address: '', expiry: '', ocr_confidence: 0.8,
+  };
+  const mrz = { cccd_number: '999085760369', number_checked: true, dob: '11/04/1985', gender: 'Nam', expiry: '11/04/2039', valid: true };
+  const back = {
+    address: 'Số 56 Đường Mẫu, Phường Thử Nghiệm, Đà Nẵng', hometown: 'Phường Thử Nghiệm, Huế', expiry: '11/04/2039',
+    card_format: '2024', mrz,
+  };
+  const file = () => ({ path: path.join(process.cwd(), 'nonexistent-upload.jpg'), filename: 'back_1.jpg', originalname: 'b.jpg', mimetype: 'image/jpeg' }) as Express.Multer.File;
+  const ok = (data: any) => ({ success: true, data, error: null, warning: null });
+
+  it('fills the blank fields from the back side, which then count as OCR-read (locked)', async () => {
+    const { service, current } = setup({ ...cccdDone, cccdDataJson: front }, ok(back));
+    jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
+    const res = await service.scanCCCDBack(file(), USER);
+    expect(res.filled_fields).toEqual(['address', 'hometown', 'expiry']);
+    expect(current()).toMatchObject({ cccdBackFilename: 'back_1.jpg', cccdDataJson: { hometown: back.hometown, expiry: '11/04/2039' } });
+
+    await expect(service.confirmCCCD(USER, { ...front, hometown: 'Hà Nội', address: back.address, expiry: '11/04/2039' } as any))
+      .rejects.toThrow('Không thể sửa');
+  });
+
+  it('never overwrites what the front side already read', async () => {
+    const { service, current } = setup({ ...cccdDone, cccdDataJson: { ...front, hometown: 'Huế' } }, ok(back));
+    jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
+    await service.scanCCCDBack(file(), USER);
+    expect(current()!.cccdDataJson.hometown).toBe('Huế');
+  });
+
+  it('rejects the back of a different card', async () => {
+    for (const other of [{ ...mrz, cccd_number: '999085760370' }, { ...mrz, cccd_number: '', dob: '12/04/1985' }]) {
+      const { service, current } = setup({ ...cccdDone, cccdDataJson: front }, ok({ ...back, mrz: other }));
+      jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
+      await expect(service.scanCCCDBack(file(), USER)).rejects.toThrow('không khớp');
+      expect(current()!.cccdDataJson).toBe(front);
+    }
+  });
+
+  it('asks for a retake when the MRZ cannot be read to cross-check', async () => {
+    const { service } = setup({ ...cccdDone, cccdDataJson: front },
+      ok({ ...back, mrz: { cccd_number: '', number_checked: false, dob: '', gender: '', expiry: '', valid: false } }));
+    jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
+    await expect(service.scanCCCDBack(file(), USER)).rejects.toThrow('chụp lại');
+  });
+
+  it('requires the front side first', async () => {
+    const { service, http } = setup({ userId: USER, kycStep: 'not_started' }, ok(back));
+    await expect(service.scanCCCDBack(file(), USER)).rejects.toThrow('mặt trước');
+    expect(http.post).not.toHaveBeenCalled();
+  });
+});
+
 describe('KycService face challenge', () => {
   it('requires the CCCD step first', async () => {
     const { service } = setup({ userId: USER, kycStep: 'not_started' });

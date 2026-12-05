@@ -76,6 +76,20 @@ export class KycController {
     return this.kycService.scanCCCD(file, user.id);
   }
 
+  @Post('cccd/scan-back')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Đọc mặt sau CCCD (nơi cư trú, nơi đăng ký khai sinh, ngày hết hạn, MRZ) — Bước 1' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', {
+    storage: multerStorage,
+    fileFilter,
+    limits: { fileSize: 10 * 1024 * 1024 },
+  }))
+  async scanCCCDBack(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: User) {
+    return this.kycService.scanCCCDBack(file, user.id);
+  }
+
   @Post('cccd/confirm')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Xác nhận (và sửa nếu OCR sai) thông tin CCCD — Bước 1b' })

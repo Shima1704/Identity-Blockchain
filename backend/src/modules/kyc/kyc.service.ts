@@ -75,6 +75,50 @@ function parseDate(value: string): Date | null {
   return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d ? date : null;
 }
 
+export interface AiBackData {
+  address:    string;
+  hometown:   string;
+  expiry:     string;
+  issue_date?: string;
+  card_format: '2024' | 'chip' | '';
+  mrz: { cccd_number: string; number_checked: boolean; dob: string; gender: string; expiry: string; valid: boolean };
+}
+
+/**
+ * Ghép kết quả đọc mặt sau vào kết quả mặt trước: chỉ điền trường còn trống, sau khi đối chiếu MRZ với mặt trước.
+ * Nơi cư trú → address, nơi đăng ký khai sinh → hometown (thẻ mẫu 2024 không còn dòng quê quán).
+ */
+export function mergeBackFields(front: CCCDData, back: AiBackData): { merged: CCCDData; filled: string[] } {
+  const mrz = back.mrz;
+  const mismatch = 'Mặt sau không khớp với mặt trước CCCD (số định danh hoặc ngày sinh khác nhau). Hãy chụp mặt sau của đúng thẻ này.';
+  if (mrz.cccd_number && /^\d{12}$/.test(front.cccd_number) && mrz.cccd_number !== front.cccd_number) {
+    throw new BadRequestException(mismatch);
+  }
+  if (mrz.dob && parseDate(front.dob) && mrz.dob !== front.dob) throw new BadRequestException(mismatch);
+  if (!mrz.cccd_number && !mrz.dob) {
+    throw new BadRequestException(
+      'Không đọc được vùng mã ở cuối mặt sau (3 dòng ký tự <<<) để đối chiếu với mặt trước. Hãy chụp lại rõ nét, thẳng và đủ sáng.',
+    );
+  }
+
+  const { ocr_original: _previous, ...rest } = front as CCCDData & { ocr_original?: unknown };
+  const merged: CCCDData = { ...rest };
+  const filled: string[] = [];
+  const fill = (key: 'address' | 'hometown' | 'expiry' | 'gender' | 'dob', value: string | undefined) => {
+    const v = normalizeField(value);
+    if (v && !normalizeField(merged[key])) {
+      merged[key] = v;
+      filled.push(key);
+    }
+  };
+  fill('address', back.address);
+  fill('hometown', back.hometown);
+  fill('expiry', back.expiry || mrz.expiry);
+  fill('gender', mrz.gender);
+  fill('dob', mrz.dob);
+  return { merged, filled };
+}
+
 @Injectable()
 export class KycService implements OnModuleInit {
   private readonly logger = new Logger(KycService.name);
@@ -206,9 +250,14 @@ export class KycService implements OnModuleInit {
     
     // Lấy và lưu tên file ảnh mặt trước CCCD đã tải lên
     const frontFilename = frontFile.filename;
-    
+
+    // Chụp lại mặt trước: mặt sau cũ (nếu có) không còn đối chiếu được với lần quét mới.
+    const previous = await this.getKycSession(userId);
+    if (previous?.cccdBackFilename) this.rm(uploadsDir('cccd', previous.cccdBackFilename));
+
     // Lưu phiên vào database thay vì RAM
     await this.saveKycSession(userId, {
+      cccdBackFilename: null as unknown as string,
       cccdDataJson: aiData,
       cccdHash: cccdHash,
       hashVersion: CURRENT_HASH_VERSION,
@@ -221,6 +270,52 @@ export class KycService implements OnModuleInit {
     });
 
     return { success: true, message: 'Quét CCCD thành công', data: aiData, warning };
+  }
+
+  /**
+   * Bước 1 (mặt sau): thẻ Căn cước mẫu 2024 in nơi cư trú, nơi đăng ký khai sinh và ngày hết hạn ở mặt sau.
+   * Chỉ điền các trường mặt trước còn trống, và chỉ khi MRZ ở mặt sau khớp số CCCD / ngày sinh của mặt trước
+   * (tránh ghép mặt sau của thẻ khác). Trường điền từ mặt sau được coi là OCR đọc nên bị khoá như mặt trước.
+   */
+  async scanCCCDBack(backFile: Express.Multer.File, userId: string) {
+    if (!backFile) throw new BadRequestException('Thiếu ảnh mặt sau CCCD');
+
+    let merged: CCCDData;
+    let filled: string[];
+    let warning: string | null = null;
+    let session: Identity | null;
+    try {
+      session = await this.getKycSession(userId);
+      if (!session || session.kycStep !== 'cccd_done' || !session.cccdDataJson) {
+        throw new BadRequestException('Vui lòng chụp mặt trước CCCD trước');
+      }
+      const form = new FormData();
+      form.append('file', fs.createReadStream(backFile.path), {
+        filename:    backFile.originalname,
+        contentType: backFile.mimetype,
+      });
+      const resp = await this.callAi<{ success: boolean; data: AiBackData; error: string | null; warning?: string | null }>(
+        '/api/cccd/scan-back', form, 90_000,
+      );
+      if (!resp.success) throw new BadRequestException(resp.error ?? 'Không đọc được mặt sau CCCD');
+      warning = resp.warning ?? null;
+      ({ merged, filled } = mergeBackFields(session.cccdDataJson.ocr_original ?? session.cccdDataJson, resp.data));
+    } catch (err) {
+      this.rm(backFile.path);
+      throw err;
+    }
+
+    if (session.cccdBackFilename && session.cccdBackFilename !== backFile.filename) {
+      this.rm(uploadsDir('cccd', session.cccdBackFilename));
+    }
+    // Thông tin mặt trước đổi thì người dùng phải xác nhận lại (bỏ bản đã sửa trước đó).
+    await this.saveKycSession(userId, {
+      cccdDataJson:     merged,
+      cccdBackFilename: backFile.filename,
+      ocrEditedFields:  null,
+      ...this.province(merged.address, merged.cccd_number),
+    });
+    return { success: true, message: 'Đọc mặt sau CCCD thành công', data: merged, filled_fields: filled, warning };
   }
 
   /* ── Bước 1b: Người dùng xem lại và sửa kết quả OCR ─────────────────── */
