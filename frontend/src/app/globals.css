@@ -108,3 +108,9 @@ html.light .fixed.inset-0.bg-black\/60 { background-color: rgb(15 23 42 / 0.35);
     @apply bg-white rounded-xl shadow-md p-6;
   }
 }
+
+/* Thông báo nhanh ở trang quản trị: trượt nhẹ từ trên xuống. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-12px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}

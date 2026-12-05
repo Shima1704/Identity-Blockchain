@@ -342,16 +342,31 @@ export function ActionDialog({ title, description, confirmLabel, tone = 'blue', 
 
 /* ── Thông báo nhanh (toast) ─────────────────────────────────────────── */
 
+/** Kết quả không tốt (hồ sơ bị sửa, mất kết nối…) hiện dạng cảnh báo thay vì dấu tích xanh. */
+const WARNING_TEXT = /bị sửa|không |lỗi|thất bại|kết quả:|chưa /i;
+
 export function useToast() {
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
     if (!message) return;
-    const t = setTimeout(() => setMessage(null), 3500);
+    const t = setTimeout(() => setMessage(null), 5000);
     return () => clearTimeout(t);
   }, [message]);
+  const warning = !!message && WARNING_TEXT.test(message);
   const node = message ? (
-    <div role="status" className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-3 text-sm text-white shadow-lg">
-      <CheckCircle2 className="h-4 w-4 text-green-400" />{message}
+    <div className="pointer-events-none fixed inset-x-0 top-6 z-[60] flex justify-center px-4">
+      <div role="status" aria-live="polite"
+        className={`pointer-events-auto flex w-full max-w-xl items-center gap-4 rounded-2xl border-l-[6px] bg-white px-6 py-5 shadow-2xl ring-1 ring-black/5 animate-[toast-in_.25s_ease-out] ${
+          warning ? 'border-amber-500' : 'border-green-500'}`}>
+        {warning
+          ? <AlertCircle className="h-8 w-8 shrink-0 text-amber-500" />
+          : <CheckCircle2 className="h-8 w-8 shrink-0 text-green-600" />}
+        <p className="flex-1 text-lg font-semibold text-gray-900">{message}</p>
+        <button type="button" onClick={() => setMessage(null)} aria-label="Đóng thông báo"
+          className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+          <X className="h-5 w-5" />
+        </button>
+      </div>
     </div>
   ) : null;
   return { show: setMessage, node };
