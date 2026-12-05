@@ -31,9 +31,9 @@ const PORTRAIT_SAMPLE_MS = 300;
 const ACTION_HOLD_MS = 800;
 /** Lỡ một vài khung hình không nhận ra hành động thì không tính lại từ đầu. */
 const ACTION_GRACE_MS = 250;
-/** Nghỉ giữa hai hành động (và trước hành động đầu) để người dùng quay lại nhìn thẳng và đọc yêu cầu tiếp theo. */
-const ACTION_PAUSE_MS = 2000;
-const FIRST_ACTION_PAUSE_MS = 1200;
+/** Giữa hai hành động: người dùng quay lại nhìn thẳng (ít nhất / nhiều nhất bấy nhiêu) rồi mới tính hành động sau. */
+const RETURN_MIN_MS = 500;
+const RETURN_MAX_MS = 2000;
 const ACTION_TIMEOUT_MS = 20_000;
 
 interface Captured { blob: Blob; dataUrl: string; sharpness: number; }
@@ -118,7 +118,7 @@ export default function FaceScanPage() {
   const actionStartRef = useRef(0);
   const actionHoldRef = useRef<number | null>(null);   // lúc bắt đầu giữ hành động hiện tại
   const actionOkRef   = useRef(0);                     // lần cuối thấy hành động đúng
-  const pauseUntilRef = useRef(0);                     // đang nghỉ giữa hai hành động đến thời điểm này
+  const pauseStartRef = useRef(0);                     // > 0: đang chờ quay lại nhìn thẳng giữa hai hành động
   const busyRef       = useRef(false);
   const retryRef      = useRef(0);
   // Bước đầu tiên: người dùng giữ tư thế bình thường, nhìn thẳng; khung hình nét nhất là ảnh chân dung.
@@ -133,7 +133,7 @@ export default function FaceScanPage() {
   const [hint, setHint]                 = useState("Đưa khuôn mặt vào khung");
   const [faceReady, setFaceReady]       = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
-  const [pauseProgress, setPauseProgress] = useState<number | null>(null);   // null = không nghỉ
+  const [returning, setReturning]       = useState(false);   // đang chờ quay lại nhìn thẳng giữa hai hành động
   const [retryCount, setRetryCount]     = useState(0);
   const [decision, setDecision]         = useState<string | null>(null);
   const [completing, setCompleting]     = useState(false);
@@ -168,9 +168,9 @@ export default function FaceScanPage() {
     holdAnchorRef.current = null;
     candidatesRef.current = [];
     setHoldProgress(0);
-    setPauseProgress(null);
+    setReturning(false);
     actionHoldRef.current = null;
-    pauseUntilRef.current = 0;
+    pauseStartRef.current = 0;
     actionIdxRef.current = 0;
     busyRef.current = false;
     try {
@@ -266,8 +266,9 @@ export default function FaceScanPage() {
       candidatesRef.current = [];
       actionHoldRef.current = null;
       setHoldProgress(0);
-      pauseUntilRef.current = performance.now() + FIRST_ACTION_PAUSE_MS;
-      setPauseProgress(0);
+      pauseStartRef.current = 0;
+      setReturning(false);
+      actionStartRef.current = performance.now();
       setStage("liveness");
       return;
     }
@@ -279,16 +280,14 @@ export default function FaceScanPage() {
     const action = actions[actionIdxRef.current];
     const now = performance.now();
 
-    // Đang nghỉ giữa hai hành động: chưa nhận diện, chưa tính giờ.
-    if (pauseUntilRef.current) {
-      const total = actionIdxRef.current === 0 ? FIRST_ACTION_PAUSE_MS : ACTION_PAUSE_MS;
-      const left = pauseUntilRef.current - now;
-      if (left > 0) {
-        setPauseProgress(1 - left / total);
-        return;
-      }
-      pauseUntilRef.current = 0;
-      setPauseProgress(null);
+    // Giữa hai hành động: chờ người dùng thôi làm hành động trước (quay lại nhìn thẳng) rồi mới tính hành động sau.
+    if (pauseStartRef.current) {
+      const prev = actions[actionIdxRef.current - 1];
+      const elapsed = now - pauseStartRef.current;
+      const back = !!m && !actionDone(prev, m, neutral);
+      if (elapsed < RETURN_MIN_MS || (!back && elapsed < RETURN_MAX_MS)) return;
+      pauseStartRef.current = 0;
+      setReturning(false);
       actionStartRef.current = now;
       actionHoldRef.current = null;
     }
@@ -298,7 +297,7 @@ export default function FaceScanPage() {
       setHint("Chỉ một người trong khung hình");
     } else {
       ok = actionDone(action, m, neutral);
-      setHint(!m ? "Đưa khuôn mặt vào khung" : ok ? "Tốt, giữ nguyên tư thế..." : ACTION_TEXT[action].hint);
+      setHint(!m ? "Đưa khuôn mặt vào khung" : ok ? "Giữ nguyên" : ACTION_TEXT[action].hint);
     }
     if (ok) {
       actionOkRef.current = now;
@@ -321,8 +320,8 @@ export default function FaceScanPage() {
         submit();
         return;
       }
-      pauseUntilRef.current = performance.now() + ACTION_PAUSE_MS;
-      setPauseProgress(0);
+      pauseStartRef.current = performance.now();
+      setReturning(true);
       busyRef.current = false;
     } else if (now - actionStartRef.current > ACTION_TIMEOUT_MS) {
       busyRef.current = true;
@@ -489,18 +488,15 @@ export default function FaceScanPage() {
                       )}
                       {stage === "liveness" && currentAction && (() => {
                         const Icon = ACTION_ICON[currentAction];
-                        const pausing = pauseProgress !== null;
                         return (
-                          <motion.div key={`${actionIdx}-${pausing}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="absolute bottom-4 inset-x-4">
+                          <motion.div key={`${actionIdx}-${returning}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="absolute bottom-4 inset-x-4">
                             <div className="rounded-xl bg-black/70 backdrop-blur-sm border border-white/10 p-4 space-y-2">
-                              {pausing ? (
+                              {returning ? (
                                 <div className="flex items-center gap-3">
-                                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/20">
-                                    {actionIdx === 0 ? <Loader2 size={18} className="text-emerald-400 animate-spin" /> : <CheckCircle2 size={18} className="text-emerald-400" />}
-                                  </div>
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Camera size={18} className="text-white" /></div>
                                   <div>
-                                    <p className="text-sm font-medium text-white">{actionIdx === 0 ? "Chuẩn bị..." : "Tốt lắm! Quay lại nhìn thẳng"}</p>
-                                    <p className="text-xs text-white/50">Tiếp theo: <span className="text-white/80">{ACTION_TEXT[currentAction].label}</span></p>
+                                    <p className="text-sm font-medium text-white">Nhìn thẳng</p>
+                                    <p className="text-xs text-white/50">Bước tiếp: <span className="text-white/80">{ACTION_TEXT[currentAction].label}</span></p>
                                   </div>
                                   <span className="ml-auto text-xs text-white/40">{actionIdx + 1}/{challenge!.actions.length}</span>
                                 </div>
@@ -511,10 +507,11 @@ export default function FaceScanPage() {
                                   <span className="ml-auto text-xs text-white/40">{actionIdx + 1}/{challenge!.actions.length}</span>
                                 </div>
                               )}
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                                <div className={`h-full rounded-full transition-[width] duration-150 ${pausing ? "bg-white/40" : "bg-emerald-400"}`}
-                                  style={{ width: `${Math.round((pausing ? 1 - pauseProgress! : holdProgress) * 100)}%` }} />
-                              </div>
+                              {!returning && (
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                  <div className="h-full rounded-full bg-emerald-400 transition-[width] duration-150" style={{ width: `${Math.round(holdProgress * 100)}%` }} />
+                                </div>
+                              )}
                             </div>
                           </motion.div>
                         );
