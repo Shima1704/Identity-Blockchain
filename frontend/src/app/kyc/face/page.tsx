@@ -272,7 +272,10 @@ export default function FaceScanPage() {
       return;
     }
 
-    const actions = challengeRef.current!.actions;
+    // Lượt mới vừa bắt đầu (hết giờ / thử lại) nhưng vòng nhận diện của lượt cũ còn chạy thêm một khung hình.
+    const neutral = neutralRef.current;
+    if (current !== "liveness" || !neutral || !challengeRef.current) return;
+    const actions = challengeRef.current.actions;
     const action = actions[actionIdxRef.current];
     const now = performance.now();
 
@@ -294,7 +297,7 @@ export default function FaceScanPage() {
     if (m && m.faceCount > 1) {
       setHint("Chỉ một người trong khung hình");
     } else {
-      ok = actionDone(action, m, neutralRef.current!);
+      ok = actionDone(action, m, neutral);
       setHint(!m ? "Đưa khuôn mặt vào khung" : ok ? "Tốt, giữ nguyên tư thế..." : ACTION_TEXT[action].hint);
     }
     if (ok) {
