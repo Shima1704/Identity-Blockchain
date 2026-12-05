@@ -188,3 +188,53 @@ def test_name_correction_never_changes_marked_or_valid_syllables():
     # Chuỗi chữ hoa thường lẫn lộn / rỗng được trả về nguyên vẹn.
     assert correct_name("Đoàn Manh Hùng") == "Đoàn Manh Hùng"
     assert correct_name("") == ""
+
+
+# ─── Bố cục CCCD gắn chip thật: dòng 2 nơi thường trú cùng hàng với "Có giá trị đến" ───
+
+def test_residence_second_line_shares_row_with_expiry():
+    f = extract_cccd_fields([
+        "Số No: 999203004567",
+        "Ngày sinh Date of birth: 05/02/2003",
+        "Quê quán Place of origin:",
+        "Thị trấn Mẫu, Huyện Thử, Bắc Ninh",
+        "Nơi thường trú Place of residence: Số 7 Ngõ 15 Đường",
+        "Có giá trị đến: 05/02/2028 Thử Nghiệm, Phường Mẫu Lâm; Quận Đống Đa, Hà Nội",
+        "Date of expiry",
+    ])
+    assert f["address"] == "Số 7 Ngõ 15 Đường Thử Nghiệm, Phường Mẫu Lâm, Quận Đống Đa, Hà Nội"
+    assert f["expiry"] == "05/02/2028"
+
+
+def test_blurred_card_labels_dates_and_admin_words():
+    # Ảnh hơi mờ: nhãn méo, mất dấu "/" trong ngày hết hạn, từ hành chính mất/sai dấu.
+    f = extract_cccd_fields([
+        "86 /No : 999195012345",
+        "Ngay sinh / Date oibirth: 23/09/1995",
+        "Que quan / Place ofongin:",
+        "Xa Nghĩa Thử, Huyen Mẫu Đức, Quảng Ngai",
+        "Noi thuong tú / Place of residonce: To 12, Khu pho Mẫu;",
+        "Cooando 21092035 Phưởng Thử Nghiệm, Thanh phó Mẫu, Binh Duong",
+        "Oecenoy",
+    ])
+    assert f["hometown"] == "Xã Nghĩa Thử, Huyện Mẫu Đức, Quảng Ngãi"
+    assert f["address"] == "Tổ 12, Khu phố Mẫu, Phường Thử Nghiệm, Thành phố Mẫu, Bình Dương"
+    assert f["expiry"] == "23/09/2035"
+
+
+def test_loose_expiry_only_accepts_renewal_birthdays():
+    # 8 chữ số liền nhưng năm không cách năm sinh 25/40/60 năm: không đoán bừa.
+    f = extract_cccd_fields(["Ngày sinh: 23/09/1995", "Có giá trị đến 21092031"])
+    assert f["expiry"] == ""
+
+
+def test_admin_word_fix_keeps_place_names():
+    f = extract_cccd_fields(["Quê quán / Place of origin:", "Phường Quan Hoa, Quận Cầu Giấy, Hà Nội"])
+    assert f["hometown"] == "Phường Quan Hoa, Quận Cầu Giấy, Hà Nội"
+
+
+def test_name_lost_hat_or_horn_is_restored_only_when_unambiguous():
+    from cccd_ocr import correct_name
+    assert correct_name("TRÀN QUÓC BẢO") == "TRẦN QUỐC BẢO"
+    assert correct_name("NGUYỄN THỊ HUỜNG") == "NGUYỄN THỊ HƯỜNG"
+    assert correct_name("VŨ MINH DÚNG") == "VŨ MINH DÚNG"     # DŨNG hay DUNG: không đoán, người dùng tự sửa

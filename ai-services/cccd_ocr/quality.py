@@ -21,7 +21,7 @@ MAX_BRIGHTNESS = 235       # trên mức này: cháy sáng
 MIN_CONTRAST = 18          # độ lệch chuẩn độ sáng của ảnh đủ sáng: thấp hơn là bạc màu / mờ sương
 MIN_DARK_CONTRAST = 10     # ảnh hơi tối mà độ tương phản dưới mức này: chữ chìm vào nền, coi như quá tối
 MIN_SHARPNESS = 4.8        # độ nét (xem _sharpness), dưới mức này: mờ / rung tay (OCR bắt đầu đọc sai số)
-SOFT_SHARPNESS = 6.5       # dưới mức này: hơi mờ, làm nét trước khi đọc
+SOFT_SHARPNESS = 7.5      # dưới mức này: hơi mờ, làm nét trước khi đọc
 MAX_GLARE = 0.06           # tỉ lệ điểm ảnh cháy trắng tập trung thành mảng: bị loá
 MIN_CARD_WIDTH = 520       # chiều rộng thẻ trong ảnh (px), nhỏ hơn: thẻ quá nhỏ / ảnh độ phân giải thấp
 

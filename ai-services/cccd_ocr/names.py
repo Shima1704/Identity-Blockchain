@@ -56,6 +56,26 @@ for _s in NAME_SYLLABLES:
     _BY_BASE.setdefault(strip_marks(_s), set()).add(_s)
 
 
+_TONES = {"̀", "́", "̃", "̉", "̣"}   # huyền, sắc, ngã, hỏi, nặng
+
+
+def _marks(syl: str) -> tuple[frozenset, frozenset]:
+    """(dấu thanh, dấu mũ/móc/trăng + Đ) của một âm tiết."""
+    decomposed = unicodedata.normalize("NFD", syl.upper())
+    tone = frozenset(c for c in decomposed if c in _TONES)
+    shape = frozenset(c for c in decomposed if unicodedata.combining(c) and c not in _TONES)
+    return tone, shape | ({"Đ"} if "Đ" in syl.upper() else frozenset())
+
+
+def _lost_shape_fix(syl: str) -> str | None:
+    """Âm tiết có dấu nhưng không có trong danh sách tên: OCR hay làm mất dấu mũ/móc/trăng mà vẫn giữ dấu thanh
+    (TRẦN → TRÀN, QUỐC → QUÓC, HƯỜNG → HUỜNG). Trả về âm tiết đúng nếu chỉ có đúng một ứng viên cùng dấu thanh
+    và có thêm (không bớt) dấu mũ/móc."""
+    tone, shape = _marks(syl)
+    cands = [c for c in _BY_BASE.get(strip_marks(syl), ()) if _marks(c)[0] == tone and shape <= _marks(c)[1]]
+    return cands[0] if len(cands) == 1 else None
+
+
 def correct_name(name: str, variants: list[str] | None = None) -> str:
     """Họ tên đã được khôi phục dấu ở những chỗ chỉ có một cách viết đúng."""
     name = _nfc(name).strip()
@@ -68,8 +88,16 @@ def correct_name(name: str, variants: list[str] | None = None) -> str:
         base = strip_marks(syl)
         # Chỉ sửa những âm tiết hoàn toàn không có dấu: OCR làm mất dấu chứ
         # không tự thêm dấu, và một âm tiết có dấu không có trong danh sách có thể là tên hiếm.
-        if syl in NAME_SYLLABLES or not re.fullmatch(r"[^\W\d_]+", syl) or base != syl.replace("Đ", "D"):
+        if syl in NAME_SYLLABLES or not re.fullmatch(r"[^\W\d_]+", syl):
             out.append(syl)
+            continue
+        if base != syl.replace("Đ", "D"):
+            # Có dấu nhưng không phải âm tiết tên: dấu mũ/móc bị mất (lần đọc lại theo đa số, rồi theo dấu thanh).
+            seen = Counter(
+                alt[i] for alt in alternatives
+                if len(alt) == len(name.split()) and alt[i] in NAME_SYLLABLES and strip_marks(alt[i]) == base
+            )
+            out.append(seen.most_common(1)[0][0] if seen else (_lost_shape_fix(syl) or syl))
             continue
         seen = Counter(
             alt[i] for alt in alternatives

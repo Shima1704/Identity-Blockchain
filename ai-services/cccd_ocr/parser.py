@@ -23,8 +23,9 @@ _SKIP_LABELS = re.compile(
 
 _LABEL_PATTERNS = {
     "full_name": [r'H[oọ]\s*(v[aà]|and)\s*t[eê]n', r'Full\s*name'],
-    "hometown": [r'Qu[eê]\s*qu[aá]n', r'Place\s*of\s*origin'],
-    "address": [r'N[oơ]i\s*th[uư][oờ]ng\s*tr[uú]', r'Place\s*of\s*residence'],
+    # Ảnh mờ làm nhãn méo ("Noi thuong tú", "Place of residonce", "Place ofongin") nên khớp lỏng.
+    "hometown": [r'Qu[eê]\s*qu[aáà]n', r'Place\s*of\s*o\w{0,2}[gq]in'],
+    "address": [r'N[oơ]i\s*th[uư][oờơở]ng\s*(?:tr)?[uúứù]\b', r'Place\s*of\s*r[eo]s[il]?d[eo]n'],
 }
 
 
@@ -169,6 +170,102 @@ def number_matches(number: str, dob: str, gender: str) -> bool:
     return True
 
 
+# ─── Nơi thường trú nhiều dòng ───────────────────────────────────────────────
+#
+# Trên CCCD gắn chip, nơi thường trú bắt đầu sau nhãn rồi xuống dòng; dòng thứ hai nằm cùng hàng với
+# "Có giá trị đến: dd/mm/yyyy" in dưới ảnh chân dung nên OCR ghép hai thứ thành một dòng:
+#   "Có giá trị đến: 05/02/2028 Thử Nghiệm, Phường Mẫu Lâm, Hà Nội".
+# Ảnh mờ còn làm nhãn méo ("Cooando") và mất dấu "/" ("21092035").
+
+_LOOSE_DATE = re.compile(r'(?<!\d)(\d{1,2})\s*[/.\-]?\s*(\d{2})\s*[/.\-]?\s*((?:19|20)\d{2})(?!\d)')
+_EXPIRY_PREFIX = re.compile(r'^.*?(?<!\d)\d{1,2}\s*[/.\-]?\s*\d{2}\s*[/.\-]?\s*(?:19|20)\d{2}(?!\d)\s*')
+_OTHER_LABEL = re.compile(
+    r'Qu[eê]\s*qu[aá]n|Place\s*of\s*origin|Gi[oớ]i\s*t[ií]nh|Ng[aà]y\s*sinh|Date\s*of\s*birth|Qu[oố]c\s*t[iị]ch|Nationality'
+    r'|H[oọ]\s*v[aà]\s*t[eê]n|Full\s*name|Đ[aặ]c\s*đi[eể]m|IDVNM',
+    re.IGNORECASE,
+)
+_ADMIN_LEVELS = {"xa", "phuong", "huyen", "quan", "thixa", "thitran", "thanhpho", "tinh", "tp"}
+
+
+def _starts_admin(part: str) -> bool:
+    """Đoạn bắt đầu bằng một cấp hành chính (so khi đã bỏ dấu, vì OCR hay đọc sai dấu)."""
+    words = part.split()
+    return any(_fold(" ".join(words[:n])) in _ADMIN_LEVELS for n in (1, 2) if len(words) > n)
+
+
+def _address_value(same_line: str, following: list[str]) -> str:
+    """Nơi thường trú = phần sau nhãn + dòng tiếp theo (bỏ phần "Có giá trị đến … ngày" dính ở đầu dòng)."""
+    parts = [same_line] if same_line else []
+    # Nhãn có giá trị cùng dòng: địa chỉ có thể sang thêm một dòng. Nhãn đứng riêng: giá trị là một dòng phía dưới.
+    limit = 2 if same_line else 1
+    for line in following:
+        if _OTHER_LABEL.search(line):
+            break
+        rest = _EXPIRY_PREFIX.sub("", line, count=1) if _LOOSE_DATE.search(line) else line
+        rest = re.sub(r'C[oó]\s*gi[aá]\s*tr[iị]\s*(?:đ[eế]n)?\s*:?', "", rest, flags=re.IGNORECASE).strip(" :")
+        # Dòng chỉ có "Có giá trị đến … ngày" / "Date of expiry" thì bỏ qua và xét dòng sau.
+        if _is_value(rest) and not _DATE.search(rest):
+            parts.append(_clean(re.sub(r"([^\W\d_])(\d)", r"\1 \2", rest)))
+            if len(parts) >= limit:
+                break
+    out = ""
+    for part in parts:
+        if not out:
+            out = part
+        elif out.split() and _fold(out.split()[-1]) in _OPEN_WORDS and not _starts_admin(part):
+            out = f"{out} {part}"   # xuống dòng giữa một đoạn ("… Ngõ 15 Đường" / "Thử Nghiệm, …")
+        else:
+            out = f"{out.rstrip(',')}, {part}"
+    return _clean(out)
+
+
+# Từ cần tên đi sau: dòng kết thúc bằng từ này nghĩa là đoạn địa chỉ còn tiếp ở dòng dưới.
+_OPEN_WORDS = {"duong", "pho", "ngo", "ngach", "hem", "kiet", "so", "thon", "xom", "ap", "to", "khu", "phuong", "xa",
+               "huyen", "quan", "tinh", "thanh", "thi", "ban", "khoi", "tieu", "dan", "cu"}
+
+
+def _loose_expiry(lines: list[str], dob: str) -> str:
+    """Ngày hết hạn khi OCR làm mất dấu "/" ("21092035"). CCCD hết hạn đúng sinh nhật tuổi 25/40/60 nên chỉ
+    nhận ngày có năm cách năm sinh 25/40/60 năm, và lấy ngày/tháng theo ngày sinh."""
+    m = re.search(r"(\d{2})/(\d{2})/(\d{4})$", dob or "")
+    if not m:
+        return ""
+    bd, bm, by = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    for line in lines:
+        for d, mth, y in _LOOSE_DATE.findall(line):
+            if int(y) - by in _RENEWAL_AGES and (int(mth) == bm or int(d) == bd):
+                try:
+                    return date(int(y), bm, bd).strftime("%d/%m/%Y")
+                except ValueError:
+                    continue
+    return ""
+
+
+# Từ chỉ cấp hành chính ở đầu mỗi đoạn địa chỉ: OCR hay mất/sai dấu ("Xa", "Huyen", "Phưởng", "Thanh phó").
+_ADMIN_WORDS = {
+    "xa": "Xã", "phuong": "Phường", "huyen": "Huyện", "quan": "Quận", "thixa": "Thị xã", "thitran": "Thị trấn",
+    "thanhpho": "Thành phố", "tinh": "Tỉnh", "thon": "Thôn", "ap": "Ấp", "xom": "Xóm", "to": "Tổ", "khupho": "Khu phố",
+    "khoi": "Khối", "ban": "Bản", "so": "Số", "s6": "Số", "s0": "Số", "duong": "Đường", "ngo": "Ngõ", "ngach": "Ngách", "hem": "Hẻm",
+    "kiet": "Kiệt", "tieukhu": "Tiểu khu", "khudancu": "Khu dân cư",
+}
+
+
+def _fix_admin_words(value: str) -> str:
+    """Sửa từ hành chính đứng đầu mỗi đoạn (phân cách bằng dấu phẩy), chỉ khi theo sau là tên riêng hoặc số."""
+    if not value:
+        return value
+    segments = []
+    for seg in value.split(","):
+        words = seg.split()
+        for n in (3, 2, 1):
+            if len(words) > n and _fold(" ".join(words[:n])) in _ADMIN_WORDS \
+                    and (words[n][0].isupper() or words[n][0].isdigit()):
+                words = [_ADMIN_WORDS[_fold(" ".join(words[:n]))], *words[n:]]
+                break
+        segments.append(" ".join(words))
+    return ", ".join(s for s in segments if s)
+
+
 _GENDER_LABEL = re.compile(r'Gi[oớ]i\s*t[ií]nh|\bSex\b', re.IGNORECASE)
 _NATIONALITY = re.compile(r'Qu[oố]c\s*t[iị]ch|Nationality', re.IGNORECASE)
 _FEMALE = re.compile(r'\bN[uưữừứửựũ]\b|\bFemale\b', re.IGNORECASE)
@@ -227,20 +324,21 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
             if not label:
                 continue
             same_line = _value_after_label(line, label)
-            # Dòng có ngày tháng là dòng "Có giá trị đến" in ở góc trái cùng độ cao, không phải địa chỉ.
-            following = next((_clean(c) for c in lines[i + 1:i + 4] if _is_value(c) and not _DATE.search(c)), "")
-            if not _is_value(same_line):
-                result[field_name] = following
-            elif field_name == "address" and following:
-                # Nơi thường trú trên thẻ thật bị xuống dòng: bắt đầu sau nhãn và tiếp tục ở một dòng sau.
-                result[field_name] = f"{same_line}, {following}"
-            else:
+            if field_name == "address":
+                result[field_name] = _address_value(same_line if _is_value(same_line) else "", lines[i + 1:i + 4])
+            elif _is_value(same_line):
                 result[field_name] = same_line
+            else:
+                # Dòng có ngày tháng là dòng "Có giá trị đến" in ở góc trái cùng độ cao, không phải giá trị.
+                result[field_name] = next((_clean(c) for c in lines[i + 1:i + 4] if _is_value(c) and not _DATE.search(c)), "")
             if result[field_name]:
                 break
 
-    result["hometown"] = _fix_province(result["hometown"])
-    result["address"] = _fix_province(result["address"])
+    if not result["expiry"]:
+        result["expiry"] = _loose_expiry(lines, result["dob"])
+
+    result["hometown"] = _fix_province(_fix_admin_words(result["hometown"]))
+    result["address"] = _fix_province(_fix_admin_words(result["address"]))
     result["full_name"] = _fix_upper_name(result["full_name"])
 
     if not result["full_name"]:
