@@ -53,13 +53,33 @@ interface Written { txHash: string; blockNumber: number }
 
 const CONNECT_TIMEOUT_MS = 2_000;
 
+/**
+ * Phí sàn. Sepolia có lúc phí cơ bản gần 0 nên ethers đề xuất phí tối đa chỉ vài chục wei; khi phí cơ bản tăng lại,
+ * giao dịch đó không bao giờ vào khối và chặn mọi giao dịch sau (cùng ví). 0,01 gwei × ~600k gas ≈ 0,000006 ETH.
+ */
+const MIN_TIP = ethers.parseUnits('0.001', 'gwei');
+const MIN_MAX_FEE = ethers.parseUnits('0.01', 'gwei');
+/** Chờ xác nhận tối đa bao lâu trước khi gửi lại cùng nonce với phí gấp đôi. */
+const RECEIPT_TIMEOUT_MS = 3 * 60_000;
+const MAX_FEE_BUMPS = 3;
+
+type Fees = { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+
+/** Mạng từ chối vì phí không đủ để thay giao dịch đang chờ cùng nonce (hoặc nonce vừa được dùng). */
+function isUnderpriced(err: unknown): boolean {
+  const e = err as { code?: string; shortMessage?: string; message?: string; error?: { message?: string } };
+  return e.code === 'REPLACEMENT_UNDERPRICED' || e.code === 'NONCE_EXPIRED'
+    || /replacement (fee|transaction) (too low|underpriced)|underpriced|nonce too low|already known/i
+      .test(`${e.shortMessage ?? ''} ${e.message ?? ''} ${e.error?.message ?? ''}`);
+}
+
 @Injectable()
 export class BlockchainService implements OnModuleInit {
   private readonly logger = new Logger(BlockchainService.name);
   private registry: ethers.Contract | null = null;
-  private signer: ethers.NonceManager | null = null;
-  /** Giao dịch được gửi lần lượt từng cái, để nonce luôn đúng thứ tự. */
-  private sending: Promise<unknown> = Promise.resolve();
+  private wallet: ethers.Wallet | null = null;
+  /** Mỗi giao dịch được gửi và chờ xác nhận xong mới tới giao dịch sau. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly config: ConfigService) {}
 
@@ -85,10 +105,9 @@ export class BlockchainService implements OnModuleInit {
       return;
     }
 
-    // Một ví operator ký mọi lần đăng ký; NonceManager cấp nonce cục bộ để
-    // các lần hoàn tất KYC đồng thời không dùng lại nonce từ getTransactionCount đã cache của ethers.
-    this.signer = new ethers.NonceManager(new ethers.Wallet(privateKey, provider));
-    this.registry = new ethers.Contract(address, IDENTITY_REGISTRY_ABI, this.signer);
+    // Một ví operator ký mọi giao dịch; nonce và phí do write() tự đặt (xem ở đó).
+    this.wallet = new ethers.Wallet(privateKey, provider);
+    this.registry = new ethers.Contract(address, IDENTITY_REGISTRY_ABI, this.wallet);
     this.logger.log(`IdentityRegistry ${address} via ${rpcUrl}`);
   }
 
@@ -116,36 +135,60 @@ export class BlockchainService implements OnModuleInit {
     ]);
   }
 
+  /** Gửi một giao dịch và chờ xác nhận; các lần ghi được xếp hàng, lần lỗi không chặn lần sau. */
+  private write(method: string, args: unknown[]): Promise<Written> {
+    const run = this.queue.then(() => this.sendAndWait(method, args));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   /**
-   * Gửi một giao dịch và chờ nó. Việc gửi được xếp hàng: NonceManager của ethers coi một nonce
-   * là đã dùng ngay khi được hỏi, kể cả khi hợp đồng sau đó từ chối giao dịch
-   * (ước tính gas thất bại trước khi có gì được phát đi). Vì vậy bộ đếm được đồng bộ lại
-   * với chuỗi sau mỗi lần thất bại; nếu không, mỗi lần bị từ chối để lại một khoảng trống và mọi
-   * giao dịch sau đó đều bị từ chối.
+   * Nonce lấy theo số giao dịch đã vào khối ('latest'), không theo 'pending': vì các lần ghi chạy lần lượt và chờ
+   * xác nhận, giao dịch còn chờ ở nonce đó chỉ có thể là giao dịch bị kẹt (phí quá thấp, hoặc còn sót từ lần chạy
+   * trước) và được thay bằng giao dịch này. Mạng chê phí chưa đủ để thay, hoặc chờ quá lâu, thì gửi lại phí gấp đôi.
    */
-  private async write(method: string, args: unknown[]): Promise<Written> {
+  private async sendAndWait(method: string, args: unknown[]): Promise<Written> {
     const registry = this.registry!;
-    const send = this.sending.then(() => registry[method](...args) as Promise<ethers.ContractTransactionResponse>);
-    this.sending = send.catch(() => undefined);
-    let tx: ethers.ContractTransactionResponse;
-    try {
-      tx = await send;
-    } catch (err) {
-      this.signer?.reset();
-      throw this.explain(err);
-    }
-    try {
-      const receipt = await tx.wait();
-      return { txHash: receipt!.hash, blockNumber: Number(receipt!.blockNumber) };
-    } catch (err) {
-      this.signer?.reset();
-      throw this.explain(err);
+    const wallet = this.wallet!;
+    for (let bump = 0; ; bump++) {
+      let tx: ethers.ContractTransactionResponse;
+      try {
+        const nonce = await wallet.getNonce('latest');
+        tx = await registry[method](...args, { nonce, ...(await this.fees(bump)) });
+      } catch (err) {
+        if (bump < MAX_FEE_BUMPS && isUnderpriced(err)) {
+          this.logger.warn(`${method}: nonce in use by a pending transaction, retrying with higher fees (x${2 ** (bump + 1)})`);
+          continue;
+        }
+        throw this.explain(err);
+      }
+      try {
+        const receipt = await tx.wait(1, RECEIPT_TIMEOUT_MS);
+        return { txHash: receipt!.hash, blockNumber: Number(receipt!.blockNumber) };
+      } catch (err) {
+        if (bump < MAX_FEE_BUMPS && (err as { code?: string }).code === 'TIMEOUT') {
+          this.logger.warn(`${method}: ${tx.hash} not mined after ${RECEIPT_TIMEOUT_MS / 1000}s, resending with higher fees`);
+          continue;
+        }
+        throw this.explain(err);
+      }
     }
   }
 
-  /** Chuyển lần từ chối của hợp đồng thành ChainRevertError với thông báo dễ đọc. */
+  /** Phí EIP-1559 theo khối mới nhất, không thấp hơn phí sàn; nhân 2^bump khi cần thay giao dịch đang kẹt. */
+  private async fees(bump: number): Promise<Fees> {
+    const provider = this.wallet!.provider!;
+    const [block, data] = await Promise.all([provider.getBlock('latest'), provider.getFeeData()]);
+    const base = block?.baseFeePerGas ?? data.gasPrice ?? 0n;
+    const tip = maxBig(data.maxPriorityFeePerGas ?? 0n, MIN_TIP);
+    const maxFee = maxBig(base * 2n + tip, MIN_MAX_FEE);
+    const k = 2n ** BigInt(bump);
+    return { maxFeePerGas: maxFee * k, maxPriorityFeePerGas: tip * k };
+  }
+
+  /** Lỗi dễ đọc: hợp đồng từ chối → ChainRevertError; lỗi mạng → câu ngắn (không kèm dữ liệu giao dịch thô). */
   private explain(err: unknown): Error {
-    const e = err as { revert?: { name?: string }; data?: string; shortMessage?: string; message?: string };
+    const e = err as { revert?: { name?: string }; data?: string; code?: string; shortMessage?: string; message?: string };
     let name = e.revert?.name;
     if (!name && typeof e.data === 'string' && this.registry) {
       try { name = this.registry.interface.parseError(e.data)?.name; } catch { /* không phải lỗi đã biết */ }
@@ -154,7 +197,13 @@ export class BlockchainService implements OnModuleInit {
       this.logger.warn(`Contract refused the transaction: ${name}`);
       return new ChainRevertError(name, REVERT_MESSAGE[name] ?? `Blockchain từ chối giao dịch (${name}).`);
     }
-    return err instanceof Error ? err : new Error(e.shortMessage ?? e.message ?? String(err));
+    const detail = (e.shortMessage ?? e.message ?? String(err)).replace(/\s*\(.*$/s, '').slice(0, 160);
+    this.logger.error(`Blockchain write failed: ${e.code ?? ''} ${detail}`);
+    if (e.code === 'INSUFFICIENT_FUNDS') return new Error('Ví hệ thống không đủ ETH để trả phí giao dịch. Vui lòng nạp thêm ETH Sepolia.');
+    if (e.code === 'TIMEOUT') return new Error('Giao dịch chưa được mạng xác nhận sau vài phút. Vui lòng thử lại sau.');
+    if (isUnderpriced(err)) return new Error('Mạng Blockchain đang bận xử lý giao dịch trước. Vui lòng thử lại sau ít phút.');
+    if (e.code === 'NETWORK_ERROR' || e.code === 'SERVER_ERROR') return new Error('Không kết nối được mạng Blockchain. Vui lòng thử lại sau.');
+    return new Error(detail);
   }
 
   /** Đổi trạng thái KYC trên chuỗi (ví dụ Rejected sau khi duyệt thủ công). Trả về null khi mất kết nối. */
@@ -213,6 +262,10 @@ export class BlockchainService implements OnModuleInit {
     if (!this.registry) throw new Error('Blockchain not available');
     return this.registry.verifyDataIntegrity(did, toBytes32(dataHash));
   }
+}
+
+function maxBig(a: bigint, b: bigint): bigint {
+  return a > b ? a : b;
 }
 
 function toBytes32(hexDigest: string): string {
