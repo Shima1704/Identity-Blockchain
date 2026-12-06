@@ -14,7 +14,7 @@ def check_expiry(expiry_str: str) -> bool:
 
 _SKIP_LABELS = re.compile(
     r'C[aă]n\s*c[uư][oớ]c|CỘNG\s*HÒA|SOCIALIST|REPUBLIC|VIETNAM|IDENTITY|CARD'
-    r'|H[oọ]\s*v[aà]\s*t[eê]n|Full\s*name|Qu[eê]\s*qu[aá]n|Place\s*of\s*origin'
+    r'|H[oọ]\s*v[aà]\s*t[eê]n|Full\s*name|F[uư][il1]{1,2}\s*n[ao]m|Qu[eê]\s*qu[aá]n|Place\s*of\s*origin'
     r'|N[oơ]i\s*th[uư][oờ]ng|Place\s*of\s*res|Gi[oớ]i\s*t[ií]nh|Sex'
     r'|Ng[aà]y\s*sinh|Date\s*of\s*birth|Qu[oố]c\s*t[iị]ch|Nationality'
     r'|C[oó]\s*gi[aá]\s*tr[iị]|Date\s*of\s*expiry',
@@ -27,10 +27,12 @@ _O_VARIANTS = "oóòỏõọôốồổỗộơớờởỡợ0"
 _LABEL_PATTERNS = {
     "full_name": [r'H[oọ]\s*(v[aà]|and)\s*t[eê]n', r'Full\s*name'],
     # Ảnh mờ làm nhãn méo ("Noi thuong tú", "Place of residonce", "Place ofongin") nên khớp lỏng.
-    "hometown": [r'Qu[eê]\s*qu[aáà]n', r'Place\s*of\s*o\w{0,2}[gq]in'],
+    # Ảnh nhỏ: "Qu+ quản", "Quò quán", "Quoquan", "Placo ol ongin", "Pioce ofongin".
+    "hometown": [r'Qu[eê]\s*qu[aáà]n', r'Place\s*of\s*o\w{0,2}[gq]in', r'\bQu\S{0,2}\s*qu[aáàảạ]n\b',
+                 r'\bP[lI1i]?[ao]c[eo]\s*[o0]\S?\s*o\w{0,3}in\b'],
     # Ảnh nhỏ / mờ làm nhãn méo: "Nơi thuòng trú", "Nol tuong trú", "Place ỗf residence", "Place oi residence",
     # "Pucoorusidence". Nhãn tiếng Anh: P…, "of" (o có dấu bất kỳ hoặc 0), rồi "res…den".
-    "address": [r'N[oơòóôl][il1]?\s*t?h?[uư][oòóờơởô]?ng\s*(?:tr)?[uúứù]\b', r'Place\s*of\s*r[eo]s[il]?d[eo]n\w*',
+    "address": [r'N[oơòóôl][il1]?\s*t?h?[uư][oòóờơởô]?ng\s*(?:tr|t)?[uúứùủ]\b', r'Place\s*of\s*r[eo]s[il]?d[eo]n\w*',
                 rf'(?<![^\W\d_])P\w{{2,6}}\s*[{_O_VARIANTS}]\w{{0,2}}\s*r[eou]s[il]?d[eo]n\w*'],
 }
 
@@ -53,7 +55,8 @@ def _is_value(candidate: str) -> bool:
 
 
 # Ngày dạng d/m/yyyy, kể cả khi dính liền chữ phía trước ("đến19/03/2035") hoặc OCR làm mất một chữ số của ngày.
-_DATE = re.compile(r'(?<!\d)(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})(?!\d)')
+# Ảnh nhỏ còn làm dấu "/" thành "," hoặc chèn ký tự lạ trước năm ("11/04,2045", "05/02, *2028").
+_DATE = re.compile(r'(?<!\d)(\d{1,2})\s*[/.\-,]\s*(\d{1,2})\s*[/.\-,]\s*\*?(\d{4})(?!\d)')
 
 # CCCD hết hạn đúng ngày sinh nhật ở tuổi 25, 40 hoặc 60 (Luật Căn cước công dân, Điều 21).
 _RENEWAL_AGES = (25, 40, 60)
@@ -150,6 +153,27 @@ _EN_RESIDENCE = re.compile(rf"^\s*[/|]?\s*(?i:p)\w{{2,6}}\s*[{_O_VARIANTS}]\w{{0
 _EN_PLACE_LABEL = re.compile(r"^\s*[/|]?\s*(?i:p)[lI1][a-z]{2,4}\s*\S{1,3}\s+[ro][a-z]*\??\s*[:;]?\s*")
 
 
+_EN_LABELS = ("placeoforigin", "placeofresidence")
+
+
+def _strip_garbled_en_label(rest: str) -> str:
+    """Bỏ nhãn tiếng Anh bị đọc méo nặng ở đầu giá trị ("/ Pioce ofongin", "Ploce of rasidence To 11").
+
+    So 1–3 từ đầu (đã bỏ dấu) với "placeoforigin" / "placeofresidence"; địa danh bắt đầu bằng P
+    ("Phường Phú Hòa", "Pleiku") khác xa hai nhãn này nên không bị bỏ.
+    """
+    words = rest.lstrip(" /|").split()
+    if not words or words[0][:1] not in "Pp":
+        return rest
+    best_n, best = 0, 0.72
+    for n in range(1, min(3, len(words)) + 1):
+        f = _fold("".join(words[:n]))
+        score = max(difflib.SequenceMatcher(None, f, lab).ratio() for lab in _EN_LABELS) if len(f) >= 8 else 0
+        if score >= best:   # bằng điểm thì lấy cách cắt dài hơn (từ cuối của nhãn hay bị đọc lệch hơn)
+            best_n, best = n, score
+    return " ".join(words[best_n:]) if best_n else rest
+
+
 def _value_after_label(line: str, label: str) -> str:
     """Phần giá trị nằm cùng dòng sau nhãn, kể cả khi nhãn tiếng Anh bị OCR đọc méo và thiếu dấu hai chấm."""
     if ":" in line:
@@ -161,7 +185,12 @@ def _value_after_label(line: str, label: str) -> str:
         rest = re.sub(r"^\s*/?\s*Place\s*of\S*(?:\s+[a-z]+\??)?", "", rest, flags=re.IGNORECASE)
     rest = _EN_RESIDENCE.sub("", rest, count=1)
     rest = _EN_PLACE_LABEL.sub("", rest, count=1)
-    rest = rest.strip(" '\"`?;")
+    rest = _strip_garbled_en_label(rest).strip(" '\"`?;")
+    # Đuôi nhãn đọc méo dính liền vào giá trị ("Place of rs ceneTổ 11"): chuỗi chữ thường dính ngay trước chữ hoa
+    # không thể là đầu của một địa danh.
+    rest = re.sub(r"^[a-z]{1,10}(?=[^\W\d_])", lambda m: "" if rest[m.end()].isupper() else m.group(0), rest)
+    # "Tổ" / "Số" đọc thành "T8", "S8" khi đứng trước số nhà.
+    rest = re.sub(r'^([TS])[860]\s+(?=\d)', lambda m: "Tổ " if m.group(1) == "T" else "Số ", rest)
     # "Tổ11" → "Tổ 11": OCR hay bỏ khoảng trắng giữa chữ và số.
     return _clean(re.sub(r"([^\W\d_])(\d)", r"\1 \2", rest))
 
@@ -193,8 +222,8 @@ def number_matches(number: str, dob: str, gender: str) -> bool:
 #   "Có giá trị đến: 05/02/2028 Thử Nghiệm, Phường Mẫu Lâm, Hà Nội".
 # Ảnh mờ còn làm nhãn méo ("Cooando") và mất dấu "/" ("21092035").
 
-_LOOSE_DATE = re.compile(r'(?<!\d)(\d{1,2})\s*[/.\-]?\s*(\d{2})\s*[/.\-]?\s*((?:19|20)\d{2})(?!\d)')
-_EXPIRY_PREFIX = re.compile(r'^.*?(?<!\d)\d{1,2}\s*[/.\-]?\s*\d{2}\s*[/.\-]?\s*(?:19|20)\d{2}(?!\d)\s*')
+_LOOSE_DATE = re.compile(r'(?<!\d)(\d{1,2})\s*[/.\-,]?\s*(\d{2})\s*[/.\-,]?\s*\*?((?:19|20)\d{2})(?!\d)')
+_EXPIRY_PREFIX = re.compile(r'^.*?(?<!\d)\d{1,2}\s*[/.\-,]?\s*\d{2}\s*[/.\-,]?\s*\*?(?:19|20)\d{2}(?!\d)\s*')
 _OTHER_LABEL = re.compile(
     r'Qu[eê]\s*qu[aá]n|Place\s*of\s*origin|Gi[oớ]i\s*t[ií]nh|Ng[aà]y\s*sinh|Date\s*of\s*birth|Qu[oố]c\s*t[iị]ch|Nationality'
     r'|H[oọ]\s*v[aà]\s*t[eê]n|Full\s*name|Đ[aặ]c\s*đi[eể]m|IDVNM',
@@ -217,8 +246,18 @@ def _expiry_label_junk(text: str) -> bool:
     f = _fold(text)
     if f in ("den", "dn", "en") or f.startswith("dateof"):
         return True
-    return "," not in text and f.startswith("cog") and len(f) <= 14 \
-        and difflib.SequenceMatcher(None, f, "cogiatriden").ratio() >= 0.55
+    if "," in text:
+        return False
+    # "Dote 0 expiry", "Dale 06 explty", "Date 0} explty".
+    if f[:1] == "d" and len(f) <= 16 and (re.search(r"exp|xp[il]", f)
+                                          or difflib.SequenceMatcher(None, f, "dateofexpiry").ratio() >= 0.6):
+        return True
+    # "Cogau d6n", "Cogeưi den": bắt đầu bằng "cog" nên không nhầm địa danh thật như "Cồn Tiên", "Cổ Loa".
+    # Một từ dính liền ("Cooandn") thì chỉ cần bắt đầu bằng "co".
+    ratio = difflib.SequenceMatcher(None, f, "cogiatriden").ratio()
+    if f.startswith("cog"):
+        return len(f) <= 14 and ratio >= 0.5
+    return f.startswith("co") and len(text.split()) == 1 and 6 <= len(f) <= 12 and ratio >= 0.42
 
 
 def _address_value(same_line: str, following: list[str]) -> str:
@@ -235,6 +274,11 @@ def _address_value(same_line: str, following: list[str]) -> str:
         # Mảnh còn sót hoặc bản đọc méo của nhãn "Có giá trị đến" ("den", "Có gia ưi dan", "Cogau d6n")
         # không phải một dòng địa chỉ.
         if _expiry_label_junk(rest):
+            continue
+        # Mỗi dòng địa chỉ có ít nhất một từ viết hoa đầu (tên riêng / cấp hành chính) hoặc số nhà;
+        # mảnh vụn như "gỉá", "04o", "'giá" là chữ của nhãn ngày hết hạn bị đọc rời.
+        words = re.findall(r"[^\W_]+", rest)
+        if not any(w[0].isupper() for w in words) and not (len(words) >= 2 and words[0].isdigit()):
             continue
         # Dòng chỉ có "Có giá trị đến … ngày" / "Date of expiry" thì bỏ qua và xét dòng sau.
         if _is_value(rest) and not _DATE.search(rest):
@@ -266,7 +310,8 @@ def _loose_expiry(lines: list[str], dob: str) -> str:
     bd, bm, by = int(m.group(1)), int(m.group(2)), int(m.group(3))
     for line in lines:
         for d, mth, y in _LOOSE_DATE.findall(line):
-            if int(y) - by in _RENEWAL_AGES and (int(mth) == bm or int(d) == bd):
+            # Năm cách năm sinh đúng 25/40/60 đã đủ: ngày/tháng hay bị đọc sai ("21082035" cho 23/09/2035).
+            if int(y) - by in _RENEWAL_AGES:
                 try:
                     return date(int(y), bm, bd).strftime("%d/%m/%Y")
                 except ValueError:
@@ -297,6 +342,12 @@ def _fix_admin_words(value: str) -> str:
                 break
         segments.append(" ".join(words))
     return ", ".join(s for s in segments if s)
+
+
+def _dot_to_comma(value: str) -> str:
+    """Dấu phẩy giữa hai đoạn địa chỉ bị đọc thành dấu chấm ("Mẫu Uông. Quảng Ninh"); giữ "TP. Hồ Chí Minh"."""
+    return re.sub(r"(?<!\bTP)(?<!\bTp)\.\s+(?=[^\W\d_])",
+                  lambda m: ", " if value[m.end()].isupper() else m.group(0), value)
 
 
 _GENDER_LABEL = re.compile(r'Gi[oớ]i\s*t[ií]nh|\bSex\b', re.IGNORECASE)
@@ -370,8 +421,8 @@ def extract_cccd_fields(ocr_lines: list[str]) -> dict:
     if not result["expiry"]:
         result["expiry"] = _loose_expiry(lines, result["dob"])
 
-    result["hometown"] = _fix_province(_fix_admin_words(result["hometown"]))
-    result["address"] = _fix_province(_fix_admin_words(result["address"]))
+    result["hometown"] = _fix_province(_fix_admin_words(_dot_to_comma(result["hometown"])))
+    result["address"] = _fix_province(_fix_admin_words(_dot_to_comma(result["address"])))
     result["full_name"] = _fix_upper_name(result["full_name"])
 
     if not result["full_name"]:

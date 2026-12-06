@@ -307,3 +307,110 @@ def test_place_names_that_look_like_labels_are_kept():
         "Cồn Tiên, Gio Linh, Quảng Trị",
     ])
     assert f["address"] == "Thôn 2, Cồn Tiên, Gio Linh, Quảng Trị"
+
+
+def test_expiry_label_fragments_are_not_taken_as_address_lines():
+    # Webcam 720p: mảnh nhãn "Có giá trị đến" / "Date of expiry" đọc rời thành dòng riêng.
+    f = extract_cccd_fields([
+        "Số / No. 999195012345",
+        "Ngày sinh / Date of birth: 23/09/1995",
+        "Noi thường trú Place of residence: Tổ 12, Khu phố Mẫu;",
+        "gỉá",
+        "Có tri dén: 23/09/2035 Phường Thử Nghiệm, Thành phố Mẫu; Bình Dương",
+        "Date Of expily",
+    ])
+    assert f["address"] == "Tổ 12, Khu phố Mẫu, Phường Thử Nghiệm, Thành phố Mẫu, Bình Dương"
+    assert f["expiry"] == "23/09/2035"
+    f = extract_cccd_fields([
+        "Ngày sinh / Date of birth: 19/03/1975",
+        "Có giá trị đến: 19/03/2035 Nơi thường trú / Place of residence: Tổ 11",
+        "Dote 0 expiry",
+        "Thủy Thử, Hương Mẫu, Thừa Thiên Huế",
+    ])
+    assert f["address"] == "Tổ 11, Thủy Thử, Hương Mẫu, Thừa Thiên Huế"
+
+
+def test_date_read_with_comma_or_symbol():
+    f = extract_cccd_fields([
+        "Ngày sinh / Date of birth: 11/04/1985",
+        "Noi thường trù Place of residence: Thôn Đông Mẫu, Xã Thừ Nghiệm,",
+        "Cogi U1 đôn. 11/04,2045 Huyện Mẫu Sơn; Thanh Hóa",
+        "Date 0} explty",
+    ])
+    assert f["expiry"] == "11/04/2045"
+    assert f["address"].endswith("Huyện Mẫu Sơn, Thanh Hóa") and "11/04" not in f["address"]
+    f = extract_cccd_fields(["Ngày sinh / Date of birth: 05/02/2003", "Cogia tn đón. 05/02, *2028 Thử Nghiệm"])
+    assert f["expiry"] == "05/02/2028"
+
+
+def test_heavily_garbled_labels_on_small_images():
+    f = extract_cccd_fields([
+        "Ho va ten /Fulname",
+        "ĐOÀN VĂN MẪU",
+        "Ngay sinh / Dote o/bin: 17/04/2004",
+        "Que quan / Pioce ofongin",
+        "Phú Thử, Phú Mẫu; Thừa Thiên Huế",
+        "Nol thưong tu / Ploce of residence T8 11",
+        "Cooandn",
+        "17/04/2029   Thủy Thử, Huong Mẫu; Thừa Thiên Huế",
+        "04o",
+    ])
+    assert f["full_name"] == "ĐOÀN VĂN MẪU"
+    assert f["hometown"] == "Phú Thử, Phú Mẫu, Thừa Thiên Huế"
+    assert f["address"] == "Tổ 11, Thủy Thử, Huong Mẫu, Thừa Thiên Huế"
+    assert f["expiry"] == "17/04/2029"
+    f = extract_cccd_fields(["Qu+ quản Placo of origin:", "Xã Thử Nghiệm, Huyện Mẫu Sơn, Nghệ An"])
+    assert f["hometown"] == "Xã Thử Nghiệm, Huyện Mẫu Sơn, Nghệ An"
+    f = extract_cccd_fields(["Quoquan Pacooronan", "Xa Nghia Thử, Huyen Mẫu Đức, Quảng Ngai"])
+    assert f["hometown"].startswith("Xã Nghia Thử")
+
+
+def test_expiry_without_slashes_uses_birthday_when_year_fits():
+    f = extract_cccd_fields(["Ngày sinh / Date of birth: 23/09/1995", "Cooanon 21082035 Phưong Thử Nghiem"])
+    assert f["expiry"] == "23/09/2035"
+
+
+def test_bigger_value_after_label_stays_on_label_row():
+    from cccd_ocr.engine import merge_into_lines
+    box = lambda x0, y0, x1, y1, t: ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], t, 0.9)
+    lines = merge_into_lines([
+        box(275, 404, 700, 432, "Phú Thử, Phú Mẫu, Thừa Thiên Huế"),
+        box(275, 444, 590, 462, "Nơi thường trú / Place of residence:"),
+        box(594, 428, 662, 460, "Tổ 11"),   # chữ to hơn, tâm cao hơn tâm nhãn
+        box(275, 476, 740, 504, "Thủy Thử, Hương Mẫu, Thừa Thiên Huế"),
+    ])
+    assert lines[1] == "Nơi thường trú / Place of residence: Tổ 11"
+    assert len(lines) == 3
+
+
+def test_value_touching_label_colon_is_merged_into_label_row():
+    from cccd_ocr.engine import merge_into_lines
+    box = lambda x0, y0, x1, y1, t: ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], t, 0.9)
+    lines = merge_into_lines([
+        box(32, 502, 152, 526, "Có giá trị đến:"),
+        box(170, 510, 298, 538, "19/03/2035"),
+        box(312, 504, 475, 533, "Nơi thường trú"),
+        box(486, 504, 684, 528, "Place of residence:"),
+        box(675, 495, 755, 533, "Tổ 11"),   # ô giá trị lấn sang ô nhãn 9 px
+        box(35, 525, 131, 543, "Date of expiry"),
+        box(313, 537, 847, 581, "Thủy Thử, Hương Mẫu, Thừa Thiên Huế"),
+    ])
+    assert lines[0] == "Có giá trị đến: 19/03/2035 Nơi thường trú Place of residence: Tổ 11"
+
+
+def test_dot_read_instead_of_comma_between_address_parts():
+    f = extract_cccd_fields(["Quê quán / Place of origin:", "Phường Thử Nghiệm, Thành phố Mẫu Uông. Quảng Ninh",
+                             "Nơi thường trú / Place of residence: Số 5 TP. Hồ Chí Minh"])
+    assert f["hometown"] == "Phường Thử Nghiệm, Thành phố Mẫu Uông, Quảng Ninh"
+    assert f["address"] == "Số 5 TP. Hồ Chí Minh"
+
+
+def test_garbled_label_tail_glued_to_value_is_removed():
+    f = extract_cccd_fields([
+        "Ngày sinh Date oí bỉrth: 19/03/1975",
+        'Co ulo "] d6n19/03/2035 Noi thường trú / Place of rs ceneTổ 11',
+        "Dalv @epiy",
+        "Thủy Thử; Hương Mẫu , Thừa Thiên Huê",
+    ])
+    assert f["address"] == "Tổ 11, Thủy Thử, Hương Mẫu, Thừa Thiên Huế"
+    assert f["expiry"] == "19/03/2035"

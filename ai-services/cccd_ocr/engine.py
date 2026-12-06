@@ -51,9 +51,13 @@ def merge_into_lines(results: list) -> list[str]:
         for line in lines:
             last = line[-1]
             lh = last["y1"] - last["y0"]
-            same_row = abs(yc - (last["y0"] + last["y1"]) / 2) < 0.5 * min(h, lh)
+            # Giá trị in to hơn nhãn đứng trước ("Place of residence: Tổ 11") có tâm lệch khỏi tâm nhãn, nhưng hai ô
+            # vẫn chồng nhau gần hết chiều cao ô thấp hơn: vẫn tính là cùng hàng.
+            overlap = min(b["y1"], last["y1"]) - max(b["y0"], last["y0"])
+            same_row = abs(yc - (last["y0"] + last["y1"]) / 2) < 0.5 * min(h, lh) or overlap > 0.7 * min(h, lh)
             gap = b["x0"] - last["x1"]
-            if same_row and -0.3 * lh < gap < 1.5 * max(h, lh):
+            # Giá trị in sát dấu hai chấm của nhãn ("residence:Tổ 11") làm hai ô chồng nhau vài pixel theo chiều ngang.
+            if same_row and -0.5 * max(h, lh) < gap < 1.5 * max(h, lh):
                 line.append(b)
                 break
         else:
