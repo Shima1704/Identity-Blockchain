@@ -388,7 +388,7 @@ describe('KycService completeKYC', () => {
 });
 
 describe('KycService face attempt limit (enforced on the server)', () => {
-  const fail = { ...aiOk, success: false, is_match: false, error: 'Khuôn mặt không khớp với ảnh CCCD.' };
+  const fail = { ...aiOk, success: false, is_match: false, error: 'Khuôn mặt không khớp với ảnh CCCD' };
 
   async function failOnce(ctx: ReturnType<typeof setup>) {
     const c = await ctx.service.createFaceChallenge(USER);
@@ -400,8 +400,9 @@ describe('KycService face attempt limit (enforced on the server)', () => {
     const first = await ctx.service.createFaceChallenge(USER);
     expect(first).toMatchObject({ attempts_left: FACE_MAX_FAILURES, max_attempts: FACE_MAX_FAILURES });
     const err = await ctx.service.verifyFace(image(), [image(), image()], first.nonce, first.actions.join(','), USER).catch(e => e);
-    expect(err.message).toContain('còn 2 lần thử');
+    expect(err.message).toContain('Còn 2 lần thử');
     expect(ctx.attemptRows).toEqual([expect.objectContaining({ outcome: 'failed', reason: fail.error, matchScore: aiOk.match_score })]);
+    expect(err.message).toBe('Khuôn mặt không khớp với ảnh CCCD. Còn 2 lần thử.');
   });
 
   it('locks face verification for 30 minutes after 3 failures in a row, even if the page is reloaded', async () => {
@@ -409,7 +410,7 @@ describe('KycService face attempt limit (enforced on the server)', () => {
     await failOnce(ctx);
     await failOnce(ctx);
     const third = await failOnce(ctx);
-    expect(third.message).toContain('tạm khoá');
+    expect(third.message).toContain('với ảnh CCCD. Bạn đã thất bại 3 lần liên tiếp nên tạm khoá');
     // Trang tải lại hay gọi thẳng API: không lấy được thử thách mới, cũng không gửi được ảnh.
     const blocked = await ctx.service.createFaceChallenge(USER).catch(e => e);
     expect(blocked).toBeInstanceOf(HttpException);

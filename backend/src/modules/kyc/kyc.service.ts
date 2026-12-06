@@ -433,10 +433,11 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
 
   /** Lý do thất bại kèm thông báo tạm khoá nếu lần thất bại này dùng hết lượt. */
   private async failureMessage(userId: string, reason: string): Promise<string> {
+    reason = /[.!?)]$/.test(reason.trim()) ? reason.trim() : `${reason.trim()}.`;
     const until = await this.faceLockedUntil(userId);
     if (until) return `${reason} Bạn đã thất bại ${FACE_MAX_FAILURES} lần liên tiếp nên tạm khoá xác minh khuôn mặt đến ${formatTime(until)}.`;
     const left = await this.faceAttemptsLeft(userId);
-    return `${reason} (còn ${left} lần thử)`;
+    return `${reason} Còn ${left} lần thử.`;
   }
 
   /* ── Bước 1: Quét CCCD ─────────────────────────────────────────────── */
