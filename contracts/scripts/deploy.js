@@ -5,8 +5,6 @@ const { ethers, upgrades } = require("hardhat");
 // [khoá trong addresses.json, hợp đồng, vai trò cấp cho ví backend]
 const CONTRACTS = [
   ["identityRegistry", "IdentityRegistry", "OPERATOR_ROLE"],
-  ["credentialRegistry", "CredentialRegistry", "ISSUER_ROLE"],
-  ["accessControl", "DataAccessControl", "OPERATOR_ROLE"],
 ];
 
 const LOCAL_CHAINS = new Set([31337n, 1337n]);
@@ -24,7 +22,7 @@ async function main() {
   const local = LOCAL_CHAINS.has(network.chainId);
 
   // ADMIN_ADDRESS: DEFAULT_ADMIN_ROLE (nâng cấp, tạm dừng, thu hồi). Dùng ví đa chữ ký trên mạng công khai.
-  // BACKEND_WALLET: khoá mà backend dùng để ký; chỉ nhận OPERATOR_ROLE / ISSUER_ROLE.
+  // BACKEND_WALLET: khoá mà backend dùng để ký; chỉ nhận OPERATOR_ROLE.
   const admin = addressFromEnv("ADMIN_ADDRESS", deployer.address);
   const backend = addressFromEnv("BACKEND_WALLET", deployer.address);
 

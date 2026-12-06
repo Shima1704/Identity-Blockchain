@@ -8,7 +8,7 @@ Hướng dẫn từng bước với Vercel + Railway + Neon + Sepolia (cách đa
 ```bash
 cd contracts
 cp .env.example .env   # SEPOLIA_RPC_URL, PRIVATE_KEY, ADMIN_ADDRESS, BACKEND_WALLET
-npx hardhat test test/IdentityRegistry.test.js test/CredentialRegistry.test.js test/DataAccessControl.test.js   # 25 test phải pass
+npx hardhat test test/IdentityRegistry.test.js   # 19 test phải pass
 npx hardhat run scripts/deploy.js --network sepolia
 ```
 

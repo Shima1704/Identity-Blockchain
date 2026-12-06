@@ -38,8 +38,12 @@ Ràng buộc đáng chú ý:
 | Hợp đồng | Vai trò |
 |---|---|
 | `IdentityRegistry` | DID ↔ `{dataHash, cccdHash, kycStatus, kycScore, didStatus}`; chặn một CCCD đăng ký hai DID; lịch sử mã băm nằm trong sự kiện `DataHashUpdated`; thu hồi DID (giải phóng CCCD); neo nhật ký (`anchorAuditLog`) |
-| `CredentialRegistry` | Neo mã băm chứng chỉ xác minh được (VC), thu hồi, kiểm tra hiệu lực |
-| `DataAccessControl` | Chính sách bên xác minh nào được đọc trường nào của chủ thể, đến khi nào |
+
+Hệ thống chỉ dùng một hợp đồng là `IdentityRegistry`. Hai hợp đồng `CredentialRegistry` (chứng chỉ xác minh được, VC) và
+`DataAccessControl` (chia sẻ từng trường cho bên xác minh) từng có trong repo và đã được triển khai lên Sepolia
+(`0x85726BAf36B6C5b3fe79A21c1D3dC9D695A544a2`, `0x2272Bc5CDbA429Be0e48551133ED5252BE9eE597`), nhưng backend không gọi đến,
+không có màn hình nào dùng, và SRS/HLD không có chức năng cấp VC hay chia sẻ dữ liệu cho bên thứ ba. Mã của hai hợp đồng đã
+được gỡ khỏi repo; hai proxy cũ vẫn nằm trên Sepolia (không xoá được khỏi chuỗi) nhưng không còn được dùng.
 
 Phân quyền: ví **admin** (`DEFAULT_ADMIN_ROLE`) nâng cấp, tạm dừng, thu hồi; ví **backend** (`OPERATOR_ROLE`) đăng ký,
 cập nhật mã băm, thu hồi DID của tài khoản bị xoá (từ v1.3.0), neo nhật ký.

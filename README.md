@@ -48,7 +48,7 @@ quản trị đều bị phát hiện bằng cách đối chiếu với Blockcha
    (Neon)            │
                      ▼
         Ethereum Sepolia (Alchemy RPC)
-        IdentityRegistry · CredentialRegistry · DataAccessControl  (UUPS, Solidity 0.8.24)
+        IdentityRegistry  (UUPS, Solidity 0.8.24)
 ```
 
 | Thành phần | Công nghệ | Triển khai |
@@ -149,7 +149,7 @@ Frontend gọi backend qua đường dẫn `/api` của chính nó (proxy của 
 ```bash
 cd backend     && npm test                       # Jest
 cd ai-services && venv/Scripts/python -m pytest  # pytest
-cd contracts   && npx hardhat test test/IdentityRegistry.test.js test/CredentialRegistry.test.js test/DataAccessControl.test.js
+cd contracts   && npx hardhat test test/IdentityRegistry.test.js
 ```
 
 Tạo thẻ CCCD mẫu để thử luồng quét (chỉ dùng ảnh chân dung của người đã đồng ý):

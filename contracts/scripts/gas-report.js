@@ -16,10 +16,6 @@ async function main() {
     ["IdentityRegistry.updateDataHash", await gas(ids.updateDataHash("did:vnchain:1", h("d1b"), "edit"))],
     ["IdentityRegistry.revokeDID", await gas(ids.connect(admin).revokeDID("did:vnchain:1", "test"))],
   ];
-  const vcs = await deploy("CredentialRegistry");
-  rows.push(["CredentialRegistry.issueCredential", await gas(vcs.issueCredential("vc:1", "KYC", "did:vnchain:issuer", "did:vnchain:2", h("vc"), 0))]);
-  const acl = await deploy("DataAccessControl");
-  rows.push(["DataAccessControl.grantAccess", await gas(acl.grantAccess("did:vnchain:2", "did:vnchain:bank", 3, "loan", 0))]);
   for (const [name, g] of rows) console.log(name.padEnd(45), String(g).padStart(8));
 }
 

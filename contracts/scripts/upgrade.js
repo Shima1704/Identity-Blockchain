@@ -1,5 +1,5 @@
-// Nâng cấp các proxy UUPS đã triển khai lên code hợp đồng hiện tại; dữ liệu lưu trữ (danh tính, chứng chỉ,
-// chính sách) được giữ. Phải chạy bằng khoá ADMIN. Cách dùng:
+// Nâng cấp các proxy UUPS đã triển khai lên code hợp đồng hiện tại; dữ liệu lưu trữ (danh tính)
+// được giữ. Phải chạy bằng khoá ADMIN. Cách dùng:
 //   npx hardhat run scripts/upgrade.js --network <network>
 const fs = require("fs");
 const path = require("path");
@@ -7,8 +7,6 @@ const { ethers, upgrades } = require("hardhat");
 
 const CONTRACTS = [
   ["identityRegistry", "IdentityRegistry"],
-  ["credentialRegistry", "CredentialRegistry"],
-  ["accessControl", "DataAccessControl"],
 ];
 
 async function main() {
