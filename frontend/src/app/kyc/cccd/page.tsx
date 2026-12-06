@@ -275,6 +275,33 @@ function CCCDCard({
 /* ─────────────────────────────────────────
    Cửa sổ camera
 ───────────────────────────────────────── */
+
+/** Khung hướng dẫn: rộng 80%, cao 60% vùng camera hiển thị, ở giữa (khớp với lớp w-4/5 h-3/5 bên dưới). */
+const GUIDE = { w: 0.8, h: 0.6 };
+/** Lấy rộng hơn khung một chút để giữ đủ mép thẻ khi người dùng đặt thẻ hơi lệch. */
+const GUIDE_MARGIN = 0.08;
+
+/**
+ * Cắt vùng khung hướng dẫn từ khung hình gốc của camera. Video hiển thị kiểu object-cover nên
+ * phải quy đổi từ toạ độ trên màn hình sang toạ độ của khung hình gốc.
+ */
+function cropToGuide(video: HTMLVideoElement): string | null {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const dw = video.clientWidth || vw, dh = video.clientHeight || vh;
+  const scale = Math.max(dw / vw, dh / vh);              // object-cover: phóng sao cho phủ kín khung
+  const offX = (vw * scale - dw) / 2, offY = (vh * scale - dh) / 2;
+  const gw = dw * Math.min(1, GUIDE.w + 2 * GUIDE_MARGIN), gh = dh * Math.min(1, GUIDE.h + 2 * GUIDE_MARGIN);
+  const gx = (dw - gw) / 2, gy = (dh - gh) / 2;
+  const sx = Math.max(0, (gx + offX) / scale), sy = Math.max(0, (gy + offY) / scale);
+  const sw = Math.min(vw - sx, gw / scale), sh = Math.min(vh - sy, gh / scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(sw);
+  canvas.height = Math.round(sh);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
 function CameraModal({
   side,
   onCapture,
@@ -307,8 +334,12 @@ function CameraModal({
     return () => clearInterval(timer);
   }, [ready]);
 
+  // Chụp ở độ phân giải gốc của camera rồi cắt đúng vùng khung hướng dẫn (getScreenshot() mặc định
+  // chỉ lấy theo kích thước hiển thị trên màn hình, ~400px trên điện thoại: thẻ trong ảnh quá nhỏ để đọc).
   const shoot = useCallback(() => {
-    const img = webcamRef.current?.getScreenshot();
+    const video = webcamRef.current?.video;
+    if (!video || !video.videoWidth) return;
+    const img = cropToGuide(video);
     if (img) onCapture(img);
   }, [onCapture]);
 
@@ -345,7 +376,7 @@ function CameraModal({
               ref={webcamRef}
               audio={false}
               screenshotFormat="image/jpeg"
-              videoConstraints={cameraConstraints("environment", attempt, 1280, 960) as MediaTrackConstraints}
+              videoConstraints={cameraConstraints("environment", attempt, 1920, 1440) as MediaTrackConstraints}
               onUserMedia={() => setReady(true)}
               onUserMediaError={onCameraError}
               className="w-full h-full object-cover"
