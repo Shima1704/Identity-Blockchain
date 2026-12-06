@@ -1,11 +1,11 @@
 import {
-  Injectable, BadRequestException, OnModuleInit,
-  ConflictException, Logger, ServiceUnavailableException,
+  Injectable, BadRequestException, OnModuleInit, OnApplicationBootstrap, OnModuleDestroy,
+  ConflictException, HttpException, HttpStatus, Logger, ServiceUnavailableException,
 } from '@nestjs/common';
 import { BlocklistService } from '../../common/blocklist/blocklist.service';
 import * as crypto from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Not, Repository } from 'typeorm';
+import { In, IsNull, LessThan, Not, Repository } from 'typeorm';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
@@ -14,14 +14,17 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { Identity, KycStatus, ReviewStatus } from '../../database/entities/identity.entity';
+import { FaceAttempt, FaceAttemptOutcome } from '../../database/entities/face-attempt.entity';
+import { ConsentKind } from '../../database/entities/user-consent.entity';
 import { CryptoUtil } from '../../common/crypto.util';
 import { AnchorHasher, CURRENT_HASH_VERSION } from '../../common/anchor-hash';
 import { resolveProvince } from '../../common/provinces';
-import { uploadsDir } from '../../common/uploads';
+import { ensureUploadsDir, uploadsDir } from '../../common/uploads';
 
 const photoDir = () => uploadsDir('photos');
 import { BlockchainService } from '../../blockchain/blockchain.service';
 import { IntegrityService } from '../integrity/integrity.service';
+import { ConsentService } from './consent.service';
 import {
   AiFaceVerifyResponse, AiPortraitResponse, CCCDData, FaceChallenge, FaceResult, LIVENESS_ACTIONS,
 } from './kyc.types';
@@ -29,7 +32,22 @@ import { ConfirmCCCDDto } from './kyc.dto';
 
 const CHALLENGE_TTL_MS = 120_000;
 const PHOTO_NAME = /^[0-9a-f-]{36}\.enc$/;
+/** Tên file ảnh CCCD: mới là <uuid>.enc (mã hoá); bản cũ chưa mã hoá là <uuid>.jpg/.png. */
+const CCCD_NAME = /^[0-9a-zA-Z_-]+\.(enc|jpe?g|png)$/i;
 const CHALLENGE_ACTION_COUNT = 2;
+
+/** Giới hạn xác minh khuôn mặt: 3 lần thất bại liên tiếp trong 30 phút thì tạm khoá 30 phút kể từ lần thất bại cuối. */
+export const FACE_MAX_FAILURES = 3;
+export const FACE_FAILURE_WINDOW_MS = 30 * 60_000;
+export const FACE_LOCK_MS = 30 * 60_000;
+
+/** Ảnh CCCD (đã mã hoá) được giữ bao nhiêu ngày sau khi hoàn tất định danh (CCCD_IMAGE_RETENTION_DAYS, mặc định 30). */
+const DEFAULT_CCCD_RETENTION_DAYS = 30;
+const RETENTION_CHECK_MS = 60 * 60_000;
+
+function formatTime(d: Date): string {
+  return d.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+}
 /** Ảnh thẻ đã xác nhận được thay mỗi năm một lần (tính từ lần đổi gần nhất). */
 const CARD_PHOTO_CHANGE_YEARS = 1;
 
@@ -120,8 +138,9 @@ export function mergeBackFields(front: CCCDData, back: AiBackData): { merged: CC
 }
 
 @Injectable()
-export class KycService implements OnModuleInit {
+export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(KycService.name);
+  private retentionTimer?: NodeJS.Timeout;
   // Phiên KYC giờ được lưu trong database qua entity Identity
 
   constructor(
@@ -131,13 +150,31 @@ export class KycService implements OnModuleInit {
     private readonly blockchain: BlockchainService,
     private readonly integrity:  IntegrityService,
     private readonly blocklist:  BlocklistService,
+    @InjectRepository(FaceAttempt) private readonly attempts: Repository<FaceAttempt>,
+    private readonly consents:   ConsentService,
   ) {}
+
+  /** Xoá định kỳ ảnh CCCD đã quá thời hạn lưu (không chạy khi kiểm thử). */
+  onApplicationBootstrap() {
+    if (process.env.NODE_ENV === 'test') return;
+    const tick = () => void this.purgeExpiredCccdImages().catch(err =>
+      this.logger.warn(`CCCD image retention failed: ${(err as Error).message}`));
+    this.retentionTimer = setInterval(tick, RETENTION_CHECK_MS);
+    this.retentionTimer.unref();
+    setTimeout(tick, 60_000).unref();
+  }
+
+  onModuleDestroy() {
+    if (this.retentionTimer) clearInterval(this.retentionTimer);
+  }
 
   /**
    * Tính tỉnh cho các hồ sơ tạo trước khi có tỉnh (hoặc đã đổi địa chỉ),
    * theo từng lô, để người quản lý thấy chúng trong tỉnh của mình.
+   * Sau đó mã hoá các ảnh CCCD cũ còn lưu dạng rõ.
    */
   async onModuleInit() {
+    await this.encryptLegacyCccdImages();
     try {
       let updated = 0;
       for (;;) {
@@ -215,45 +252,226 @@ export class KycService implements OnModuleInit {
     return this.config.get<string>('aes.secretKey') ?? 'fallback_key_32_chars_minimum!!!';
   }
 
+  /* ── Ảnh CCCD: chỉ lưu dạng mã hoá (AES-256-GCM), có thời hạn ───────── */
+
+  /** Mã hoá và ghi ảnh CCCD vào uploads/cccd; trả về tên file <uuid>.enc. Ảnh rõ không bao giờ ghi xuống đĩa. */
+  private async storeCccdImage(image: Buffer): Promise<string> {
+    const filename = `${crypto.randomUUID()}.enc`;
+    await fs.promises.writeFile(path.join(ensureUploadsDir('cccd'), filename), CryptoUtil.encryptBuffer(image, this.key));
+    return filename;
+  }
+
+  /** Ảnh CCCD đã giải mã, hoặc null nếu không có (đã xoá theo thời hạn, hoặc người dùng rút lại đồng ý). */
+  async readCccdImage(filename: string | null | undefined): Promise<Buffer | null> {
+    if (!filename || !CCCD_NAME.test(filename)) return null;
+    try {
+      const data = await fs.promises.readFile(uploadsDir('cccd', filename));
+      return CryptoUtil.isEncryptedBuffer(data) ? CryptoUtil.decryptBuffer(data, this.key) : data;
+    } catch {
+      return null;
+    }
+  }
+
+  private removeCccdImage(filename: string | null | undefined) {
+    if (filename && CCCD_NAME.test(filename)) this.rm(uploadsDir('cccd', filename));
+  }
+
+  /** Ảnh CCCD lưu dạng rõ từ trước khi có mã hoá: mã hoá lại, đổi tên file trong DB, xoá bản rõ. */
+  private async encryptLegacyCccdImages() {
+    try {
+      const rows = await this.identityRepo.find({
+        where: [
+          { cccdFrontFilename: Not(IsNull()) },
+          { cccdBackFilename: Not(IsNull()) },
+        ],
+      });
+      let done = 0;
+      for (const identity of rows) {
+        const changes: Partial<Identity> = {};
+        for (const key of ['cccdFrontFilename', 'cccdBackFilename'] as const) {
+          const name = identity[key];
+          if (!name || name.endsWith('.enc') || !CCCD_NAME.test(name)) continue;
+          const file = uploadsDir('cccd', name);
+          if (!fs.existsSync(file)) {
+            changes[key] = null as unknown as string;
+            continue;
+          }
+          changes[key] = await this.storeCccdImage(await fs.promises.readFile(file));
+          this.rm(file);
+        }
+        if (Object.keys(changes).length) {
+          await this.identityRepo.update(identity.id, changes);
+          done++;
+        }
+      }
+      if (done) this.logger.log(`Encrypted the CCCD images of ${done} existing profile(s)`);
+    } catch (err) {
+      this.logger.error(`Encrypting existing CCCD images failed: ${(err as Error).message}`);
+    }
+  }
+
+  get cccdRetentionDays(): number {
+    const v = Number(this.config.get<string>('CCCD_IMAGE_RETENTION_DAYS') ?? DEFAULT_CCCD_RETENTION_DAYS);
+    return Number.isFinite(v) && v > 0 ? v : DEFAULT_CCCD_RETENTION_DAYS;
+  }
+
+  /**
+   * Xoá ảnh CCCD của hồ sơ đã hoàn tất định danh quá `cccdRetentionDays` ngày và không còn chờ duyệt.
+   * Hồ sơ bỏ dở bị xoá cả tài khoản sau 2 giờ (UnfinishedAccountsService). Trả về số hồ sơ đã xoá ảnh.
+   */
+  async purgeExpiredCccdImages(now = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - this.cccdRetentionDays * 86_400_000);
+    const rows = await this.identityRepo.find({
+      where: [
+        { kycStep: 'completed', kycVerifiedAt: LessThan(cutoff), reviewStatus: Not(ReviewStatus.PENDING), cccdFrontFilename: Not(IsNull()) },
+        { kycStep: 'completed', kycVerifiedAt: LessThan(cutoff), reviewStatus: Not(ReviewStatus.PENDING), cccdBackFilename: Not(IsNull()) },
+      ],
+      take: 200,
+    });
+    for (const identity of rows) {
+      this.removeCccdImage(identity.cccdFrontFilename);
+      this.removeCccdImage(identity.cccdBackFilename);
+      await this.identityRepo.update(identity.id, {
+        cccdFrontFilename: null as unknown as string,
+        cccdBackFilename: null as unknown as string,
+      });
+    }
+    if (rows.length) this.logger.log(`Deleted the CCCD images of ${rows.length} profile(s) past the ${this.cccdRetentionDays}-day retention`);
+    return rows.length;
+  }
+
+  /* ── Đồng ý và rút lại đồng ý ─────────────────────────────────────── */
+
+  /**
+   * Người dùng rút lại đồng ý xử lý ảnh CCCD và khuôn mặt: xoá mọi ảnh (CCCD, chân dung, ảnh thẻ).
+   * Hồ sơ chưa hoàn tất thì bỏ luôn phiên định danh đang làm dở (quay về bước đầu).
+   * Hồ sơ đã hoàn tất giữ dữ liệu chữ đã mã hoá và DID; thẻ hiện chữ cái đầu tên thay cho ảnh.
+   */
+  async withdrawBiometricConsent(userId: string) {
+    await this.consents.withdrawBiometric(userId);
+    const identity = await this.identityRepo.findOne({ where: { userId } });
+    if (!identity) return { message: 'Đã rút lại đồng ý.' };
+
+    this.removeCccdImage(identity.cccdFrontFilename);
+    this.removeCccdImage(identity.cccdBackFilename);
+    for (const f of [identity.facePhotoFilename, identity.cardPhotoFilename, identity.cardPhotoPendingFilename]) this.removePhoto(f);
+    const changes: Partial<Identity> = {
+      cccdFrontFilename: null as unknown as string,
+      cccdBackFilename: null as unknown as string,
+      facePhotoFilename: null,
+      cardPhotoFilename: null,
+      cardPhotoPendingFilename: null,
+    };
+    const completed = identity.kycStep === 'completed';
+    if (!completed) {
+      Object.assign(changes, {
+        kycStep: 'not_started', kycStatus: KycStatus.PENDING,
+        cccdDataJson: null, faceResultJson: null, faceChallengeJson: null, ocrEditedFields: null,
+      });
+    }
+    await this.identityRepo.update(identity.id, changes);
+    this.logger.log(`User=${userId} withdrew biometric consent; images deleted (completed=${completed})`);
+    return {
+      message: completed
+        ? 'Đã rút lại đồng ý và xoá ảnh CCCD, ảnh khuôn mặt, ảnh thẻ của bạn. Định danh đã hoàn tất vẫn được giữ.'
+        : 'Đã rút lại đồng ý và xoá ảnh, dữ liệu định danh đang làm dở của bạn.',
+    };
+  }
+
+  /* ── Giới hạn số lần xác minh khuôn mặt (tính ở máy chủ) ──────────── */
+
+  /** Thời điểm hết tạm khoá xác minh khuôn mặt, hoặc null nếu đang được thử. */
+  async faceLockedUntil(userId: string, now = Date.now()): Promise<Date | null> {
+    const recent = await this.attempts.find({
+      where: { userId, outcome: In(['passed', 'failed']) },
+      order: { createdAt: 'DESC' },
+      take: FACE_MAX_FAILURES,
+    });
+    if (recent.length < FACE_MAX_FAILURES || recent.some(a => a.outcome !== 'failed')) return null;
+    const newest = new Date(recent[0].createdAt).getTime();
+    const oldest = new Date(recent[recent.length - 1].createdAt).getTime();
+    if (newest - oldest > FACE_FAILURE_WINDOW_MS) return null;
+    return newest + FACE_LOCK_MS > now ? new Date(newest + FACE_LOCK_MS) : null;
+  }
+
+  /** Số lần thất bại còn được phép trước khi bị tạm khoá. */
+  private async faceAttemptsLeft(userId: string, now = Date.now()): Promise<number> {
+    const recent = await this.attempts.find({
+      where: { userId, outcome: In(['passed', 'failed']) },
+      order: { createdAt: 'DESC' },
+      take: FACE_MAX_FAILURES,
+    });
+    let failures = 0;
+    for (const a of recent) {
+      if (a.outcome !== 'failed' || now - new Date(a.createdAt).getTime() > FACE_FAILURE_WINDOW_MS) break;
+      failures++;
+    }
+    return Math.max(0, FACE_MAX_FAILURES - failures);
+  }
+
+  private async assertFaceNotLocked(userId: string) {
+    const until = await this.faceLockedUntil(userId);
+    if (until) {
+      throw new HttpException(
+        `Bạn đã xác minh khuôn mặt không thành công ${FACE_MAX_FAILURES} lần liên tiếp. ` +
+        `Vui lòng thử lại sau ${formatTime(until)}.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private async logFaceAttempt(userId: string, outcome: FaceAttemptOutcome, reason: string | null,
+                               matchScore: number | null = null, livenessScore: number | null = null) {
+    try {
+      await this.attempts.save(this.attempts.create({
+        userId, outcome, reason: reason ? reason.slice(0, 300) : null, matchScore, livenessScore,
+      }));
+    } catch (err) {
+      this.logger.error(`Face attempt not logged user=${userId}: ${(err as Error).message}`);
+    }
+  }
+
+  /** Lý do thất bại kèm thông báo tạm khoá nếu lần thất bại này dùng hết lượt. */
+  private async failureMessage(userId: string, reason: string): Promise<string> {
+    const until = await this.faceLockedUntil(userId);
+    if (until) return `${reason} Bạn đã thất bại ${FACE_MAX_FAILURES} lần liên tiếp nên tạm khoá xác minh khuôn mặt đến ${formatTime(until)}.`;
+    const left = await this.faceAttemptsLeft(userId);
+    return `${reason} (còn ${left} lần thử)`;
+  }
+
   /* ── Bước 1: Quét CCCD ─────────────────────────────────────────────── */
 
   async scanCCCD(frontFile: Express.Multer.File, userId: string) {
-    if (!frontFile) throw new BadRequestException('Thiếu ảnh mặt trước CCCD');
+    if (!frontFile?.buffer) throw new BadRequestException('Thiếu ảnh mặt trước CCCD');
+    await this.consents.require(userId, ConsentKind.CCCD_IMAGE);
 
-    let aiData: CCCDData;
-    let warning: string | null = null;
-    try {
-      const form = new FormData();
-      form.append('file', fs.createReadStream(frontFile.path), {
-        filename:    frontFile.originalname,
-        contentType: frontFile.mimetype,
-      });
-      // Ảnh kém có thể cần đọc 2–3 lượt (ảnh gốc, ảnh tăng cường, ảnh xoay ngược) nên cho thời gian dài hơn.
-      const resp = await this.callAi<{
-        success: boolean; data: CCCDData & { image_quality?: unknown }; error: string | null; warning?: string | null;
-      }>(
-        '/api/cccd/scan', form, 90_000,
-      );
-      if (!resp.success) throw new BadRequestException(resp.error ?? 'OCR thất bại');
-      // Số đo chất lượng ảnh chỉ dùng để chẩn đoán, không lưu vào phiên KYC.
-      const { image_quality: _quality, ...fields } = resp.data;
-      aiData = fields;
-      warning = resp.warning ?? null;
-      await this.assertCccdNotRegistered(aiData.cccd_number, userId);
-    } catch (err) {
-      this.rm(frontFile.path);
-      throw err;
-    }
-    // Ảnh CCCD được giữ lại làm ảnh tham chiếu khi xác minh khuôn mặt
+    const form = new FormData();
+    form.append('file', frontFile.buffer, {
+      filename:    frontFile.originalname,
+      contentType: frontFile.mimetype,
+    });
+    // Ảnh kém có thể cần đọc 2–3 lượt (ảnh gốc, ảnh tăng cường, ảnh xoay ngược) nên cho thời gian dài hơn.
+    const resp = await this.callAi<{
+      success: boolean; data: CCCDData & { image_quality?: unknown }; error: string | null; warning?: string | null;
+    }>(
+      '/api/cccd/scan', form, 90_000,
+    );
+    if (!resp.success) throw new BadRequestException(resp.error ?? 'OCR thất bại');
+    // Số đo chất lượng ảnh chỉ dùng để chẩn đoán, không lưu vào phiên KYC.
+    const { image_quality: _quality, ...fields } = resp.data;
+    const aiData: CCCDData = fields;
+    const warning = resp.warning ?? null;
+    await this.assertCccdNotRegistered(aiData.cccd_number, userId);
 
     const cccdHash = this.hasher.cccdHash(aiData.cccd_number);
-    
-    // Lấy và lưu tên file ảnh mặt trước CCCD đã tải lên
-    const frontFilename = frontFile.filename;
 
-    // Chụp lại mặt trước: mặt sau cũ (nếu có) không còn đối chiếu được với lần quét mới.
+    // Ảnh CCCD được giữ lại (mã hoá) làm ảnh tham chiếu khi xác minh khuôn mặt
+    const frontFilename = await this.storeCccdImage(frontFile.buffer);
+
+    // Chụp lại mặt trước: ảnh cũ bỏ đi; mặt sau cũ (nếu có) không còn đối chiếu được với lần quét mới.
     const previous = await this.getKycSession(userId);
-    if (previous?.cccdBackFilename) this.rm(uploadsDir('cccd', previous.cccdBackFilename));
+    if (previous?.cccdFrontFilename) this.removeCccdImage(previous.cccdFrontFilename);
+    if (previous?.cccdBackFilename) this.removeCccdImage(previous.cccdBackFilename);
 
     // Lưu phiên vào database thay vì RAM
     await this.saveKycSession(userId, {
@@ -278,40 +496,31 @@ export class KycService implements OnModuleInit {
    * (tránh ghép mặt sau của thẻ khác). Trường điền từ mặt sau được coi là OCR đọc nên bị khoá như mặt trước.
    */
   async scanCCCDBack(backFile: Express.Multer.File, userId: string) {
-    if (!backFile) throw new BadRequestException('Thiếu ảnh mặt sau CCCD');
+    if (!backFile?.buffer) throw new BadRequestException('Thiếu ảnh mặt sau CCCD');
+    await this.consents.require(userId, ConsentKind.CCCD_IMAGE);
 
-    let merged: CCCDData;
-    let filled: string[];
-    let warning: string | null = null;
-    let session: Identity | null;
-    try {
-      session = await this.getKycSession(userId);
-      if (!session || session.kycStep !== 'cccd_done' || !session.cccdDataJson) {
-        throw new BadRequestException('Vui lòng chụp mặt trước CCCD trước');
-      }
-      const form = new FormData();
-      form.append('file', fs.createReadStream(backFile.path), {
-        filename:    backFile.originalname,
-        contentType: backFile.mimetype,
-      });
-      const resp = await this.callAi<{ success: boolean; data: AiBackData; error: string | null; warning?: string | null }>(
-        '/api/cccd/scan-back', form, 90_000,
-      );
-      if (!resp.success) throw new BadRequestException(resp.error ?? 'Không đọc được mặt sau CCCD');
-      warning = resp.warning ?? null;
-      ({ merged, filled } = mergeBackFields(session.cccdDataJson.ocr_original ?? session.cccdDataJson, resp.data));
-    } catch (err) {
-      this.rm(backFile.path);
-      throw err;
+    const session = await this.getKycSession(userId);
+    if (!session || session.kycStep !== 'cccd_done' || !session.cccdDataJson) {
+      throw new BadRequestException('Vui lòng chụp mặt trước CCCD trước');
     }
+    const form = new FormData();
+    form.append('file', backFile.buffer, {
+      filename:    backFile.originalname,
+      contentType: backFile.mimetype,
+    });
+    const resp = await this.callAi<{ success: boolean; data: AiBackData; error: string | null; warning?: string | null }>(
+      '/api/cccd/scan-back', form, 90_000,
+    );
+    if (!resp.success) throw new BadRequestException(resp.error ?? 'Không đọc được mặt sau CCCD');
+    const warning = resp.warning ?? null;
+    const { merged, filled } = mergeBackFields(session.cccdDataJson.ocr_original ?? session.cccdDataJson, resp.data);
 
-    if (session.cccdBackFilename && session.cccdBackFilename !== backFile.filename) {
-      this.rm(uploadsDir('cccd', session.cccdBackFilename));
-    }
+    const backFilename = await this.storeCccdImage(backFile.buffer);
+    if (session.cccdBackFilename) this.removeCccdImage(session.cccdBackFilename);
     // Thông tin mặt trước đổi thì người dùng phải xác nhận lại (bỏ bản đã sửa trước đó).
     await this.saveKycSession(userId, {
       cccdDataJson:     merged,
-      cccdBackFilename: backFile.filename,
+      cccdBackFilename: backFilename,
       ocrEditedFields:  null,
       ...this.province(merged.address, merged.cccd_number),
     });
@@ -416,6 +625,8 @@ export class KycService implements OnModuleInit {
     if (!session || session.kycStep !== 'cccd_done') {
       throw new BadRequestException('Vui lòng quét CCCD trước khi xác minh khuôn mặt');
     }
+    await this.consents.require(userId, ConsentKind.FACE);
+    await this.assertFaceNotLocked(userId);
 
     const pool = [...LIVENESS_ACTIONS];
     for (let i = pool.length - 1; i > 0; i--) {
@@ -429,7 +640,10 @@ export class KycService implements OnModuleInit {
     };
     await this.saveKycSession(userId, { faceChallengeJson: challenge });
 
-    return { nonce: challenge.nonce, actions: challenge.actions, expires_at: new Date(challenge.expiresAt).toISOString() };
+    return {
+      nonce: challenge.nonce, actions: challenge.actions, expires_at: new Date(challenge.expiresAt).toISOString(),
+      attempts_left: await this.faceAttemptsLeft(userId), max_attempts: FACE_MAX_FAILURES,
+    };
   }
 
   /* ── Bước 2: Xác thực khuôn mặt ────────────────────────────────────── */
@@ -447,6 +661,8 @@ export class KycService implements OnModuleInit {
     if (!session || session.kycStep !== 'cccd_done') {
       throw new BadRequestException('Vui lòng quét CCCD trước khi xác minh khuôn mặt');
     }
+    await this.consents.require(userId, ConsentKind.FACE);
+    await this.assertFaceNotLocked(userId);
 
     // Thử thách chỉ dùng một lần: dùng hết nó trước khi làm bất cứ việc gì.
     const challenge = session.faceChallengeJson as FaceChallenge | null;
@@ -462,31 +678,43 @@ export class KycService implements OnModuleInit {
         || [...labels].sort().join(',') !== [...challenge.actions].sort().join(',')) {
       throw new BadRequestException('Khung hình không khớp với các hành động được yêu cầu');
     }
-    if (!session.cccdFrontFilename) {
+    const reference = await this.readCccdImage(session.cccdFrontFilename);
+    if (!reference) {
       throw new BadRequestException('Không tìm thấy ảnh CCCD. Vui lòng quét lại CCCD.');
-    }
-    const refPath = uploadsDir('cccd', session.cccdFrontFilename);
-    if (!fs.existsSync(refPath)) {
-      throw new BadRequestException('Không tìm thấy ảnh CCCD đã upload. Vui lòng quét lại CCCD.');
     }
 
     // Ảnh selfie gốc và các khung hình chỉ nằm trong bộ nhớ (multer memoryStorage) và không bao giờ ghi xuống đĩa;
     // chỉ giữ một ảnh chân dung đã cắt, mã hoá, làm ảnh thẻ tạm (saveFacePhoto).
     const form = new FormData();
     form.append('selfie', selfieFile.buffer, { filename: 'selfie.jpg', contentType: selfieFile.mimetype });
-    form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+    form.append('reference', reference, { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
     frameFiles.forEach((f, i) => form.append('frames', f.buffer, { filename: `frame_${i}.jpg`, contentType: f.mimetype }));
     form.append('frame_labels', labels.join(','));
     form.append('actions', challenge.actions.join(','));
 
-    const d = await this.callAi<AiFaceVerifyResponse>('/api/face/verify', form, 90_000);
+    // Mỗi lần gửi đến AI được ghi nhật ký; lần bị AI từ chối tính vào giới hạn số lần thử.
+    let d: AiFaceVerifyResponse;
+    try {
+      d = await this.callAi<AiFaceVerifyResponse>('/api/face/verify', form, 90_000);
+    } catch (err) {
+      const message = (err as Error).message;
+      if (err instanceof BadRequestException) {
+        await this.logFaceAttempt(userId, 'failed', message);
+        throw new BadRequestException(await this.failureMessage(userId, message));
+      }
+      await this.logFaceAttempt(userId, 'error', message);
+      throw err;
+    }
     this.logger.log(
       `Face verify user=${userId} success=${d.success} decision=${d.decision} ` +
       `sim=${d.match_score} liveness=${d.liveness_score}`,
     );
     if (!d.success) {
-      throw new BadRequestException(d.error ?? 'Xác minh khuôn mặt thất bại');
+      const reason = d.error ?? 'Xác minh khuôn mặt thất bại.';
+      await this.logFaceAttempt(userId, 'failed', reason, d.match_score ?? null, d.liveness_score ?? null);
+      throw new BadRequestException(await this.failureMessage(userId, reason));
     }
+    await this.logFaceAttempt(userId, 'passed', d.decision ?? null, d.match_score ?? null, d.liveness_score ?? null);
 
     const faceResult: FaceResult = {
       matchScore:    d.match_score,
@@ -495,7 +723,7 @@ export class KycService implements OnModuleInit {
       decision:      d.decision,
     };
     await this.saveKycSession(userId, { faceResultJson: faceResult, kycStep: 'face_done' });
-    await this.saveFacePhoto(session, selfieFile, refPath);
+    await this.saveFacePhoto(session, selfieFile, reference);
 
     return {
       success:        true,
@@ -511,11 +739,11 @@ export class KycService implements OnModuleInit {
    * Giữ ảnh selfie đã xác thực, được dịch vụ AI cắt thành ảnh chân dung 3:4 và mã hoá, làm
    * ảnh tạm của thẻ định danh số. Không bắt buộc: thất bại chỉ có nghĩa là thẻ hiện chữ cái đầu tên.
    */
-  private async saveFacePhoto(session: Identity, selfie: Express.Multer.File, refPath: string) {
+  private async saveFacePhoto(session: Identity, selfie: Express.Multer.File, reference: Buffer) {
     try {
       const form = new FormData();
       form.append('photo', selfie.buffer, { filename: 'selfie.jpg', contentType: selfie.mimetype });
-      form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
+      form.append('reference', reference, { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
       form.append('purpose', 'face_scan');
       const d = await this.callAi<AiPortraitResponse>('/api/face/portrait', form, 60_000);
       if (!d.success || !d.portrait_jpeg_b64) {
@@ -690,17 +918,17 @@ export class KycService implements OnModuleInit {
     if (!file) throw new BadRequestException('Vui lòng chọn ảnh');
     const identity = await this.completedIdentity(userId);
     this.assertCardPhotoChangeAllowed(identity);
-    const refPath = identity.cccdFrontFilename
-      ? uploadsDir('cccd', identity.cccdFrontFilename)
-      : null;
-    if (!refPath || !fs.existsSync(refPath)) {
-      throw new BadRequestException('Không tìm thấy ảnh CCCD để đối chiếu nên không thể thêm ảnh thẻ.');
+    // Ảnh đối chiếu: ảnh CCCD (mã hoá) khi còn trong thời hạn lưu; sau khi ảnh CCCD đã xoá thì dùng
+    // ảnh chân dung đã xác thực lúc quét khuôn mặt.
+    const live = await this.verifiedFace(identity);
+    const reference = (await this.readCccdImage(identity.cccdFrontFilename)) ?? live;
+    if (!reference) {
+      throw new BadRequestException('Không còn ảnh CCCD hoặc ảnh khuôn mặt đã xác thực để đối chiếu nên không thể thêm ảnh thẻ.');
     }
 
     const form = new FormData();
     form.append('photo', file.buffer, { filename: 'photo.jpg', contentType: file.mimetype });
-    form.append('reference', fs.createReadStream(refPath), { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
-    const live = await this.verifiedFace(identity);
+    form.append('reference', reference, { filename: 'cccd_ref.jpg', contentType: 'image/jpeg' });
     if (live) form.append('live', live, { filename: 'verified_face.jpg', contentType: 'image/jpeg' });
     form.append('purpose', 'card');
     const d = await this.callAi<AiPortraitResponse>('/api/face/portrait', form, 60_000);

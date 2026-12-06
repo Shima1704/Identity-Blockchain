@@ -53,9 +53,10 @@ function setup(existing: Record<string, any> | null, passwordOk = false) {
   const notifications = { create: (v: any) => v, save: jest.fn(async (v: any) => v) };
   const audit = { log: jest.fn(async () => undefined) };
   Object.assign(users, { findById: jest.fn(async () => existing) });
+  const consents = { grant: jest.fn(async () => ({})) };
   const service = new AuthService(users as any, jwt as any, config as any, mail as any, kyc as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any),
-    changes as any, notifications as any, audit as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any));
-  return { service, users, jwt, mail, kyc, contact, changes, notifications, audit };
+    changes as any, notifications as any, audit as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any), consents as any);
+  return { service, users, jwt, mail, kyc, contact, changes, notifications, audit, consents };
 }
 
 describe('AuthService.updateAccount (email/phone changes confirmed by email)', () => {
@@ -186,10 +187,11 @@ describe('AuthService.register', () => {
     expect(jwt.sign).not.toHaveBeenCalled();
   });
 
-  it('creates the account and returns a token', async () => {
-    const { service, users } = setup(null);
+  it('creates the account, records the privacy-policy consent and returns a token', async () => {
+    const { service, users, consents } = setup(null);
     const res = await service.register(dto);
     expect(users.create).toHaveBeenCalled();
+    expect(consents.grant).toHaveBeenCalledWith(expect.anything(), 'terms');
     expect(res.access_token).toBe('jwt-token');
   });
 });
@@ -221,9 +223,14 @@ describe('AuthService.login', () => {
 });
 
 describe('Auth DTO normalisation', () => {
+  it('requires agreeing to the privacy policy to register', async () => {
+    const dto = plainToInstance(RegisterDto, { lastName: 'A', firstName: 'B', email: 'a@b.cd', password: 'Secret123' });
+    expect((await validate(dto)).map(e => e.property)).toEqual(['acceptPolicy']);
+  });
+
   it('lower-cases emails and normalises Vietnamese phone formats', async () => {
     const dto = plainToInstance(RegisterDto, {
-      lastName: '  Nguyễn ', firstName: 'Văn   An', email: ' An@Gmail.COM ', phone: '+84 912.345.678', password: 'Secret123',
+      lastName: '  Nguyễn ', firstName: 'Văn   An', email: ' An@Gmail.COM ', phone: '+84 912.345.678', password: 'Secret123', acceptPolicy: true,
     });
     expect(await validate(dto)).toHaveLength(0);
     expect(dto).toMatchObject({ lastName: 'Nguyễn', firstName: 'Văn An', email: 'an@gmail.com', phone: '0912345678' });

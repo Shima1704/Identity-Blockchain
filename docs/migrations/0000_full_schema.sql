@@ -160,6 +160,31 @@ CREATE INDEX idx_refresh_tokens_subject ON public.refresh_tokens USING btree (su
 
 CREATE INDEX idx_refresh_tokens_family ON public.refresh_tokens USING btree (family_id);
 
+CREATE TABLE public.user_consents (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    user_id uuid NOT NULL,
+    kind character varying(20) NOT NULL,
+    policy_version character varying(20) NOT NULL,
+    granted_at timestamp with time zone DEFAULT now() NOT NULL,
+    withdrawn_at timestamp with time zone,
+    CONSTRAINT pk_user_consents PRIMARY KEY (id)
+);
+
+CREATE INDEX idx_user_consents_user_kind ON public.user_consents USING btree (user_id, kind);
+
+CREATE TABLE public.face_attempts (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    outcome character varying(10) NOT NULL,
+    reason character varying(300),
+    match_score real,
+    liveness_score real,
+    CONSTRAINT pk_face_attempts PRIMARY KEY (id)
+);
+
+CREATE INDEX idx_face_attempts_user_time ON public.face_attempts USING btree (user_id, created_at);
+
 CREATE TABLE public.staff_accounts (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     username character varying(50) NOT NULL,
@@ -281,3 +306,9 @@ ALTER TABLE ONLY public.identities
 
 ALTER TABLE ONLY public.contact_changes
     ADD CONSTRAINT fk_contact_changes_user FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.user_consents
+    ADD CONSTRAINT fk_user_consents_user FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.face_attempts
+    ADD CONSTRAINT fk_face_attempts_user FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;

@@ -1,9 +1,10 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, ServiceUnavailableException } from '@nestjs/common';
 import { of, throwError } from 'rxjs';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { KycService, nextCardPhotoChange } from './kyc.service';
+import { FACE_LOCK_MS, FACE_MAX_FAILURES, KycService, nextCardPhotoChange } from './kyc.service';
+import { CryptoUtil } from '../../common/crypto.util';
 import { LIVENESS_ACTIONS } from './kyc.types';
 
 const USER = 'user-1';
@@ -29,8 +30,19 @@ function setup(record: Record<string, any> | null, aiResponse?: any, takenByOthe
   };
   const config = { get: jest.fn(() => undefined) };
   const integrity = { recordVersion: jest.fn(async () => undefined), check: jest.fn(async () => ({ status: 'not_anchored' })) };
-  const service = new KycService(identityRepo as any, http as any, config as any, {} as any, integrity as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any));
-  return { service, http, current: () => stored, integrity };
+  // Nhật ký lần thử khuôn mặt trong bộ nhớ (mới nhất trước khi sắp xếp DESC).
+  const attemptRows: any[] = [];
+  const attempts = {
+    create: jest.fn((e: any) => ({ ...e })),
+    save:   jest.fn(async (e: any) => { attemptRows.push({ createdAt: new Date(Date.now()), ...e }); return e; }),
+    find:   jest.fn(async ({ take }: any) => [...attemptRows]
+      .filter(a => a.outcome !== 'error')
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, take)),
+  };
+  const consents = { require: jest.fn(async () => undefined), withdrawBiometric: jest.fn(async () => undefined) };
+  const service = new KycService(identityRepo as any, http as any, config as any, {} as any, integrity as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any), attempts as any, consents as any);
+  return { service, http, current: () => stored, integrity, attemptRows, consents, identityRepo };
 }
 
 const cccdDone = { userId: USER, kycStep: 'cccd_done', cccdFrontFilename: REF_NAME, faceChallengeJson: null };
@@ -121,15 +133,24 @@ describe('KycService scanCCCDBack (thẻ Căn cước mẫu 2024)', () => {
     address: 'Số 56 Đường Mẫu, Phường Thử Nghiệm, Đà Nẵng', hometown: 'Phường Thử Nghiệm, Huế', expiry: '11/04/2039',
     card_format: '2024', mrz,
   };
-  const file = () => ({ path: path.join(process.cwd(), 'nonexistent-upload.jpg'), filename: 'back_1.jpg', originalname: 'b.jpg', mimetype: 'image/jpeg' }) as Express.Multer.File;
+  const file = () => ({ buffer: Buffer.from('BACKJPEG'), originalname: 'b.jpg', mimetype: 'image/jpeg' }) as Express.Multer.File;
+  const cccdPath = (f: string) => path.join(process.cwd(), 'src', 'uploads', 'cccd', f);
   const ok = (data: any) => ({ success: true, data, error: null, warning: null });
 
   it('fills the blank fields from the back side, which then count as OCR-read (locked)', async () => {
     const { service, current } = setup({ ...cccdDone, cccdDataJson: front }, ok(back));
-    jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
     const res = await service.scanCCCDBack(file(), USER);
     expect(res.filled_fields).toEqual(['address', 'hometown', 'expiry']);
-    expect(current()).toMatchObject({ cccdBackFilename: 'back_1.jpg', cccdDataJson: { hometown: back.hometown, expiry: '11/04/2039' } });
+    expect(current()).toMatchObject({ cccdDataJson: { hometown: back.hometown, expiry: '11/04/2039' } });
+    const stored = current()!.cccdBackFilename;
+    try {
+      // Ảnh mặt sau chỉ được lưu dạng mã hoá; đọc lại qua máy chủ thì ra đúng ảnh gốc.
+      expect(stored).toMatch(/^[0-9a-f-]{36}\.enc$/);
+      expect(fs.readFileSync(cccdPath(stored)).includes(Buffer.from('BACKJPEG'))).toBe(false);
+      expect((await service.readCccdImage(stored))!.toString()).toBe('BACKJPEG');
+    } finally {
+      fs.unlinkSync(cccdPath(stored));
+    }
 
     await expect(service.confirmCCCD(USER, { ...front, hometown: 'Hà Nội', address: back.address, expiry: '11/04/2039' } as any))
       .rejects.toThrow('Không thể sửa');
@@ -137,15 +158,14 @@ describe('KycService scanCCCDBack (thẻ Căn cước mẫu 2024)', () => {
 
   it('never overwrites what the front side already read', async () => {
     const { service, current } = setup({ ...cccdDone, cccdDataJson: { ...front, hometown: 'Huế' } }, ok(back));
-    jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
     await service.scanCCCDBack(file(), USER);
     expect(current()!.cccdDataJson.hometown).toBe('Huế');
+    fs.unlinkSync(cccdPath(current()!.cccdBackFilename));
   });
 
   it('rejects the back of a different card', async () => {
     for (const other of [{ ...mrz, cccd_number: '999085760370' }, { ...mrz, cccd_number: '', dob: '12/04/1985' }]) {
       const { service, current } = setup({ ...cccdDone, cccdDataJson: front }, ok({ ...back, mrz: other }));
-      jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
       await expect(service.scanCCCDBack(file(), USER)).rejects.toThrow('không khớp');
       expect(current()!.cccdDataJson).toBe(front);
     }
@@ -154,7 +174,6 @@ describe('KycService scanCCCDBack (thẻ Căn cước mẫu 2024)', () => {
   it('asks for a retake when the MRZ cannot be read to cross-check', async () => {
     const { service } = setup({ ...cccdDone, cccdDataJson: front },
       ok({ ...back, mrz: { cccd_number: '', number_checked: false, dob: '', gender: '', expiry: '', valid: false } }));
-    jest.spyOn(require('fs'), 'createReadStream').mockReturnValueOnce('stream' as any);
     await expect(service.scanCCCDBack(file(), USER)).rejects.toThrow('chụp lại');
   });
 
@@ -365,5 +384,119 @@ describe('KycService completeKYC', () => {
     expect(current()!.cccdHash).not.toBe(plain);
     expect(current()!.cccdHash).toHaveLength(64);
     expect(integrity.recordVersion).toHaveBeenCalledWith(expect.anything(), 'kyc_completed', `user:${USER}`, null);
+  });
+});
+
+describe('KycService face attempt limit (enforced on the server)', () => {
+  const fail = { ...aiOk, success: false, is_match: false, error: 'Khuôn mặt không khớp với ảnh CCCD.' };
+
+  async function failOnce(ctx: ReturnType<typeof setup>) {
+    const c = await ctx.service.createFaceChallenge(USER);
+    return ctx.service.verifyFace(image(), [image(), image()], c.nonce, c.actions.join(','), USER).catch(e => e);
+  }
+
+  it('logs every attempt and tells how many tries are left', async () => {
+    const ctx = setup(cccdDone, fail);
+    const first = await ctx.service.createFaceChallenge(USER);
+    expect(first).toMatchObject({ attempts_left: FACE_MAX_FAILURES, max_attempts: FACE_MAX_FAILURES });
+    const err = await ctx.service.verifyFace(image(), [image(), image()], first.nonce, first.actions.join(','), USER).catch(e => e);
+    expect(err.message).toContain('còn 2 lần thử');
+    expect(ctx.attemptRows).toEqual([expect.objectContaining({ outcome: 'failed', reason: fail.error, matchScore: aiOk.match_score })]);
+  });
+
+  it('locks face verification for 30 minutes after 3 failures in a row, even if the page is reloaded', async () => {
+    const ctx = setup(cccdDone, fail);
+    await failOnce(ctx);
+    await failOnce(ctx);
+    const third = await failOnce(ctx);
+    expect(third.message).toContain('tạm khoá');
+    // Trang tải lại hay gọi thẳng API: không lấy được thử thách mới, cũng không gửi được ảnh.
+    const blocked = await ctx.service.createFaceChallenge(USER).catch(e => e);
+    expect(blocked).toBeInstanceOf(HttpException);
+    expect(blocked.getStatus()).toBe(429);
+    expect(ctx.http.post).toHaveBeenCalledTimes(3);
+
+    // Hết 30 phút thì được thử lại.
+    const later = Date.now() + FACE_LOCK_MS + 1000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    await expect(ctx.service.createFaceChallenge(USER)).resolves.toMatchObject({ attempts_left: FACE_MAX_FAILURES });
+    jest.restoreAllMocks();
+  });
+
+  it('does not count an AI outage against the user', async () => {
+    const ctx = setup(cccdDone, new Error('ECONNREFUSED'));
+    for (let i = 0; i < FACE_MAX_FAILURES; i++) await failOnce(ctx);
+    await expect(ctx.service.createFaceChallenge(USER)).resolves.toMatchObject({ attempts_left: FACE_MAX_FAILURES });
+    expect(ctx.attemptRows.every(a => a.outcome === 'error')).toBe(true);
+  });
+
+  it('needs the face-data consent before issuing a challenge', async () => {
+    const ctx = setup(cccdDone);
+    ctx.consents.require.mockRejectedValueOnce(new ForbiddenException('Bạn cần đồng ý'));
+    await expect(ctx.service.createFaceChallenge(USER)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('KycService CCCD images (encrypted, limited retention)', () => {
+  const cccdPath = (f: string) => path.join(process.cwd(), 'src', 'uploads', 'cccd', f);
+  const scanOk = {
+    success: true, warning: null, error: null,
+    data: { cccd_number: '999090000001', full_name: 'MẪU THỬ', dob: '01/02/1990', gender: 'Nữ', hometown: 'Huế', address: 'Đà Nẵng', expiry: '01/02/2040', ocr_confidence: 0.9 },
+  };
+  const front = () => ({ buffer: Buffer.from('FRONTJPEG'), originalname: 'f.jpg', mimetype: 'image/jpeg' }) as Express.Multer.File;
+
+  it('stores the front image encrypted, never in clear', async () => {
+    const ctx = setup(null, scanOk);
+    await ctx.service.scanCCCD(front(), USER);
+    const name = ctx.current()!.cccdFrontFilename;
+    try {
+      expect(name).toMatch(/\.enc$/);
+      expect(fs.readFileSync(cccdPath(name)).includes(Buffer.from('FRONTJPEG'))).toBe(false);
+      expect((await ctx.service.readCccdImage(name))!.toString()).toBe('FRONTJPEG');
+    } finally {
+      fs.unlinkSync(cccdPath(name));
+    }
+  });
+
+  it('refuses the upload without the CCCD-image consent', async () => {
+    const ctx = setup(null, scanOk);
+    ctx.consents.require.mockRejectedValueOnce(new ForbiddenException('Bạn cần đồng ý'));
+    await expect(ctx.service.scanCCCD(front(), USER)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(ctx.http.post).not.toHaveBeenCalled();
+  });
+
+  it('deletes the images of completed profiles after the retention period, not those waiting for review', async () => {
+    const name = `${'a'.repeat(8)}-0000-0000-0000-${process.pid.toString().padStart(12, '0')}.enc`;
+    fs.writeFileSync(cccdPath(name), CryptoUtil.encryptBuffer(Buffer.from('x'), 'k'));
+    const ctx = setup(null);
+    const old = { id: 'id-9', cccdFrontFilename: name, cccdBackFilename: null };
+    ctx.identityRepo.find.mockResolvedValueOnce([old] as any);
+    expect(await ctx.service.purgeExpiredCccdImages()).toBe(1);
+    expect(fs.existsSync(cccdPath(name))).toBe(false);
+    expect(ctx.identityRepo.update).toHaveBeenCalledWith('id-9', { cccdFrontFilename: null, cccdBackFilename: null });
+    // Điều kiện lọc: đã hoàn tất, quá hạn, không chờ duyệt.
+    const where = (ctx.identityRepo.find.mock.calls[0] as any)[0].where[0];
+    expect(where.kycStep).toBe('completed');
+    expect(String(where.reviewStatus.value)).toBe('pending');
+  });
+
+  it('withdrawing the consent deletes the images and resets an unfinished KYC', async () => {
+    const name = `${'b'.repeat(8)}-0000-0000-0000-${process.pid.toString().padStart(12, '0')}.enc`;
+    fs.writeFileSync(cccdPath(name), 'enc');
+    const ctx = setup({ id: 'id-2', userId: USER, kycStep: 'face_done', cccdFrontFilename: name, cccdDataJson: { cccd_number: '999' } });
+    await ctx.service.withdrawBiometricConsent(USER);
+    expect(ctx.consents.withdrawBiometric).toHaveBeenCalledWith(USER);
+    expect(fs.existsSync(cccdPath(name))).toBe(false);
+    expect(ctx.current()).toMatchObject({ kycStep: 'not_started', cccdFrontFilename: null, cccdDataJson: null });
+  });
+});
+
+describe('CryptoUtil file encryption', () => {
+  it('round-trips and detects tampering', () => {
+    const enc = CryptoUtil.encryptBuffer(Buffer.from('ẢNH CCCD'), 'secret-key');
+    expect(CryptoUtil.decryptBuffer(enc, 'secret-key').toString()).toBe('ẢNH CCCD');
+    enc[enc.length - 1] ^= 1;
+    expect(() => CryptoUtil.decryptBuffer(enc, 'secret-key')).toThrow();
+    expect(() => CryptoUtil.decryptBuffer(CryptoUtil.encryptBuffer(Buffer.from('x'), 'a'), 'b')).toThrow();
   });
 });

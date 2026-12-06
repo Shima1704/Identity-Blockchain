@@ -68,6 +68,8 @@ export interface RegisterPayload {
   phone?: string;
   email?: string;
   password: string;
+  /** Đã đồng ý Chính sách quyền riêng tư (máy chủ lưu thời điểm và phiên bản). */
+  acceptPolicy: boolean;
 }
 
 export interface LoginPayload {
@@ -152,7 +154,13 @@ export interface FaceChallenge {
   nonce: string;
   actions: ("smile" | "turn_left" | "turn_right")[];
   expires_at: string;
+  /** Số lần thất bại còn được phép trước khi máy chủ tạm khoá xác minh khuôn mặt. */
+  attempts_left?: number;
+  max_attempts?: number;
 }
+
+export type ConsentKind = "terms" | "cccd_image" | "face";
+export type ConsentStatus = Record<ConsentKind, { granted: boolean; granted_at: string | null }>;
 
 export interface KycCompleteResult {
   success: boolean;
@@ -197,6 +205,14 @@ export interface MatchLevel { percent: number; decision: "MATCH" | "REVIEW" | "R
 export interface CardPhotoMatch { cccd: MatchLevel | null; face: MatchLevel | null }
 
 export const kycApi = {
+  consents: () => api.get<ConsentStatus>("/api/kyc/consents"),
+
+  grantConsent: (kind: "cccd_image" | "face") =>
+    api.post<{ kind: string; policy_version: string; granted_at: string }>("/api/kyc/consents", { kind }),
+
+  /** Rút lại đồng ý xử lý ảnh CCCD và khuôn mặt: máy chủ xoá mọi ảnh đã lưu. */
+  withdrawConsent: () => api.post<{ message: string }>("/api/kyc/consents/withdraw"),
+
   scanCCCD: (frontFile: File) => {
     const form = new FormData();
     form.append("file", frontFile);

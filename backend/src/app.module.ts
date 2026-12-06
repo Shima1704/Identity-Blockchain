@@ -11,6 +11,8 @@ import { StaffAccount } from './database/entities/staff-account.entity';
 import { AuditLog } from './database/entities/audit-log.entity';
 import { StaffNotification } from './database/entities/staff-notification.entity';
 import { IdentityVersion } from './database/entities/identity-version.entity';
+import { FaceAttempt } from './database/entities/face-attempt.entity';
+import { UserConsent } from './database/entities/user-consent.entity';
 import { AuditAnchor } from './database/entities/audit-anchor.entity';
 import { RefreshToken } from './database/entities/refresh-token.entity';
 import { ContactChange } from './database/entities/contact-change.entity';
@@ -43,7 +45,7 @@ import { HealthController } from './health.controller';
               database: config.get<string>('database.database'),
             }),
         ssl:         config.get<boolean>('database.ssl') ? { rejectUnauthorized: true } : false,
-        entities:    [User, Identity, StaffAccount, AuditLog, StaffNotification, IdentityVersion, AuditAnchor, RefreshToken, ContactChange, BlockedIdentity],
+        entities:    [User, Identity, StaffAccount, AuditLog, StaffNotification, IdentityVersion, AuditAnchor, RefreshToken, ContactChange, BlockedIdentity, FaceAttempt, UserConsent],
         synchronize: config.get<boolean>('database.synchronize'),
         logging:     false,
       }),

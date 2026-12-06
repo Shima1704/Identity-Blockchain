@@ -4,37 +4,24 @@ import {
   Param, Res, BadRequestException, ForbiddenException, NotFoundException,
 } from '@nestjs/common';
 import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage, memoryStorage } from 'multer';
-import { extname, join } from 'path';
-import { v4 as uuidv4 } from 'uuid';
+import { memoryStorage } from 'multer';
+import { extname } from 'path';
 import {
   ApiTags, ApiOperation, ApiBearerAuth,
   ApiConsumes, ApiBody, ApiResponse,
 } from '@nestjs/swagger';
 import { Response } from 'express';
-import * as fs from 'fs';
 
 import { KycService } from './kyc.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../../database/entities/user.entity';
 import { CCCDData } from './kyc.types';
-import { ConfirmCCCDDto, VerifyFaceDto } from './kyc.dto';
-import { ensureUploadsDir, uploadsDir } from '../../common/uploads';
+import { ConfirmCCCDDto, GrantConsentDto, VerifyFaceDto } from './kyc.dto';
+import { ConsentService } from './consent.service';
 
-const multerStorage = diskStorage({
-  // Thư mục tải lên không ghi được (ví dụ volume gắn với quyền root) phải làm hỏng request, không làm sập tiến trình.
-  destination: (_req, _file, cb) => {
-    try {
-      cb(null, ensureUploadsDir('cccd'));
-    } catch (err) {
-      cb(err as Error, '');
-    }
-  },
-  filename: (_req, file, cb) => {
-    cb(null, `${uuidv4()}${extname(file.originalname)}`);
-  },
-});
+/** Ảnh CCCD chỉ nằm trong bộ nhớ cho đến khi được mã hoá (KycService.storeCccdImage); không ghi bản rõ xuống đĩa. */
+const cccdStorage = memoryStorage();
 
 const imageFilter = (_req, file, cb) => {
   if (['image/jpeg', 'image/png'].includes(file.mimetype)) cb(null, true);
@@ -57,7 +44,28 @@ const fileFilter = (_req, file, cb) => {
 @UseGuards(JwtAuthGuard)
 @Controller('kyc')
 export class KycController {
-  constructor(private kycService: KycService) {}
+  constructor(private kycService: KycService, private consents: ConsentService) {}
+
+  @Get('consents')
+  @ApiOperation({ summary: 'Các đồng ý còn hiệu lực của người dùng (theo phiên bản chính sách hiện hành)' })
+  async consentStatus(@CurrentUser() user: User) {
+    return this.consents.status(user.id);
+  }
+
+  @Post('consents')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Ghi nhận đồng ý xử lý ảnh CCCD (cccd_image) hoặc dữ liệu khuôn mặt (face)' })
+  async grantConsent(@Body() dto: GrantConsentDto, @CurrentUser() user: User) {
+    const c = await this.consents.grant(user.id, dto.kind);
+    return { kind: c.kind, policy_version: c.policyVersion, granted_at: c.grantedAt };
+  }
+
+  @Post('consents/withdraw')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Rút lại đồng ý xử lý ảnh CCCD và khuôn mặt; xoá mọi ảnh đã lưu' })
+  async withdrawConsent(@CurrentUser() user: User) {
+    return this.kycService.withdrawBiometricConsent(user.id);
+  }
 
   @Post('cccd/scan')
   @ApiOperation({ summary: 'Quét CCCD bằng EasyOCR — Bước 1' })
@@ -65,7 +73,7 @@ export class KycController {
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
   @ApiResponse({ status: 200, description: 'Trích xuất thông tin CCCD thành công' })
   @UseInterceptors(FileInterceptor('file', {
-    storage: multerStorage,
+    storage: cccdStorage,
     fileFilter,
     limits: { fileSize: 10 * 1024 * 1024 },
   }))
@@ -82,7 +90,7 @@ export class KycController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
   @UseInterceptors(FileInterceptor('file', {
-    storage: multerStorage,
+    storage: cccdStorage,
     fileFilter,
     limits: { fileSize: 10 * 1024 * 1024 },
   }))
@@ -208,15 +216,15 @@ export class KycController {
       throw new ForbiddenException('User does not have permission to access this image');
     }
 
-    // 3. Tạo đường dẫn file và kiểm tra file có tồn tại
-    const filepath = uploadsDir('cccd', filename);
-    if (!fs.existsSync(filepath)) {
+    // 3. Đọc và giải mã ảnh (ảnh có thể đã bị xoá theo thời hạn lưu)
+    const image = await this.kycService.readCccdImage(filename);
+    if (!image) {
       throw new NotFoundException('Image file not found');
     }
 
-    // 4. Trả file với các header phù hợp
+    // 4. Trả ảnh, không cho lưu đệm
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    return res.sendFile(filepath);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(image);
   }
 }

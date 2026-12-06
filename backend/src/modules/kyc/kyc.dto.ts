@@ -1,5 +1,6 @@
 import { IsIn, IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ConsentKind } from '../../database/entities/user-consent.entity';
 
 /**
  * Quét CCCD dùng multipart/form-data — DTO mô tả các trường của form.
@@ -67,4 +68,11 @@ export class CompleteKYCDto {
   @IsOptional()
   @IsString()
   walletAddress?: string;
+}
+
+/** Người dùng đồng ý cho xử lý ảnh CCCD hoặc dữ liệu khuôn mặt (đồng ý "terms" ghi lúc đăng ký). */
+export class GrantConsentDto {
+  @ApiProperty({ enum: [ConsentKind.CCCD_IMAGE, ConsentKind.FACE] })
+  @IsIn([ConsentKind.CCCD_IMAGE, ConsentKind.FACE], { message: 'Loại đồng ý không hợp lệ' })
+  kind: ConsentKind.CCCD_IMAGE | ConsentKind.FACE;
 }

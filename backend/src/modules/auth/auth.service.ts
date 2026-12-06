@@ -9,6 +9,8 @@ import { UsersService } from '../users/users.service';
 import { MailService } from '../../common/mail.service';
 import { RegisterDto, UpdateAccountDto } from './auth.dto';
 import { KycService } from '../kyc/kyc.service';
+import { ConsentService } from '../kyc/consent.service';
+import { ConsentKind } from '../../database/entities/user-consent.entity';
 import { User } from '../../database/entities/user.entity';
 import { SessionService } from '../../common/session/session.service';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -58,6 +60,7 @@ export class AuthService {
     @InjectRepository(StaffNotification) private notifications: Repository<StaffNotification>,
     private audit: AuditService,
     private blocklist: BlocklistService,
+    private consents: ConsentService,
   ) {}
 
   /** Gửi email link đặt lại dùng một lần. Chỉ lưu SHA-256 của token. */
@@ -120,6 +123,8 @@ export class AuthService {
       email:     dto.email,
       password:  dto.password,
     });
+    // Lưu thời điểm và phiên bản Chính sách quyền riêng tư người dùng đã đồng ý.
+    await this.consents.grant(user.id, ConsentKind.TERMS);
 
     return {
       message: 'Đăng ký thành công. Vui lòng tiếp tục xác thực CCCD và khuôn mặt.',

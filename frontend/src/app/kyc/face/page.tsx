@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
+import { ConsentGate } from "@/components/kyc/ConsentGate";
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { kycApi, type FaceChallenge } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
@@ -439,9 +440,11 @@ export default function FaceScanPage() {
                     );
                   })}
                 </div>
-                <button onClick={handleStart} className="h-14 w-full rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all flex items-center justify-center gap-2">
-                  <Camera size={18} /> Bắt đầu quét khuôn mặt
-                </button>
+                <ConsentGate kind="face">
+                  <button onClick={handleStart} className="h-14 w-full rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all flex items-center justify-center gap-2">
+                    <Camera size={18} /> Bắt đầu quét khuôn mặt
+                  </button>
+                </ConsentGate>
               </motion.div>
             )}
 

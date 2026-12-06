@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { TestDeployBanner } from "@/components/shared/TestDeployBanner";
+import { ConsentGate } from "@/components/kyc/ConsentGate";
 import { kycApi, CCCDData as APICCCDData } from "@/services/api";
 import { motion, AnimatePresence } from "motion/react";
 import Webcam from "react-webcam";
@@ -600,6 +602,9 @@ export default function CCCDPage() {
             <p className="text-amber-300/80 text-xs">Hoàn tất các bước trong vòng 2 giờ sau khi tạo tài khoản; tài khoản bỏ dở quá 2 giờ sẽ tự động bị xoá.</p>
           </div>
 
+          <TestDeployBanner />
+
+          <ConsentGate kind="cccd_image">
           <AnimatePresence mode="wait">
 
             {/* ── Màn hình tải lên ── */}
@@ -734,6 +739,7 @@ export default function CCCDPage() {
             )}
 
           </AnimatePresence>
+          </ConsentGate>
         </motion.div>
       </div>
 

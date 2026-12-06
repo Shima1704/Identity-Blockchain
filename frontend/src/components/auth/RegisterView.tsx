@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TestDeployBanner } from "@/components/shared/TestDeployBanner";
 import { motion } from "motion/react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
@@ -79,6 +80,7 @@ export default function RegisterView() {
         email: form.email.trim().toLowerCase(),
         phone: form.phone.trim() ? normalizePhone(form.phone) : undefined,
         password: form.password,
+        acceptPolicy: form.consent,
       });
       if (data.access_token) setAuth(data.access_token, data.user as AuthUser);
       window.location.href = "/kyc/cccd";
@@ -112,6 +114,8 @@ export default function RegisterView() {
               Hãy chuẩn bị sẵn CCCD: bạn cần hoàn tất định danh trong vòng 2 giờ sau khi tạo tài khoản, nếu không tài khoản sẽ tự động bị xoá.
             </p>
           </div>
+
+          <TestDeployBanner />
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div className="grid grid-cols-2 gap-4">
@@ -163,9 +167,9 @@ export default function RegisterView() {
               <input type="checkbox" checked={form.consent} onChange={e => { set("consent", e.target.checked); touch("consent")(); }}
                 className="mt-0.5 h-4 w-4 shrink-0 accent-white" />
               <span className="text-xs leading-relaxed text-white/60">
-                Tôi đồng ý để VNChain xử lý ảnh CCCD và hình ảnh khuôn mặt nhằm xác thực danh tính, theo{" "}
+                Tôi đã đọc và đồng ý với{" "}
                 <a href="/privacy" target="_blank" className="text-white underline">Chính sách quyền riêng tư</a>.
-                Ảnh khuôn mặt không được lưu sau khi xác minh.
+                Việc xử lý ảnh CCCD và dữ liệu khuôn mặt sẽ được hỏi đồng ý riêng ngay trước bước tương ứng.
               </span>
             </label>
             {fieldError("consent")}

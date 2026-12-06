@@ -64,6 +64,7 @@ psql -U identity_user -d identity_db -f docs/migrations/2026-11-25_integrity.sql
 psql -U identity_user -d identity_db -f docs/migrations/2026-12-02_refresh_tokens.sql
 psql -U identity_user -d identity_db -f docs/migrations/2026-12-02_contact_changes.sql
 psql -U identity_user -d identity_db -f docs/migrations/2026-12-04_blocked_identities.sql
+psql -U identity_user -d identity_db -f docs/migrations/2026-12-06_consents_face_attempts.sql
 ```
 
 Database **mới hoàn toàn** thì chỉ chạy `docs/migrations/0000_full_schema.sql`, không chạy các file có ngày.

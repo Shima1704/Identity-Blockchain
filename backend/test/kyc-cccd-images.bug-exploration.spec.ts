@@ -134,13 +134,13 @@ describe('KYC: CCCD Modal Image Display - Bug Condition Exploration', () => {
 
       // KIỂM TRA BẢN SỬA: scanCCCD giờ lưu tên file đã tải lên
       expect(scanCCCDCode).toContain('cccdFrontFilename');
-      expect(scanCCCDCode).toContain('frontFile.filename');
+      expect(scanCCCDCode).toContain('storeCccdImage');   // ảnh được mã hoá trước khi ghi
 
       console.log(
         '✓ FIX VERIFIED: scanCCCD() persists uploaded image filenames'
       );
       console.log(
-        '  Current behavior: Multer saves file to /uploads/cccd with UUID name, filename is stored in database'
+        '  Current behavior: the image is encrypted to /uploads/cccd/<uuid>.enc and the filename is stored in database'
       );
       console.log(
         '  Impact: Can now retrieve the saved filename to generate URLs'

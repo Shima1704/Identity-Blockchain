@@ -11,6 +11,7 @@ import VNChainIcon from "@/components/shared/VNChainIcon";
 import { authApi, clearUserSession, kycApi, type AuthUser, type KycProfile, type KycStep } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 import EditAccountModal from "@/components/dashboard/EditAccountModal";
+import { PrivacyCard } from "@/components/dashboard/PrivacyCard";
 import VNChainIdCard from "@/components/dashboard/VNChainIdCard";
 
 /* ── Hàm phụ trợ ─────────────────────────────────────────────────────────── */
@@ -425,6 +426,7 @@ export default function DashboardPage() {
                 ))}
               </dl>
             </Card>
+            <PrivacyCard verified onWithdrawn={message => { setAvatar(null); setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
           </>
         ) : (
           <>
@@ -443,6 +445,7 @@ export default function DashboardPage() {
                 ))}
               </dl>
             </Card>
+            <PrivacyCard verified={false} onWithdrawn={message => { setAvatar(null); setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
           </>
         )}
       </main>

@@ -1,4 +1,4 @@
-import { IsString, IsEmail, IsOptional, MinLength, MaxLength, Matches, IsNotEmpty } from 'class-validator';
+import { Equals, IsString, IsEmail, IsOptional, MinLength, MaxLength, Matches, IsNotEmpty } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
@@ -39,6 +39,10 @@ export class RegisterDto {
   @MaxLength(72, { message: 'Mật khẩu tối đa 72 ký tự' })
   @Matches(PASSWORD_RULE, { message: PASSWORD_RULE_MESSAGE })
   password: string;
+
+  @ApiProperty({ description: 'Đã đọc và đồng ý Chính sách quyền riêng tư (thời điểm và phiên bản được lưu)', example: true })
+  @Equals(true, { message: 'Bạn cần đồng ý với Chính sách quyền riêng tư để đăng ký' })
+  acceptPolicy: boolean;
 }
 
 export class ForgotPasswordDto {

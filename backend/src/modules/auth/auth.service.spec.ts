@@ -18,7 +18,7 @@ function setup(user: Record<string, any> | null) {
   };
   const mail = { sendPasswordReset: jest.fn(async (_to: string, _name: string, _link: string, _min: number) => undefined) };
   const config = { get: jest.fn(() => 'http://localhost:5173') };
-  const service = new AuthService(users as any, {} as any, config as any, mail as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any), {} as any, {} as any, {} as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any));
+  const service = new AuthService(users as any, {} as any, config as any, mail as any, {} as any, ({ open: jest.fn(), rotate: jest.fn(), close: jest.fn(), revokeAll: jest.fn(async () => undefined), deleteAll: jest.fn(async () => undefined) } as any), {} as any, {} as any, {} as any, ({ assertAllowed: jest.fn(async () => undefined), block: jest.fn(async () => ({})) } as any), { grant: jest.fn(async () => ({})) } as any);
   const sentToken = () => /token=([a-f0-9]{64})/.exec(mail.sendPasswordReset.mock.calls.at(-1)![2])![1];
   return { service, users, mail, sentToken, current: () => stored };
 }

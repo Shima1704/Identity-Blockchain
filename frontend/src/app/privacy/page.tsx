@@ -3,67 +3,78 @@
 import { useState } from "react";
 import VNChainLogo from "@/components/shared/VNChainLogo";
 import Link from "next/link";
+import { PRIVACY_POLICY_DATE, PRIVACY_POLICY_VERSION } from "@/constants/policy";
+
+const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
 
 const sections = [
   {
-    title: "1. Thu thập thông tin cá nhân",
-    content: `VNChain thu thập các thông tin cá nhân cần thiết để thực hiện định danh số, bao gồm:
+    title: "1. Dữ liệu được thu thập",
+    content: `VNChain chỉ thu thập dữ liệu cần cho việc định danh:
 
-• Thông tin từ Căn cước công dân (CCCD): họ tên, ngày sinh, giới tính, số CCCD, quê quán, địa chỉ thường trú, ngày hết hạn và ảnh chân dung.
-• Dữ liệu sinh trắc học: ảnh khuôn mặt được thu thập khi kiểm tra người thật và so khớp khuôn mặt. Dữ liệu này chỉ được sử dụng để so khớp với ảnh trên CCCD và bị xóa ngay sau khi hoàn tất xác minh.
-• Thông tin tài khoản: số điện thoại, địa chỉ email (nếu có), mật khẩu đã được mã hóa.
-• Dữ liệu giao dịch Blockchain: mã DID, transaction hash, thời gian và loại sự kiện được ghi lên chuỗi khối.
-• Thông tin thiết bị: địa chỉ IP, loại thiết bị, hệ điều hành — phục vụ mục đích bảo mật và phát hiện gian lận.
+• Thông tin tài khoản: họ tên đăng ký, email, số điện thoại (không bắt buộc), mật khẩu (chỉ lưu mã băm bcrypt, không lưu mật khẩu).
+• Ảnh hai mặt Căn cước công dân (CCCD) do bạn chụp hoặc tải lên.
+• Thông tin đọc từ CCCD: số CCCD, họ tên, ngày sinh, giới tính, quê quán, nơi thường trú, ngày hết hạn.
+• Dữ liệu khuôn mặt (sinh trắc học): một ảnh chân dung nhìn thẳng và mỗi hành động kiểm tra người thật (quay trái, quay phải, cười) một khung hình.
+• Nhật ký các lần thử quét khuôn mặt: thời điểm, kết quả, lý do thất bại, điểm so khớp.
+• Ảnh thẻ (không bắt buộc) bạn tải lên sau khi định danh.
+• Thời điểm và phiên bản chính sách mỗi lần bạn đồng ý.
+• Thông tin phiên đăng nhập: địa chỉ IP và trình duyệt, dùng để bảo vệ tài khoản.
 
-Chúng tôi chỉ thu thập thông tin tối thiểu cần thiết cho mục đích định danh số và không thu thập thông tin vượt quá phạm vi đã công bố.`,
+Trước khi tải ảnh CCCD và trước khi bật camera, hệ thống hỏi bạn đồng ý riêng cho từng loại dữ liệu.`,
   },
   {
-    title: "2. Bảo vệ sự riêng tư và bản quyền",
-    content: `VNChain áp dụng các biện pháp kỹ thuật và tổ chức tiên tiến để bảo vệ dữ liệu cá nhân của người dùng:
+    title: "2. Mục đích sử dụng",
+    content: `Dữ liệu chỉ được dùng để:
 
-• Mã hóa AES-256: toàn bộ dữ liệu cá nhân nhạy cảm được mã hóa trước khi lưu trữ hoặc truyền tải.
-• Giao thức TLS 1.3: tất cả kết nối mạng giữa thiết bị người dùng và máy chủ đều được bảo vệ bằng TLS 1.3.
-• Khóa riêng tư (Private Key): được lưu trữ duy nhất trong ví số (User Wallet) phía thiết bị người dùng. VNChain không bao giờ lưu trữ khóa riêng tư trên máy chủ tập trung.
-• Zero-Knowledge Proof (ZKP): cho phép người dùng chứng minh các thuộc tính danh tính (ví dụ: đủ 18 tuổi, quốc tịch Việt Nam) mà không tiết lộ dữ liệu gốc cho bên xác minh.
-• Blockchain bất biến: mọi sự kiện danh tính được ghi lên chuỗi khối dưới dạng giao dịch không thể sửa đổi hoặc xóa bởi bất kỳ thực thể đơn lẻ nào.
-• Xác thực đa yếu tố (MFA): bắt buộc khi đăng nhập, bao gồm chữ ký số từ ví và yếu tố xác thực bổ sung.`,
+• Đọc thông tin CCCD (OCR) và đối chiếu mặt trước với dải mã MRZ ở mặt sau.
+• Kiểm tra người thật trước camera và so khớp khuôn mặt với ảnh trên CCCD.
+• Cấp mã định danh phi tập trung (DID) và ghi bằng chứng xác thực lên Blockchain.
+• Cho quản lý duyệt các hồ sơ chưa tự động xác nhận được (ví dụ: có trường bạn sửa tay, hoặc khuôn mặt khớp ở mức cần kiểm tra).
+• Chống gian lận: không cho một số CCCD đăng ký hai lần, giới hạn số lần thử khuôn mặt.
+
+VNChain không bán, không chia sẻ dữ liệu cho bên thứ ba và không dùng dữ liệu cho quảng cáo.`,
   },
   {
-    title: "3. Quyền truy cập",
-    content: `Người dùng có toàn quyền kiểm soát dữ liệu cá nhân của mình theo mô hình Self-Sovereign Identity (SSI):
-
-• Quyền xem: người dùng có thể xem toàn bộ thông tin danh tính đang được lưu trữ và lịch sử giao dịch liên quan đến DID của mình bất kỳ lúc nào.
-• Quyền cấp phép: người dùng chủ động quyết định tổ chức nào được phép truy cập dữ liệu của mình và phạm vi dữ liệu được chia sẻ (từng trường thông tin cụ thể).
-• Quyền thu hồi: người dùng có thể thu hồi quyền truy cập của bất kỳ tổ chức nào bất kỳ lúc nào. Việc thu hồi có hiệu lực ngay lập tức trên Smart Contract.
-• Quyền chia sẻ có chọn lọc: thay vì cung cấp toàn bộ hồ sơ, người dùng chỉ chia sẻ đúng trường thông tin cần thiết cho từng giao dịch cụ thể.
-• Quyền yêu cầu xóa: người dùng có thể yêu cầu thu hồi DID. Dữ liệu trên Blockchain sẽ được đánh dấu là đã thu hồi (revoked) và không thể sử dụng cho các giao dịch mới.`,
+    title: "3. Nơi lưu trữ và cách bảo vệ",
+    content: `• Thông tin đọc từ CCCD được mã hoá AES-256 theo từng trường trước khi lưu vào cơ sở dữ liệu PostgreSQL.
+• Ảnh CCCD, ảnh chân dung và ảnh thẻ được mã hoá AES-256 trước khi ghi lên ổ đĩa của máy chủ backend; không có đường dẫn công khai, chỉ lấy được qua API khi đã đăng nhập.
+• Các khung hình hành động khi quét khuôn mặt chỉ nằm trong bộ nhớ trong lúc xử lý và không được lưu.
+• Trên Blockchain (mạng thử nghiệm Ethereum Sepolia) chỉ có mã DID, mã băm có khoá (HMAC-SHA256) của hồ sơ và điểm xác thực. Không có dữ liệu cá nhân dạng đọc được trên Blockchain.
+• Mọi kết nối dùng HTTPS. Khoá mã hoá nằm trong cấu hình máy chủ, không nằm trong cơ sở dữ liệu.
+• Ảnh được gửi đến dịch vụ AI của chính hệ thống để xử lý; dịch vụ này không lưu ảnh.`,
   },
   {
-    title: "4. Thay đổi và cập nhật",
-    content: `VNChain có thể cập nhật Chính sách Quyền riêng tư này theo thời gian để phản ánh các thay đổi về pháp lý, kỹ thuật hoặc hoạt động:
-
-• Thông báo thay đổi: mọi thay đổi quan trọng sẽ được thông báo đến người dùng qua email hoặc thông báo trong ứng dụng ít nhất 15 ngày trước khi có hiệu lực.
-• Lịch sử phiên bản: các phiên bản cũ của Chính sách Quyền riêng tư được lưu trữ và có thể truy cập để tham khảo.
-• Hiệu lực: chính sách cập nhật có hiệu lực kể từ ngày được công bố, trừ khi có quy định khác.
-• Tiếp tục sử dụng: việc tiếp tục sử dụng VNChain sau khi chính sách được cập nhật đồng nghĩa với việc người dùng chấp nhận các thay đổi đó.
-• Phiên bản hiện tại: Chính sách này có hiệu lực từ ngày 01/01/2025 và được cập nhật lần cuối vào ngày 01/06/2025.`,
+    title: "4. Thời gian lưu",
+    content: `• Tài khoản không hoàn tất định danh trong 2 giờ kể từ lần hoạt động cuối bị xoá tự động cùng toàn bộ dữ liệu và ảnh.
+• Ảnh CCCD được xoá 30 ngày sau khi bạn hoàn tất định danh. Hồ sơ đang chờ quản lý duyệt được giữ ảnh đến khi duyệt xong.
+• Ảnh chân dung (dùng làm ảnh thẻ tạm và ảnh đối chiếu khi đổi ảnh thẻ) và ảnh thẻ được giữ đến khi bạn rút lại đồng ý hoặc tài khoản bị xoá.
+• Thông tin định danh đã mã hoá được giữ đến khi tài khoản bị xoá.
+• Bằng chứng trên Blockchain không xoá được. Khi tài khoản bị xoá, DID được thu hồi trên Blockchain và chỉ còn mã băm, không còn dữ liệu nào để liên kết ngược về bạn.`,
   },
   {
-    title: "5. Quyền, trách nhiệm của người dùng",
-    content: `Khi sử dụng VNChain, người dùng có các quyền và trách nhiệm sau:
-
-Quyền của người dùng:
-• Được thông báo đầy đủ về mục đích thu thập và sử dụng dữ liệu cá nhân.
-• Được truy cập, chỉnh sửa thông tin cá nhân trong phạm vi cho phép.
-• Được yêu cầu xóa hoặc thu hồi danh tính số bất kỳ lúc nào.
-• Được khiếu nại khi phát hiện vi phạm quyền riêng tư.
-
-Trách nhiệm của người dùng:
-• Cung cấp thông tin chính xác, trung thực trong quá trình đăng ký và KYC.
-• Bảo mật thông tin đăng nhập, khóa riêng tư và không chia sẻ với bất kỳ ai.
-• Thông báo ngay cho VNChain khi phát hiện tài khoản bị truy cập trái phép.
-• Không sử dụng hệ thống để thực hiện các hành vi gian lận, giả mạo danh tính hoặc vi phạm pháp luật Việt Nam.
-• Chịu trách nhiệm về mọi hoạt động được thực hiện thông qua tài khoản của mình.`,
+    title: "5. Ai được xem dữ liệu của bạn",
+    content: `• Bạn: xem toàn bộ thông tin định danh, ảnh thẻ và trạng thái trên Blockchain tại trang cá nhân.
+• Quản lý được phân công theo tỉnh/thành: xem thông tin hồ sơ và ảnh thẻ của người dùng thuộc tỉnh/thành mình để duyệt hồ sơ. Quản lý không xem ảnh CCCD.
+• Quản trị viên: quản lý tài khoản, xem hồ sơ khi cần xử lý sự cố, xoá tài khoản.
+• Mọi lần quản lý hoặc quản trị viên xem hồ sơ, duyệt, khoá hay xoá tài khoản đều được ghi vào nhật ký hoạt động. Nhật ký được neo định kỳ lên Blockchain để không thể sửa hoặc xoá mà không bị phát hiện.`,
+  },
+  {
+    title: "6. Quyền của bạn: rút lại đồng ý, sửa, xoá",
+    content: `• Rút lại đồng ý: tại trang cá nhân, mục "Quyền riêng tư", bấm "Rút lại đồng ý xử lý ảnh CCCD và khuôn mặt". Hệ thống xoá ngay ảnh CCCD, ảnh chân dung và ảnh thẻ. Nếu bạn chưa hoàn tất định danh, quá trình đang làm dở bị huỷ. Nếu đã hoàn tất, định danh vẫn được giữ nhưng thẻ không còn ảnh.
+• Sửa thông tin: bạn tự sửa email, số điện thoại (xác nhận qua liên kết gửi về email) và nơi thường trú (mã băm mới được ghi lên Blockchain và trường này được đánh dấu là sửa tay để quản lý đối chiếu). Thông tin in cố định trên CCCD không sửa tay được; hãy chụp lại CCCD nếu bị đọc sai.
+• Xoá tài khoản và toàn bộ dữ liệu: gửi yêu cầu cho quản trị viên qua địa chỉ liên hệ cuối trang. Quản trị viên xoá tài khoản, mọi ảnh và dữ liệu đã mã hoá, đồng thời thu hồi DID trên Blockchain.`,
+  },
+  {
+    title: "7. Phạm vi của bản thử nghiệm",
+    content: `• Đây là bản thử nghiệm của một đồ án tốt nghiệp, chạy trên mạng Blockchain thử nghiệm Sepolia. Hệ thống không thay thế định danh điện tử quốc gia (VNeID) và không có giá trị pháp lý.
+• Chỉ dùng thẻ CCCD mẫu (số bắt đầu bằng 999, có dòng chữ "MẪU THỬ NGHIỆM"). Không tải lên CCCD hay ảnh khuôn mặt thật của bạn hoặc của người khác.`,
+  },
+  {
+    title: "8. Thay đổi chính sách",
+    content: `• Mỗi lần đồng ý, hệ thống lưu phiên bản chính sách bạn đã đồng ý.
+• Khi nội dung về ảnh CCCD hoặc dữ liệu khuôn mặt thay đổi, phiên bản mới được ban hành và bạn phải đồng ý lại trước khi tải ảnh hoặc quét khuôn mặt tiếp.
+• Phiên bản hiện tại: ${PRIVACY_POLICY_DATE} (mã ${PRIVACY_POLICY_VERSION}).`,
   },
 ];
 
@@ -105,21 +116,13 @@ export default function PrivacyPage() {
 
             <div className="text-gray-700 text-sm leading-relaxed space-y-3">
               <p>
-                Ứng dụng <strong>VNChain</strong> là hệ thống quản lý thông tin người dùng
-                dựa trên nền tảng Blockchain, được phát triển nhằm cung cấp giải pháp
-                định danh số phi tập trung, an toàn và minh bạch — tương tự mô hình
-                VNeID (ứng dụng định danh điện tử quốc gia của Việt Nam).
+                <strong>VNChain</strong> là hệ thống định danh khách hàng điện tử (eKYC) của một đồ án tốt nghiệp: đọc thông tin
+                Căn cước công dân bằng OCR, kiểm tra người thật và so khớp khuôn mặt, rồi ghi bằng chứng xác thực
+                (mã băm, không có dữ liệu cá nhân) lên Blockchain.
               </p>
               <p>
-                VNChain kết hợp công nghệ quét Căn cước công dân (CCCD) qua OCR và
-                chip NFC cùng xác nhận khuôn mặt (Face Recognition + Liveness Detection)
-                để đảm bảo danh tính người dùng là thật và hợp lệ trước khi được ghi
-                lên chuỗi khối.
-              </p>
-              <p>
-                Hệ thống áp dụng mô hình <strong>Self-Sovereign Identity (SSI)</strong>,
-                cho phép người dùng sở hữu và kiểm soát hoàn toàn dữ liệu cá nhân
-                của mình. VNChain áp dụng cho mọi công dân và tổ chức tại Việt Nam.
+                Trang này nói rõ hệ thống thu thập gì, lưu ở đâu, mã hoá ra sao, giữ bao lâu, ai được xem và bạn xoá
+                dữ liệu thế nào. Phiên bản {PRIVACY_POLICY_DATE}.
               </p>
             </div>
           </div>
@@ -184,13 +187,12 @@ export default function PrivacyPage() {
           {/* Chân trang liên hệ */}
           <div className="px-8 py-6 bg-primary/5 border-t border-primary/10">
             <p className="text-sm text-gray-600 leading-relaxed">
-              Nếu bạn có câu hỏi về Chính sách Quyền riêng tư này, vui lòng liên hệ:{" "}
-              <a
-                href="mailto:privacy@vnchain.vn"
-                className="text-primary font-medium hover:underline"
-              >
-                privacy@vnchain.vn
-              </a>
+              Câu hỏi về chính sách này hoặc yêu cầu xoá tài khoản:{" "}
+              {CONTACT_EMAIL ? (
+                <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary font-medium hover:underline">{CONTACT_EMAIL}</a>
+              ) : (
+                <span className="font-medium">liên hệ nhóm thực hiện đồ án VNChain</span>
+              )}
             </p>
           </div>
         </div>
@@ -198,15 +200,6 @@ export default function PrivacyPage() {
 
       {/* Chân trang */}
       <footer className="py-5 px-4">
-        <div className="max-w-5xl mx-auto flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-500 mb-2">
-          {["Điều khoản", "Chính sách quyền riêng tư", "Cookie", "Trợ giúp"].map(
-            (item) => (
-              <a key={item} href="#" className="hover:underline">
-                {item}
-              </a>
-            )
-          )}
-        </div>
         <p className="text-center text-xs text-gray-400">
           © {new Date().getFullYear()} VNChain – Hệ thống Định danh số Blockchain
         </p>
