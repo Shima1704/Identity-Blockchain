@@ -9,13 +9,16 @@ bộ phân tích OCR đọc.
 Cách dùng (chạy trong ai-services/):
     venv\\Scripts\\python scripts\\generate_test_cards.py --portrait path\\to\\face.jpg [--portrait other.jpg] [--count 3]
 
-Ghi ra test_cards/<số>.png và test_cards/manifest.json (giá trị mong đợi, để kiểm tra kết quả OCR).
+Ghi ra test_cards/<số>.png (mặt trước), test_cards/<số>_back.png (mặt sau có vùng MRZ đúng chuẩn chữ số
+kiểm tra, để web đối chiếu với mặt trước) và test_cards/manifest.json (giá trị mong đợi, để kiểm tra kết quả OCR).
+Tạo lại mặt sau cho các thẻ đã có trong manifest: thêm --backs (không cần --portrait).
 Chỉ dùng ảnh chân dung của người đã đồng ý tham gia kiểm thử.
 """
 
 import argparse
 import json
 import random
+import unicodedata
 import sys
 from datetime import date
 from pathlib import Path
@@ -127,9 +130,64 @@ def draw_card(person: dict, portrait: Image.Image) -> Image.Image:
     return card
 
 
+def _mrz_check(s: str) -> str:
+    """Chữ số kiểm tra ICAO 9303: trọng số 7, 3, 1; chữ cái A=10..Z=35; '<' = 0."""
+    val = lambda c: int(c) if c.isdigit() else (ord(c) - 55 if c.isalpha() else 0)
+    return str(sum(val(c) * (7, 3, 1)[i % 3] for i, c in enumerate(s)) % 10)
+
+
+def _ascii(name: str) -> str:
+    name = name.replace("Đ", "D").replace("đ", "d")
+    return "".join(c for c in unicodedata.normalize("NFD", name) if unicodedata.category(c) != "Mn").upper()
+
+
+def mrz_lines(person: dict) -> list[str]:
+    """Ba dòng MRZ dạng TD1 như mặt sau thẻ Căn cước, khớp số, ngày sinh, giới tính, ngày hết hạn của mặt trước."""
+    number = person["cccd_number"]
+    d, m, y = person["dob"].split("/")
+    e_d, e_m, e_y = person["expiry"].split("/")
+    dob, exp = f"{y[2:]}{m}{d}", f"{e_y[2:]}{e_m}{e_d}"
+    sex = "F" if person["gender"] == "Nữ" else "M"
+    doc = number[:3] + number[-6:]
+    l1 = ("IDVNM" + doc + _mrz_check(doc) + number + "<<<")[:30]
+    l2 = (dob + _mrz_check(dob) + sex + exp + _mrz_check(exp) + "VNM" + "<" * 30)[:29]
+    l2 += _mrz_check(l1[5:30] + l2[0:7] + l2[8:15] + l2[18:29])
+    parts = _ascii(person["full_name"]).split()
+    l3 = (parts[0] + "<<" + "<".join(parts[1:]) + "<" * 30)[:30]
+    return [l1, l2, l3]
+
+
+def draw_back(person: dict) -> Image.Image:
+    """Mặt sau kiểu thẻ Căn cước 2024: nơi cư trú, nơi đăng ký khai sinh, ngày cấp/hết hạn và 3 dòng MRZ."""
+    card = Image.new("RGB", (W, H), (236, 240, 238))
+    d = ImageDraw.Draw(card)
+    d.rounded_rectangle([4, 4, W - 5, H - 5], 28, outline=(150, 156, 166), width=3)
+    d.text((W - 40, 34), "MẪU THỬ NGHIỆM", font=font("bold", 22), fill=(200, 30, 45), anchor="rm")
+    d.rectangle([40, 70, 260, 300], outline=(120, 126, 136), width=2)
+    d.text((150, 185), "CHIP", font=font("regular", 22), fill=(120, 126, 136), anchor="mm")
+
+    lab, val = font("regular", 20), font("regular", 24)
+    y = 60
+    for label, value in (("Nơi cư trú / Place of residence:", person["address"]),
+                         ("Nơi đăng ký khai sinh / Place of birth:", person["hometown"]),
+                         (f"Ngày, tháng, năm cấp / Date of issue: 01/07/{date.today().year - 1}", None),
+                         (f"Ngày, tháng, năm hết hạn / Date of expiry: {person['expiry']}", None)):
+        d.text((300, y), label, font=lab, fill=(70, 76, 88)); y += 30
+        if value:
+            d.text((300, y), value, font=val, fill=(15, 18, 24)); y += 40
+        y += 8
+
+    mono_files = (Path("C:/Windows/Fonts/consola.ttf"), Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"))
+    mono = next((ImageFont.truetype(str(f), 34) for f in mono_files if f.exists()), font("regular", 34))
+    for i, line in enumerate(mrz_lines(person)):
+        d.text((40, 460 + i * 52), line, font=mono, fill=(20, 20, 20))
+    return card
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--portrait", action="append", required=True, type=Path, help="Face photo (repeatable)")
+    ap.add_argument("--portrait", action="append", default=[], type=Path, help="Face photo (repeatable)")
+    ap.add_argument("--backs", action="store_true", help="Only (re)create the back side of the cards already in manifest.json")
     ap.add_argument("--count", type=int, default=1, help="Cards per portrait")
     ap.add_argument("--out", type=Path, default=ROOT / "test_cards")
     ap.add_argument("--seed", type=int, default=None)
@@ -139,6 +197,13 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    if args.backs:
+        for name, person in manifest.items():
+            draw_back(person).save(args.out / name.replace(".png", "_back.png"))
+            print(f"{name.replace('.png', '_back.png')}  {person['full_name']}")
+        return
+    if not args.portrait:
+        ap.error("--portrait is required (or use --backs)")
 
     for p in args.portrait:
         portrait = portrait_crop(p)
@@ -146,6 +211,7 @@ def main():
             person = fake_person(rng)
             file = args.out / f"{person['cccd_number']}.png"
             draw_card(person, portrait).save(file)
+            draw_back(person).save(args.out / f"{person['cccd_number']}_back.png")
             manifest[file.name] = {**person, "portrait_source": p.name}
             print(f"{file.name}  {person['full_name']}  {person['dob']}  {person['gender']}")
 
