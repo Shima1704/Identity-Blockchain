@@ -3,4 +3,5 @@ from .names import correct_name
 from .parser import check_expiry, extract_cccd_fields, number_matches
 from .quality import Quality, assess_quality
 from .back import extract_back_fields, parse_mrz
-from .scan import scan_back_fields, scan_fields
+from .scan_back import scan_back_fields
+from .scan_front import scan_fields
