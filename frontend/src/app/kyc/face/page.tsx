@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect, useCallback } from "react";
 import { ConsentGate } from "@/components/kyc/ConsentGate";
+import { AiStatusBanner, useAiStatus } from "@/components/kyc/AiStatusBanner";
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { kycApi, type FaceChallenge } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
@@ -129,6 +130,7 @@ export default function FaceScanPage() {
   const candidatesRef = useRef<Captured[]>([]);
 
   const [stage, setStage]               = useState<Stage>("intro");
+  const aiStatus = useAiStatus();
   const [challenge, setChallenge]       = useState<FaceChallenge | null>(null);
   const [actionIdx, setActionIdx]       = useState(0);
   const [hint, setHint]                 = useState("Đưa khuôn mặt vào khung");
@@ -213,7 +215,6 @@ export default function FaceScanPage() {
       const { data } = await kycApi.verifyFace(selfieRef.current!.blob, framesRef.current, ch.nonce);
       setDecision(data.decision);
       setWarning(null);
-      try { localStorage.setItem("kyc_avatar", selfieRef.current!.dataUrl); } catch {}
       setStage("success");
     } catch (err) {
       attemptFailed(getErrorMessage(err, "Xác minh khuôn mặt thất bại"));
@@ -440,8 +441,10 @@ export default function FaceScanPage() {
                     );
                   })}
                 </div>
+                <AiStatusBanner status={aiStatus} />
                 <ConsentGate kind="face">
-                  <button onClick={handleStart} className="h-14 w-full rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all flex items-center justify-center gap-2">
+                  <button onClick={handleStart} disabled={aiStatus?.available === false}
+                    className="h-14 w-full rounded-xl bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-40">
                     <Camera size={18} /> Bắt đầu quét khuôn mặt
                   </button>
                 </ConsentGate>

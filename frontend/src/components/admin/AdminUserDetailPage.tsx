@@ -13,6 +13,7 @@ import PasswordInput from '@/components/shared/PasswordInput';
 import { OCR_FIELD_LABELS } from '@/utils/cccdFields';
 import { REVIEW_REASON_LABEL, UserDetail, adminApi, apiError, formatDateTime, fullName } from '@/services/adminApi';
 import { AccountBadge, ActionDialog, ErrorBox, KycBadge, ReviewBadge, useToast } from './ui';
+import { EtherscanLink } from '@/components/shared/EtherscanLink';
 
 type Dialog = 'approve' | 'reject' | 'disable' | 'enable' | 'unlock' | 'delete' | null;
 
@@ -210,7 +211,7 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
                   <span className="font-mono text-xs">{id.did}</span>
                   {id.chainIdsShortened && id.did && <span className="ml-2 text-xs text-gray-500">(rút gọn, chỉ quản trị viên xem được đầy đủ)</span>}
                 </Field>
-                <Field label="Mã giao dịch" wide>{id.txHash ? <span className="font-mono text-xs">{id.txHash}{id.blockNumber ? ` · block #${id.blockNumber}` : ''}</span> : 'Chưa ghi lên Blockchain'}</Field>
+                <Field label="Mã giao dịch" wide>{id.txHash ? <span className="font-mono text-xs">{id.txHash}{id.blockNumber ? ` · block #${id.blockNumber}` : ''} <EtherscanLink txHash={id.txHash} className="ml-1" /></span> : 'Chưa ghi lên Blockchain'}</Field>
               </dl>
             )}
           </Section>

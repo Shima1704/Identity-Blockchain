@@ -272,4 +272,12 @@ export const kycApi = {
   confirmCardPhoto: () => api.post<{ message: string }>("/api/kyc/card-photo/confirm"),
 
   cardPhoto: () => api.get<Blob>("/api/kyc/card-photo", { responseType: "blob" }),
+
+  /** Ảnh chân dung lúc xác thực khuôn mặt (lưu mã hoá trên máy chủ, không giữ trong trình duyệt). */
+  facePhoto: () => api.get<Blob>("/api/kyc/face-photo", { responseType: "blob" }),
+
+  aiStatus: () => api.get<AiStatus>("/api/kyc/ai-status", { timeout: 10_000 }),
 };
+
+/** ok: sẵn sàng; loading: đang khởi động; down: đang tạm tắt. */
+export interface AiStatus { available: boolean; state: "ok" | "loading" | "down" }

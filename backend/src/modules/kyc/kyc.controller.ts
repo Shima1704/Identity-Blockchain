@@ -176,6 +176,22 @@ export class KycController {
     res.send(jpeg);
   }
 
+  @Get('face-photo')
+  @ApiOperation({ summary: 'Ảnh chân dung lúc xác thực khuôn mặt của người dùng hiện tại (JPEG)' })
+  async facePhoto(@CurrentUser() user: User, @Res() res: Response) {
+    const jpeg = await this.kycService.getFacePhoto(user.id);
+    if (!jpeg) throw new NotFoundException('Chưa có ảnh khuôn mặt đã xác thực');
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(jpeg);
+  }
+
+  @Get('ai-status')
+  @ApiOperation({ summary: 'Dịch vụ AI (đọc CCCD, xác minh khuôn mặt) có đang hoạt động không' })
+  async aiStatus() {
+    return this.kycService.aiStatus();
+  }
+
   @Get('status')
   @ApiOperation({ summary: 'Lấy trạng thái KYC của user hiện tại' })
   async status(@CurrentUser() user: User) {

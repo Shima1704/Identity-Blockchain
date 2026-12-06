@@ -45,6 +45,9 @@ export const FACE_LOCK_MS = 30 * 60_000;
 const DEFAULT_CCCD_RETENTION_DAYS = 30;
 const RETENTION_CHECK_MS = 60 * 60_000;
 
+const AI_STATUS_CACHE_MS = 15_000;
+export interface AiStatus { available: boolean; state: 'ok' | 'loading' | 'down' }
+
 function formatTime(d: Date): string {
   return d.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 }
@@ -241,6 +244,28 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
 
   private get aiKey(): string {
     return this.config.get<string>('aiService.apiKey') ?? '';
+  }
+
+  private aiStatusCache: { at: number; value: AiStatus } | null = null;
+
+  /**
+   * Tình trạng dịch vụ AI (gọi /health, lưu kết quả 15 giây) để giao diện báo trước khi người dùng tải ảnh.
+   * ok: sẵn sàng; loading: đang nạp mô hình; down: không phản hồi (máy chạy AI tắt, đường hầm đổi địa chỉ...).
+   */
+  async aiStatus(now = Date.now()): Promise<AiStatus> {
+    if (this.aiStatusCache && now - this.aiStatusCache.at < AI_STATUS_CACHE_MS) return this.aiStatusCache.value;
+    let state: AiStatus['state'] = 'down';
+    try {
+      const r = await firstValueFrom(this.http.get<{ status?: string }>(`${this.aiUrl}/health`, { timeout: 5_000 }));
+      state = r.data?.status === 'ok' ? 'ok' : 'loading';
+    } catch { /* không phản hồi */ }
+    return this.rememberAiStatus(state, now);
+  }
+
+  private rememberAiStatus(state: AiStatus['state'], now = Date.now()): AiStatus {
+    const value = { available: state === 'ok', state };
+    this.aiStatusCache = { at: now, value };
+    return value;
   }
 
   private _hasher?: AnchorHasher;
@@ -771,12 +796,14 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
     const headers = { ...form.getHeaders(), ...(this.aiKey && { 'X-Internal-Key': this.aiKey }) };
     try {
       const resp = await firstValueFrom(this.http.post<T>(`${this.aiUrl}${path}`, form, { headers, timeout }));
+      this.rememberAiStatus('ok');
       return resp.data;
     } catch (err) {
       const status = err?.response?.status;
       const detail = err?.response?.data?.detail;
       if (status && status < 500 && detail) throw new BadRequestException(String(detail));
       this.logger.error(`AI service ${path} failed: ${status ?? ''} ${detail ?? err.message}`);
+      this.rememberAiStatus('down');
       throw new ServiceUnavailableException('Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.');
     }
   }
@@ -971,6 +998,12 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
     });
     this.logger.log(`Card photo confirmed user=${userId}`);
     return { message: 'Đã cập nhật ảnh thẻ' };
+  }
+
+  /** JPEG đã giải mã của ảnh chân dung lúc xác thực khuôn mặt (giữ mã hoá trên máy chủ), hoặc null. */
+  async getFacePhoto(userId: string): Promise<Buffer | null> {
+    const identity = await this.identityRepo.findOne({ where: { userId } });
+    return identity ? this.verifiedFace(identity) : null;
   }
 
   /** JPEG đã giải mã của ảnh thẻ, hoặc của ảnh chân dung lúc xác thực khuôn mặt khi chưa có ảnh thẻ; null nếu không có cả hai. */

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AdminLayout from './AdminLayout';
 import { BlockchainRow, Paginated, adminApi, apiError, formatDateTime } from '@/services/adminApi';
 import { EmptyState, ErrorBox, KycBadge, PageHeader, Pagination, SearchInput, TableSkeleton } from './ui';
+import { EtherscanLink } from '@/components/shared/EtherscanLink';
 
 const short = (v: string, n = 10) => (v.length > n * 2 + 1 ? `${v.slice(0, n + 2)}…${v.slice(-n)}` : v);
 
@@ -55,7 +56,7 @@ export default function AdminBlockchainPage() {
                         <td className="px-4 py-3 font-mono text-xs" title={r.did}>{short(r.did, 8)}</td>
                         <td className="px-4 py-3"><KycBadge status={r.kycStatus} /></td>
                         <td className="px-4 py-3 font-mono text-xs">
-                          {r.txHash ? <span title={r.txHash}>{short(r.txHash, 6)}{r.blockNumber ? <span className="ml-1 font-sans text-gray-500">· #{r.blockNumber}</span> : null}</span>
+                          {r.txHash ? <span title={r.txHash}>{short(r.txHash, 6)}{r.blockNumber ? <span className="ml-1 font-sans text-gray-500">· #{r.blockNumber}</span> : null}<EtherscanLink txHash={r.txHash} className="ml-2" /></span>
                             : <span className="font-sans text-amber-700">Chưa ghi lên chuỗi</span>}
                         </td>
                         <td className="px-4 py-3 text-gray-600">{formatDateTime(r.kycVerifiedAt)}</td>

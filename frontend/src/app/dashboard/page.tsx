@@ -232,7 +232,6 @@ const editButton = (onClick: () => void) => (
 export default function DashboardPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [data, setData] = useState<KycProfile | null>(null);
-  const [avatar, setAvatar] = useState<string | null>(null);
   const [cardPhoto, setCardPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   /** Không kết nối được máy chủ (ví dụ đang khởi động lại sau khi cập nhật): hiện màn hình thử lại, không chuyển về trang đăng nhập. */
@@ -277,7 +276,8 @@ export default function DashboardPage() {
   useEffect(() => {
     try {
       if (!localStorage.getItem("access_token")) { window.location.href = "/"; return; }
-      setAvatar(localStorage.getItem("kyc_avatar"));
+      // Bản cũ giữ ảnh khuôn mặt trong trình duyệt; nay ảnh chỉ lấy từ máy chủ, xoá bản còn sót lại.
+      localStorage.removeItem("kyc_avatar");
     } catch {}
     load();
   }, [load]);
@@ -362,7 +362,7 @@ export default function DashboardPage() {
                 address: p!.address,
                 issuedAt: user?.createdAt ?? null,
                 validUntil: p!.cccd_expiry,
-                photo: cardPhoto ?? avatar,
+                photo: cardPhoto,
               }} />
             </motion.div>
             {!data.has_card_photo && (
@@ -426,7 +426,7 @@ export default function DashboardPage() {
                 ))}
               </dl>
             </Card>
-            <PrivacyCard verified onWithdrawn={message => { setAvatar(null); setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
+            <PrivacyCard verified onWithdrawn={message => { setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
           </>
         ) : (
           <>
@@ -445,7 +445,7 @@ export default function DashboardPage() {
                 ))}
               </dl>
             </Card>
-            <PrivacyCard verified={false} onWithdrawn={message => { setAvatar(null); setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
+            <PrivacyCard verified={false} onWithdrawn={message => { setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
           </>
         )}
       </main>

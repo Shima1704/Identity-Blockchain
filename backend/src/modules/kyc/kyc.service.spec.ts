@@ -501,3 +501,38 @@ describe('CryptoUtil file encryption', () => {
     expect(() => CryptoUtil.decryptBuffer(CryptoUtil.encryptBuffer(Buffer.from('x'), 'a'), 'b')).toThrow();
   });
 });
+
+describe('KycService AI status (báo trước khi dịch vụ AI tắt)', () => {
+  function withHealth(reply: () => any) {
+    const ctx = setup(null);
+    (ctx.http as any).get = jest.fn(reply);
+    return ctx;
+  }
+
+  it('ok khi /health trả status ok', async () => {
+    const { service } = withHealth(() => of({ data: { status: 'ok' } }));
+    await expect(service.aiStatus(0)).resolves.toEqual({ available: true, state: 'ok' });
+  });
+
+  it('loading khi dịch vụ đang nạp mô hình', async () => {
+    const { service } = withHealth(() => of({ data: { status: 'loading' } }));
+    await expect(service.aiStatus(0)).resolves.toEqual({ available: false, state: 'loading' });
+  });
+
+  it('down khi không kết nối được, và lưu kết quả 15 giây', async () => {
+    const { service, http } = withHealth(() => throwError(() => new Error('ECONNREFUSED')));
+    await expect(service.aiStatus(0)).resolves.toEqual({ available: false, state: 'down' });
+    await service.aiStatus(10_000);
+    expect((http as any).get).toHaveBeenCalledTimes(1);
+    await service.aiStatus(16_000);
+    expect((http as any).get).toHaveBeenCalledTimes(2);
+  });
+
+  it('một lần gọi AI thất bại đánh dấu dịch vụ đang tắt ngay', async () => {
+    const { service, http } = withHealth(() => of({ data: { status: 'ok' } }));
+    (http.post as jest.Mock).mockImplementation(() => throwError(() => new Error('ECONNREFUSED')));
+    await expect((service as any).callAi('/api/x', { getHeaders: () => ({}) }, 1000)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(service.aiStatus()).resolves.toEqual({ available: false, state: 'down' });
+    expect((http as any).get).not.toHaveBeenCalled();
+  });
+});

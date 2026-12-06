@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { CheckCircle2, ShieldCheck, Copy, Check, ArrowRight, Link2, Blocks, Clock, Lock, ImagePlus } from "lucide-react";
+import { CheckCircle2, ShieldCheck, Copy, Check, ArrowRight, Link2, Blocks, Clock, Lock, ImagePlus, ExternalLink } from "lucide-react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
+import { explorerTxUrl } from "@/constants/chain";
 import { kycApi, type KycProfile } from "@/services/api";
 
 function Confetti() {
@@ -27,7 +28,7 @@ function Confetti() {
   );
 }
 
-function CopyRow({ label, value, icon: Icon }: { label: string; value: string; icon: React.ElementType }) {
+function CopyRow({ label, value, icon: Icon, href }: { label: string; value: string; icon: React.ElementType; href?: string | null }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-center gap-3 px-5 py-3.5">
@@ -35,6 +36,11 @@ function CopyRow({ label, value, icon: Icon }: { label: string; value: string; i
       <div className="min-w-0 flex-1">
         <p className="text-xs text-white/40">{label}</p>
         <p className="truncate font-mono text-xs text-white" title={value}>{value}</p>
+        {href && (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-link hover:underline">
+            Xem trên Etherscan <ExternalLink size={11} />
+          </a>
+        )}
       </div>
       <button aria-label={`Sao chép ${label}`} onClick={() => { navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1800); }}
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 hover:bg-white/20">
@@ -55,9 +61,10 @@ export default function KycCompleteView() {
   useEffect(() => {
     setShowConfetti(true);
     const t = setTimeout(() => setShowConfetti(false), 3500);
-    try { setAvatar(localStorage.getItem("kyc_avatar")); } catch {}
     kycApi.profile().then(r => setData(r.data)).catch(() => {});
-    return () => clearTimeout(t);
+    let url: string | null = null;
+    kycApi.facePhoto().then(r => { url = URL.createObjectURL(r.data); setAvatar(url); }).catch(() => {});
+    return () => { clearTimeout(t); if (url) URL.revokeObjectURL(url); };
   }, []);
 
   const name = data?.profile?.full_name;
@@ -134,7 +141,7 @@ export default function KycCompleteView() {
                 <div className="divide-y divide-white/5">
                   {data.did && <CopyRow label="Mã định danh (DID)" value={data.did} icon={Link2} />}
                   {data.tx_hash
-                    ? <CopyRow label={`Mã giao dịch${data.block_number != null ? ` · block #${data.block_number}` : ""}`} value={data.tx_hash} icon={Blocks} />
+                    ? <CopyRow label={`Mã giao dịch${data.block_number != null ? ` · block #${data.block_number}` : ""}`} value={data.tx_hash} icon={Blocks} href={explorerTxUrl(data.tx_hash)} />
                     : (
                       <div className="flex items-center gap-3 px-5 py-3.5">
                         <Blocks size={14} className="shrink-0 text-white/30" />

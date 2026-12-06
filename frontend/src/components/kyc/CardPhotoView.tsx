@@ -130,10 +130,16 @@ export default function CardPhotoView() {
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
 
+  // Ảnh lúc quét khuôn mặt: lấy từ máy chủ (lưu mã hoá), không giữ trong trình duyệt.
+  useEffect(() => {
+    let url: string | null = null;
+    kycApi.facePhoto().then(r => { url = URL.createObjectURL(r.data); setFaceScan(url); }).catch(() => {});
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, []);
+
   useEffect(() => {
     try {
       if (!localStorage.getItem("access_token")) { window.location.href = "/"; return; }
-      setFaceScan(localStorage.getItem("kyc_avatar"));
     } catch {}
     Promise.all([authApi.me(), kycApi.profile()])
       .then(([u, k]) => {

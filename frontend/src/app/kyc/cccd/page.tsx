@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { TestDeployBanner } from "@/components/shared/TestDeployBanner";
 import { ConsentGate } from "@/components/kyc/ConsentGate";
+import { AiStatusBanner, useAiStatus } from "@/components/kyc/AiStatusBanner";
 import { kycApi, CCCDData as APICCCDData } from "@/services/api";
 import { motion, AnimatePresence } from "motion/react";
 import Webcam from "react-webcam";
@@ -407,6 +408,7 @@ export default function CCCDPage() {
   const [front, setFront] = useState<CardState>({ stage: "idle", preview: null, error: null });
   const [back, setBack]   = useState<CardState>({ stage: "idle", preview: null, error: null });
   const [cameraOpen, setCameraOpen] = useState<Side | null>(null);
+  const aiStatus = useAiStatus();
   const [ocr, setOcr]               = useState<APICCCDData | null>(null);
   const [form, setForm]             = useState<CCCDForm | null>(null);
   const [apiWarning, setApiWarning] = useState<string | null>(null);
@@ -603,6 +605,7 @@ export default function CCCDPage() {
           </div>
 
           <TestDeployBanner />
+          {!confirming && <AiStatusBanner status={aiStatus} />}
 
           <ConsentGate kind="cccd_image">
           <AnimatePresence mode="wait">

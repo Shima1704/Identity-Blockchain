@@ -10,6 +10,7 @@ import {
 } from '@/services/adminApi';
 import { useProvinces } from './provinces';
 import { EmptyState, ErrorBox, FilterChips, PageHeader, Pagination, TableSkeleton, useToast } from './ui';
+import { EtherscanLink } from '@/components/shared/EtherscanLink';
 
 type IssueFilter = 'all' | 'tampered' | 'not_anchored' | 'chain_missing';
 
@@ -217,7 +218,7 @@ export default function AdminIntegrityPage() {
           <dl className="grid gap-3 text-sm sm:grid-cols-3">
             <div className="rounded-lg bg-gray-50 p-3"><dt className="text-gray-500">Số mục</dt><dd className="mt-0.5 font-semibold text-gray-900">{overview ? overview.auditLog.entries.toLocaleString('vi-VN') : '…'}</dd></div>
             <div className="rounded-lg bg-gray-50 p-3"><dt className="text-gray-500">Neo gần nhất</dt><dd className="mt-0.5 font-semibold text-gray-900">{anchor ? `Mục #${anchor.seq} · ${formatDateTime(anchor.createdAt)}` : 'Chưa neo'}</dd></div>
-            <div className="min-w-0 rounded-lg bg-gray-50 p-3"><dt className="text-gray-500">Giao dịch neo</dt><dd className="mt-0.5 truncate font-mono text-xs text-gray-900" title={anchor?.txHash}>{anchor ? `${anchor.txHash}${anchor.blockNumber ? ` (khối ${anchor.blockNumber})` : ''}` : '—'}</dd></div>
+            <div className="min-w-0 rounded-lg bg-gray-50 p-3"><dt className="text-gray-500">Giao dịch neo</dt><dd className="mt-0.5 truncate font-mono text-xs text-gray-900" title={anchor?.txHash}>{anchor ? `${anchor.txHash}${anchor.blockNumber ? ` (khối ${anchor.blockNumber})` : ''}` : '—'}</dd>{anchor && <EtherscanLink txHash={anchor.txHash} className="mt-1" />}</div>
           </dl>
 
           {check ? <ChainResult check={check} /> : (
