@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import VNChainLogo from "@/components/shared/VNChainLogo";
 import Link from "next/link";
 import { PRIVACY_POLICY_DATE, PRIVACY_POLICY_VERSION } from "@/constants/policy";
@@ -80,45 +82,59 @@ VNChain không bán dữ liệu, không dùng dữ liệu cho quảng cáo và k
   },
 ];
 
+/** Quay lại trang trước; mở trong tab mới (không có lịch sử) thì về trang cá nhân hoặc trang đăng nhập. */
+function goBack(router: ReturnType<typeof useRouter>) {
+  if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
+    router.back();
+    return;
+  }
+  let loggedIn = false;
+  try { loggedIn = !!localStorage.getItem("access_token"); } catch { /* chế độ riêng tư */ }
+  router.push(loggedIn ? "/dashboard" : "/");
+}
+
 export default function PrivacyPage() {
+  const router = useRouter();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const toggle = (i: number) => setOpenIndex(openIndex === i ? null : i);
 
   return (
-    <div className="theme-locked min-h-screen bg-[#f5f0eb] flex flex-col">
-      {/* Tiêu đề */}
-      <header className="bg-[#f5f0eb] border-b border-[#e0d8d0]">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
-            <VNChainLogo size="sm" />
-          </Link>
+    <div className="min-h-screen bg-black flex flex-col">
+      {/* Tiêu đề; chừa chỗ bên phải cho nút sáng/tối cố định ở góc trên */}
+      <header className="border-b border-white/10 bg-black">
+        <div className="max-w-5xl mx-auto pl-4 pr-16 sm:pl-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => goBack(router)}
+              aria-label="Quay lại"
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-panel-3 px-3 text-sm text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <ArrowLeft size={16} /> <span className="hidden sm:inline">Quay lại</span>
+            </button>
+            <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
+              <VNChainLogo size="sm" />
+            </Link>
+          </div>
 
-          {/* Bên phải — thông tin cơ quan */}
-          <div className="text-right">
-            <p className="text-primary font-bold text-sm tracking-wide uppercase">
-              VNChain
-            </p>
-            <p className="text-gray-600 text-xs leading-tight">
-              HỆ THỐNG ĐỊNH DANH SỐ BLOCKCHAIN
-            </p>
+          <div className="hidden text-right sm:block">
+            <p className="text-link font-bold text-sm tracking-wide uppercase">VNChain</p>
+            <p className="text-white/50 text-xs leading-tight">HỆ THỐNG ĐỊNH DANH SỐ BLOCKCHAIN</p>
           </div>
         </div>
       </header>
 
       {/* Nội dung chính */}
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-8">
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="bg-panel-2 border border-white/10 rounded-2xl overflow-hidden">
           {/* Phần giới thiệu */}
-          <div className="px-8 py-8 border-b border-gray-100">
-            <h1 className="text-2xl font-bold text-gray-900 mb-5">
-              Chính sách quyền riêng tư
-            </h1>
+          <div className="px-6 sm:px-8 py-8 border-b border-white/5">
+            <h1 className="text-2xl font-bold text-white mb-5">Chính sách quyền riêng tư</h1>
 
-            <div className="text-gray-700 text-sm leading-relaxed space-y-3">
+            <div className="text-white/70 text-sm leading-relaxed space-y-3">
               <p>
-                <strong>VNChain</strong> là hệ thống định danh khách hàng điện tử (eKYC) của một đồ án tốt nghiệp: đọc thông tin
+                <strong className="text-white">VNChain</strong> là hệ thống định danh khách hàng điện tử (eKYC) của một đồ án tốt nghiệp: đọc thông tin
                 Căn cước công dân bằng OCR, kiểm tra người thật và so khớp khuôn mặt, rồi ghi bằng chứng xác thực
                 (mã băm, không có dữ liệu cá nhân) lên Blockchain.
               </p>
@@ -130,53 +146,39 @@ export default function PrivacyPage() {
           </div>
 
           {/* Các mục thu gọn */}
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-white/5">
             {sections.map((section, i) => (
               <div key={i}>
                 <button
                   onClick={() => toggle(i)}
-                  className="w-full flex items-center justify-between px-8 py-5 text-left hover:bg-gray-50 transition-colors group"
+                  aria-expanded={openIndex === i}
+                  className="w-full flex items-center justify-between px-6 sm:px-8 py-5 text-left hover:bg-white/[0.03] transition-colors group"
                 >
-                  <span className="font-semibold text-gray-800 text-sm group-hover:text-primary transition-colors">
+                  <span className="font-semibold text-white/90 text-sm group-hover:text-link transition-colors">
                     {section.title}
                   </span>
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={`text-gray-400 shrink-0 transition-transform duration-200 ${
-                      openIndex === i ? "rotate-90 text-primary" : ""
-                    }`}
-                  >
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
+                  <ChevronRight
+                    size={18}
+                    className={`shrink-0 transition-transform duration-200 ${openIndex === i ? "rotate-90 text-link" : "text-white/40"}`}
+                  />
                 </button>
 
                 {/* Nội dung khi mở rộng */}
                 {openIndex === i && (
-                  <div className="px-8 pb-6 bg-gray-50 border-t border-gray-100">
+                  <div className="px-6 sm:px-8 pb-6 bg-white/[0.02] border-t border-white/5">
                     <div className="pt-4">
                       {section.content.split("\n").map((line, j) => {
                         if (line.trim() === "") return <div key={j} className="h-2" />;
                         if (line.startsWith("•")) {
                           return (
                             <div key={j} className="flex gap-2 mb-1.5">
-                              <span className="text-primary mt-0.5 shrink-0">•</span>
-                              <p className="text-gray-700 text-sm leading-relaxed">
-                                {line.replace("•", "").trim()}
-                              </p>
+                              <span className="text-link mt-0.5 shrink-0">•</span>
+                              <p className="text-white/70 text-sm leading-relaxed">{line.replace("•", "").trim()}</p>
                             </div>
                           );
                         }
                         return (
-                          <p key={j} className="text-gray-700 text-sm leading-relaxed mb-2 font-medium">
-                            {line}
-                          </p>
+                          <p key={j} className="text-white/80 text-sm leading-relaxed mb-2 font-medium">{line}</p>
                         );
                       })}
                     </div>
@@ -187,13 +189,13 @@ export default function PrivacyPage() {
           </div>
 
           {/* Chân trang liên hệ */}
-          <div className="px-8 py-6 bg-primary/5 border-t border-primary/10">
-            <p className="text-sm text-gray-600 leading-relaxed">
+          <div className="px-6 sm:px-8 py-6 bg-link/5 border-t border-link/10">
+            <p className="text-sm text-white/60 leading-relaxed">
               Câu hỏi về chính sách này hoặc yêu cầu xoá tài khoản:{" "}
               {CONTACT_EMAIL ? (
-                <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary font-medium hover:underline">{CONTACT_EMAIL}</a>
+                <a href={`mailto:${CONTACT_EMAIL}`} className="text-link font-medium hover:underline">{CONTACT_EMAIL}</a>
               ) : (
-                <span className="font-medium">liên hệ nhóm thực hiện đồ án VNChain</span>
+                <span className="font-medium text-white/80">liên hệ nhóm thực hiện đồ án VNChain</span>
               )}
             </p>
           </div>
@@ -202,7 +204,7 @@ export default function PrivacyPage() {
 
       {/* Chân trang */}
       <footer className="py-5 px-4">
-        <p className="text-center text-xs text-gray-400">
+        <p className="text-center text-xs text-white/30">
           © {new Date().getFullYear()} VNChain – Hệ thống Định danh số Blockchain
         </p>
       </footer>

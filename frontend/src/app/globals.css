@@ -4,11 +4,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-gray: #1A1A1A;
-}
-
 /* ── Giao diện sáng / tối của trang người dùng ─────────────────────────────
    Màu trắng/đen và các lớp nền trong Tailwind đọc từ các biến dưới đây (tailwind.config.js).
    Mặc định là giao diện tối như cũ; lớp "light" trên <html> (nút ☀/☾, components/shared/ThemeToggle)
@@ -42,7 +37,7 @@ html.light :is(.bg-emerald-500, .bg-emerald-400, .bg-emerald-600, .bg-red-500, .
   --c-white: 255 255 255;
 }
 
-/* Vùng giữ nguyên bảng màu gốc ở mọi giao diện: khung camera, khung ảnh nền tím, trang chính sách (vốn đã là nền sáng). */
+/* Vùng giữ nguyên bảng màu gốc ở mọi giao diện: khung camera, khung ảnh nền tím. */
 .theme-locked {
   --c-white: 255 255 255;
   --c-black: 0 0 0;
