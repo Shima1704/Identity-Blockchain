@@ -5,13 +5,14 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   ShieldCheck, LogOut, Check, User, Calendar, MapPin, CreditCard, ChevronDown, Pencil,
   CheckCircle2, Fingerprint, Flag, Home, Eye, EyeOff, ScanFace, ArrowRight, Loader2,
-  ShieldQuestion, Mail, Phone, ImagePlus, ShieldX, WifiOff, RefreshCw,
+  ShieldQuestion, Mail, Phone, ImagePlus, ShieldX, WifiOff, RefreshCw, Lock, ExternalLink,
 } from "lucide-react";
 import VNChainIcon from "@/components/shared/VNChainIcon";
 import { authApi, clearUserSession, kycApi, type AuthUser, type KycProfile, type KycStep } from "@/services/api";
 import { getErrorMessage } from "@/utils/error";
 import EditAccountModal from "@/components/dashboard/EditAccountModal";
-import { PrivacyCard } from "@/components/dashboard/PrivacyCard";
+import { PrivacyModal } from "@/components/dashboard/PrivacyCard";
+import { explorerTxUrl } from "@/constants/chain";
 import VNChainIdCard from "@/components/dashboard/VNChainIdCard";
 
 /* ── Hàm phụ trợ ─────────────────────────────────────────────────────────── */
@@ -166,8 +167,10 @@ function Stats({ data }: { data: KycProfile }) {
 
 /* ── Menu người dùng ở thanh trên ────────────────────────────────────────── */
 
-function UserMenu({ name, onEdit, onLogout, photoLabel, photoLockedUntil }: {
-  name: string; onEdit: () => void; onLogout: () => void; photoLabel?: string;
+function UserMenu({ name, onEdit, onPrivacy, onLogout, photoLabel, photoLockedUntil, txUrl }: {
+  name: string; onEdit: () => void; onPrivacy: () => void; onLogout: () => void; photoLabel?: string;
+  /** Link giao dịch ghi định danh trên Sepolia (Etherscan), nếu đã ghi lên Blockchain. */
+  txUrl?: string | null;
   /** Ngày (đã định dạng) mà từ đó ảnh thẻ được đổi lại. */
   photoLockedUntil?: string | null;
 }) {
@@ -209,6 +212,16 @@ function UserMenu({ name, onEdit, onLogout, photoLabel, photoLockedUntil }: {
                 <ImagePlus size={15} className="text-white/50" /> {photoLabel}
               </a>
             ))}
+            <button role="menuitem" onClick={() => { setOpen(false); onPrivacy(); }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/5">
+              <Lock size={15} className="text-white/50" /> Quyền riêng tư
+            </button>
+            {txUrl && (
+              <a role="menuitem" href={txUrl} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/5">
+                <ExternalLink size={15} className="text-white/50" /> Xem trên Sepolia (Etherscan)
+              </a>
+            )}
             <div className="my-1 h-px bg-white/5" />
             <button role="menuitem" onClick={onLogout}
               className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-red-300 hover:bg-red-500/10">
@@ -238,6 +251,7 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState(false);
   const [showId, setShowId] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -318,6 +332,7 @@ export default function DashboardPage() {
 
   const verified = data.kyc_step === "completed" && !!data.profile;
   const p = data.profile;
+  const txUrl = explorerTxUrl(data.tx_hash);
   const displayName = p?.full_name || [user?.lastName, user?.firstName].filter(Boolean).join(" ") || user?.email || user?.phone || "Người dùng";
 
   return (
@@ -328,7 +343,8 @@ export default function DashboardPage() {
             <VNChainIcon size={22} />
             <span className="text-lg font-semibold tracking-tight">VNChain</span>
           </div>
-          <UserMenu name={displayName} onEdit={() => setEditing(true)} onLogout={handleLogout}
+          <UserMenu name={displayName} onEdit={() => setEditing(true)} onPrivacy={() => setPrivacyOpen(true)} onLogout={handleLogout}
+            txUrl={verified ? txUrl : null}
             photoLabel={verified && data.kyc_status !== "rejected" ? (data.has_card_photo ? "Đổi ảnh thẻ" : "Thêm ảnh thẻ") : undefined}
             photoLockedUntil={data.card_photo_next_change_at ? new Date(data.card_photo_next_change_at).toLocaleDateString("vi-VN") : null} />
         </div>
@@ -364,6 +380,12 @@ export default function DashboardPage() {
                 validUntil: p!.cccd_expiry,
                 photo: cardPhoto,
               }} />
+              {txUrl && (
+                <a href={txUrl} target="_blank" rel="noopener noreferrer"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 py-2.5 text-sm text-white/80 transition-colors hover:bg-white/5">
+                  <ExternalLink size={15} className="text-white/50" /> Xem giao dịch định danh trên Sepolia (Etherscan)
+                </a>
+              )}
             </motion.div>
             {!data.has_card_photo && (
               <motion.a href="/kyc/photo" {...fade(0.05)}
@@ -426,7 +448,6 @@ export default function DashboardPage() {
                 ))}
               </dl>
             </Card>
-            <PrivacyCard verified onWithdrawn={message => { setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
           </>
         ) : (
           <>
@@ -445,10 +466,16 @@ export default function DashboardPage() {
                 ))}
               </dl>
             </Card>
-            <PrivacyCard verified={false} onWithdrawn={message => { setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
           </>
         )}
       </main>
+
+      <AnimatePresence>
+        {privacyOpen && (
+          <PrivacyModal verified={verified} onClose={() => setPrivacyOpen(false)}
+            onWithdrawn={message => { setPrivacyOpen(false); setCardPhoto(null); setToast(message); setLoading(true); load(); }} />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {editing && (

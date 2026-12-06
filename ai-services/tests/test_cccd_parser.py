@@ -238,3 +238,34 @@ def test_name_lost_hat_or_horn_is_restored_only_when_unambiguous():
     assert correct_name("TRÀN QUÓC BẢO") == "TRẦN QUỐC BẢO"
     assert correct_name("NGUYỄN THỊ HUỜNG") == "NGUYỄN THỊ HƯỜNG"
     assert correct_name("VŨ MINH DÚNG") == "VŨ MINH DÚNG"     # DŨNG hay DUNG: không đoán, người dùng tự sửa
+
+
+def test_residence_label_read_with_accented_of_and_expiry_label_without_d():
+    # Ảnh chụp bằng điện thoại: "of" đọc thành "ốf", nhãn "Có giá trị đến" đọc thành "Co gia tri den".
+    f = extract_cccd_fields([
+        "Số / No.: 999087583705",
+        "Họ và tên / Full name:", "LÊ MINH PHÚC",
+        "Ngày sinh / Date of birth: 08/01/1987",
+        "Nơi thường trú / Place ốf residence Tổ 11",
+        "Co gia tri den",
+        "08/01/2028 Phường Thủy Phương, Hương Thủy, Thừa Thiên Huế",
+    ])
+    assert f["address"] == "Tổ 11, Phường Thủy Phương, Hương Thủy, Thừa Thiên Huế"
+
+
+def test_residence_label_heavily_garbled():
+    f = extract_cccd_fields([
+        "Số / No.: 999087583705",
+        "Ngày sinh / Date of birth: 08/01/1987",
+        "08012028 (huong Iru/ Pucoorusidence To 11",
+        "Thúy Phuong. Huong Thủy, Thira Thiên Hué",
+    ])
+    assert f["address"].startswith("Tổ 11, ")
+    assert f["address"].endswith("Thừa Thiên Huế")
+
+
+def test_residence_starting_with_p_is_kept():
+    f = extract_cccd_fields([
+        "Nơi thường trú / Place of residence: Phường Rạch Dừa, Vũng Tàu",
+    ])
+    assert f["address"] == "Phường Rạch Dừa, Vũng Tàu"
