@@ -269,3 +269,41 @@ def test_residence_starting_with_p_is_kept():
         "Nơi thường trú / Place of residence: Phường Rạch Dừa, Vũng Tàu",
     ])
     assert f["address"] == "Phường Rạch Dừa, Vũng Tàu"
+
+
+def test_low_resolution_camera_labels():
+    # Ảnh camera độ phân giải thấp: nhãn tiếng Việt và tiếng Anh đều méo, nhãn "Có giá trị đến" thành "Có gia ưi dan;".
+    f = extract_cccd_fields([
+        "Số / No.: 999087583705",
+        "Ngày sinh / Date of birth: 08/01/1987",
+        "Quê quán Place of ongin:",
+        "Phường Thử Nghiệm, Huế",
+        "Nơi thuòng trú Place ỗf residence To 11",
+        "Có gia ưi dan;",
+        "Data pForny '08/01/2028",
+        "Phường Mẫu, Quận Thử, Đà Nẵng",
+    ])
+    assert f["address"] == "Tổ 11, Phường Mẫu, Quận Thử, Đà Nẵng"
+
+
+def test_label_with_symbol_instead_of_of_and_expiry_label_before():
+    f = extract_cccd_fields([
+        "Số / No.: 999087583705",
+        "Ngày sinh / Date of birth: 08/01/1987",
+        "Que quan Place % ogin;",
+        "Phường Thử Nghiệm, Huế",
+        "Cogau d6n:",
+        "Nol tuong trú / Place oi residence Tổ 11",
+        "0a0*ua '08/01/2028",
+        "Phường Mẫu, Quận Thử, Đà Nẵng",
+    ])
+    assert f["hometown"] == "Phường Thử Nghiệm, Huế"
+    assert f["address"] == "Tổ 11, Phường Mẫu, Quận Thử, Đà Nẵng"
+
+
+def test_place_names_that_look_like_labels_are_kept():
+    f = extract_cccd_fields([
+        "Nơi thường trú / Place of residence: Thôn 2",
+        "Cồn Tiên, Gio Linh, Quảng Trị",
+    ])
+    assert f["address"] == "Thôn 2, Cồn Tiên, Gio Linh, Quảng Trị"

@@ -21,13 +21,17 @@ _SKIP_LABELS = re.compile(
     re.IGNORECASE,
 )
 
+# Chữ o với mọi dấu OCR có thể đọc ra (và số 0), dùng để khớp chữ "of" trong nhãn tiếng Anh.
+_O_VARIANTS = "oóòỏõọôốồổỗộơớờởỡợ0"
+
 _LABEL_PATTERNS = {
     "full_name": [r'H[oọ]\s*(v[aà]|and)\s*t[eê]n', r'Full\s*name'],
     # Ảnh mờ làm nhãn méo ("Noi thuong tú", "Place of residonce", "Place ofongin") nên khớp lỏng.
     "hometown": [r'Qu[eê]\s*qu[aáà]n', r'Place\s*of\s*o\w{0,2}[gq]in'],
-    # Nhãn đọc méo nặng ("Pucoorusidence") vẫn nhận ra: P…, "of" (có thể thành o/ô/ơ/0), rồi "res…den".
-    "address": [r'N[oơ]i\s*th[uư][oờơở]ng\s*(?:tr)?[uúứù]\b', r'Place\s*of\s*r[eo]s[il]?d[eo]n\w*',
-                r'(?<![^\W\d_])P\w{2,6}[oóòôốồơ0]\w{0,2}\s*r[eou]s[il]?d[eo]n\w*'],
+    # Ảnh nhỏ / mờ làm nhãn méo: "Nơi thuòng trú", "Nol tuong trú", "Place ỗf residence", "Place oi residence",
+    # "Pucoorusidence". Nhãn tiếng Anh: P…, "of" (o có dấu bất kỳ hoặc 0), rồi "res…den".
+    "address": [r'N[oơòóôl][il1]?\s*t?h?[uư][oòóờơởô]?ng\s*(?:tr)?[uúứù]\b', r'Place\s*of\s*r[eo]s[il]?d[eo]n\w*',
+                rf'(?<![^\W\d_])P\w{{2,6}}\s*[{_O_VARIANTS}]\w{{0,2}}\s*r[eou]s[il]?d[eo]n\w*'],
 }
 
 
@@ -140,7 +144,10 @@ def _fix_province(value: str) -> str:
 
 # Nhãn "Place of residence" còn sót ở đầu giá trị, đọc méo: "Place ốf residence", "Pucoorusidence", "Place ofrsden?".
 # Chữ r viết thường và phải có "of" ở giữa nên không ăn vào địa chỉ thật ("Phường Rạch Dừa").
-_EN_RESIDENCE = re.compile(r"^\s*[/|]?\s*(?i:p)\w{2,6}\s*[oóòỏõọôốồổỗộơớờởỡợ0]\w{0,2}\s*r\w*\??\s*:?\s*")
+_EN_RESIDENCE = re.compile(rf"^\s*[/|]?\s*(?i:p)\w{{2,6}}\s*[{_O_VARIANTS}]\w{{0,2}}\s*r\w*\??\s*:?\s*")
+# "Place of residence / origin" mà chữ "of" bị đọc thành ký hiệu ("Place % ogin;", "Place ỗ} residence").
+# Cần "Pl…" và từ sau viết thường bắt đầu bằng r/o nên không ăn vào địa danh ("Phường…", "Pleiku, Gia Lai").
+_EN_PLACE_LABEL = re.compile(r"^\s*[/|]?\s*(?i:p)[lI1][a-z]{2,4}\s*\S{1,3}\s+[ro][a-z]*\??\s*[:;]?\s*")
 
 
 def _value_after_label(line: str, label: str) -> str:
@@ -153,7 +160,8 @@ def _value_after_label(line: str, label: str) -> str:
         # Bỏ nhãn tiếng Anh đi sau ("Place of residence", "Place ofrsden?"…), đọc méo cũng được.
         rest = re.sub(r"^\s*/?\s*Place\s*of\S*(?:\s+[a-z]+\??)?", "", rest, flags=re.IGNORECASE)
     rest = _EN_RESIDENCE.sub("", rest, count=1)
-    rest = rest.strip(" '\"`?")
+    rest = _EN_PLACE_LABEL.sub("", rest, count=1)
+    rest = rest.strip(" '\"`?;")
     # "Tổ11" → "Tổ 11": OCR hay bỏ khoảng trắng giữa chữ và số.
     return _clean(re.sub(r"([^\W\d_])(\d)", r"\1 \2", rest))
 
@@ -201,6 +209,18 @@ def _starts_admin(part: str) -> bool:
     return any(_fold(" ".join(words[:n])) in _ADMIN_LEVELS for n in (1, 2) if len(words) > n)
 
 
+def _expiry_label_junk(text: str) -> bool:
+    """Dòng chỉ là nhãn "Có giá trị đến / Date of expiry" bị đọc méo (không phải địa chỉ).
+
+    Bắt đầu bằng "cog" (sau khi bỏ dấu) để không nhầm địa danh thật như "Cồn Tiên", "Cổ Loa".
+    """
+    f = _fold(text)
+    if f in ("den", "dn", "en") or f.startswith("dateof"):
+        return True
+    return "," not in text and f.startswith("cog") and len(f) <= 14 \
+        and difflib.SequenceMatcher(None, f, "cogiatriden").ratio() >= 0.55
+
+
 def _address_value(same_line: str, following: list[str]) -> str:
     """Nơi thường trú = phần sau nhãn + dòng tiếp theo (bỏ phần "Có giá trị đến … ngày" dính ở đầu dòng)."""
     parts = [same_line] if same_line else []
@@ -210,10 +230,11 @@ def _address_value(same_line: str, following: list[str]) -> str:
         if _OTHER_LABEL.search(line):
             break
         rest = _EXPIRY_PREFIX.sub("", line, count=1) if _LOOSE_DATE.search(line) else line
-        rest = re.sub(r'C[oó]\s*gi[aá]\s*tr[iị]\s*(?:[đd][eếê]n)?\s*:?|Date\s*of\s*exp\w*\s*:?', "", rest,
-                      flags=re.IGNORECASE).strip(" :/")
-        # Mảnh còn sót của nhãn "Có giá trị đến" ("den", "đến") không phải một dòng địa chỉ.
-        if _fold(rest) in ("den", "dn", "en"):
+        rest = re.sub(r'C[oó]\s*gi[aá]\s*tr[iị]\s*(?:[đd][eếêéè]n)?\s*:?|Date\s*of\s*exp\w*\s*:?', "", rest,
+                      flags=re.IGNORECASE).strip(" :/;")
+        # Mảnh còn sót hoặc bản đọc méo của nhãn "Có giá trị đến" ("den", "Có gia ưi dan", "Cogau d6n")
+        # không phải một dòng địa chỉ.
+        if _expiry_label_junk(rest):
             continue
         # Dòng chỉ có "Có giá trị đến … ngày" / "Date of expiry" thì bỏ qua và xét dòng sau.
         if _is_value(rest) and not _DATE.search(rest):
