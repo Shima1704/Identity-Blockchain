@@ -749,7 +749,7 @@ export default function CCCDPage() {
                 )}
 
                 <p className="text-center text-xs text-white/30 leading-relaxed">
-                  Thông tin sẽ được mã hóa trước khi lưu; Blockchain chỉ lưu mã băm.
+                  Thông tin được lưu tạm cho đến khi bạn hoàn tất định danh, lúc đó được mã hoá; Blockchain chỉ lưu mã băm.
                 </p>
 
                 <div className="grid grid-cols-2 gap-3">

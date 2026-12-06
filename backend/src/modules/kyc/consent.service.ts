@@ -8,7 +8,7 @@ import { ConsentKind, UserConsent } from '../../database/entities/user-consent.e
  * Phiên bản Chính sách quyền riêng tư hiện hành (trùng với frontend/src/constants/policy.ts).
  * Đổi nội dung chính sách thì tăng phiên bản: người dùng phải đồng ý lại trước khi tải ảnh / quét mặt.
  */
-export const PRIVACY_POLICY_VERSION = '2026-12-06';
+export const PRIVACY_POLICY_VERSION = '2026-12-06.2';
 
 export type ConsentStatus = Record<ConsentKind, { granted: boolean; granted_at: Date | null }>;
 

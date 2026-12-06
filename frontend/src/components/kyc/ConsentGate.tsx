@@ -13,7 +13,7 @@ const TEXT = {
       "Ảnh hai mặt CCCD được gửi đến dịch vụ AI của VNChain để đọc thông tin (OCR) và đối chiếu mặt trước với mặt sau.",
       "Ảnh được mã hoá AES-256 trước khi lưu trên máy chủ, chỉ dùng làm ảnh đối chiếu khi xác minh khuôn mặt và ảnh thẻ.",
       "Ảnh bị xoá 30 ngày sau khi bạn hoàn tất định danh (hồ sơ đang chờ duyệt được giữ đến khi duyệt xong). Tài khoản bỏ dở bị xoá cùng ảnh sau 2 giờ.",
-      "Thông tin đọc được (họ tên, ngày sinh, số CCCD...) được mã hoá; trên Blockchain chỉ có mã băm, không có dữ liệu cá nhân.",
+      "Thông tin đọc được (họ tên, ngày sinh, số CCCD...) được lưu tạm chưa mã hoá trong lúc bạn định danh, và được mã hoá khi bạn hoàn tất (bản tạm bị xoá). Trên Blockchain chỉ có mã băm, không có dữ liệu cá nhân.",
     ],
     check: "Tôi đồng ý cho VNChain xử lý ảnh CCCD của tôi như trên.",
   },
