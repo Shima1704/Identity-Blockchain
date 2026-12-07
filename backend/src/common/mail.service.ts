@@ -204,18 +204,18 @@ export class MailService implements OnModuleInit {
       text: [
         `Xin chào ${name},`,
         '',
-        `Bạn đã tạo tài khoản VNChain nhưng không hoàn tất quy trình định danh (xác thực CCCD và khuôn mặt) trong ${hours} giờ,`,
+        `Bạn đã tạo tài khoản VNChain nhưng không hoàn tất quy trình định danh (xác thực CCCD và khuôn mặt) trong ${hours} giờ kể từ lần hoạt động cuối,`,
         'nên tài khoản và mọi dữ liệu đã nhập đã được xoá tự động.',
         '',
         'Bạn có thể đăng ký lại bất cứ lúc nào bằng chính email, số điện thoại và CCCD này:',
         registerLink,
-        `Hãy chuẩn bị sẵn CCCD và hoàn tất các bước trong vòng ${hours} giờ sau khi tạo tài khoản.`,
+        `Hãy chuẩn bị sẵn CCCD và hoàn tất các bước trong vòng ${hours} giờ kể từ lần hoạt động cuối (tạo tài khoản, đăng nhập hoặc làm tiếp một bước).`,
       ].join('\n'),
       html: layout(name, `
         <p>Bạn đã tạo tài khoản VNChain nhưng <b>không hoàn tất quy trình định danh</b> (xác thực CCCD và khuôn mặt)
-          trong ${hours} giờ, nên tài khoản và mọi dữ liệu đã nhập đã được <b>xoá tự động</b>.</p>
+          trong ${hours} giờ kể từ lần hoạt động cuối, nên tài khoản và mọi dữ liệu đã nhập đã được <b>xoá tự động</b>.</p>
         <p>Bạn có thể đăng ký lại bất cứ lúc nào bằng chính email, số điện thoại và CCCD này.
-          Hãy chuẩn bị sẵn CCCD và hoàn tất các bước trong vòng ${hours} giờ sau khi tạo tài khoản.</p>
+          Hãy chuẩn bị sẵn CCCD và hoàn tất các bước trong vòng ${hours} giờ kể từ lần hoạt động cuối (tạo tài khoản, đăng nhập hoặc làm tiếp một bước).</p>
         ${button(registerLink, 'Đăng ký lại')}`),
       devNote: `unfinished account deleted after ${hours}h`,
     });

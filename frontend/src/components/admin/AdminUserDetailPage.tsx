@@ -17,6 +17,31 @@ import { EtherscanLink } from '@/components/shared/EtherscanLink';
 
 type Dialog = 'approve' | 'reject' | 'disable' | 'enable' | 'unlock' | 'delete' | null;
 
+/** Số CCCD luôn che 4 số cuối; bấm "Hiện" mới lấy đủ 12 số và việc đó được ghi vào nhật ký hoạt động. */
+function CccdNumber({ userId, masked }: { userId: string; masked: string | null }) {
+  const [full, setFull] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const reveal = async () => {
+    setBusy(true); setErr('');
+    try { setFull((await adminApi.revealCccd(userId)).data.cccd_number); }
+    catch (e) { setErr(apiError(e, 'Không lấy được số CCCD')); }
+    finally { setBusy(false); }
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className="font-mono">{full ?? masked}</span>
+      {full ? (
+        <button type="button" onClick={() => setFull(null)} className="text-xs font-medium text-blue-600 hover:underline">Ẩn</button>
+      ) : (
+        <button type="button" onClick={reveal} disabled={busy} title="Việc xem đủ số được ghi vào nhật ký hoạt động"
+          className="text-xs font-medium text-blue-600 hover:underline disabled:opacity-50">{busy ? 'Đang lấy…' : 'Hiện'}</button>
+      )}
+      {err && <span className="text-xs text-red-600">{err}</span>}
+    </span>
+  );
+}
+
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
@@ -247,7 +272,7 @@ export default function AdminUserDetailPage({ userId }: { userId: string }) {
               </div>
               <dl className="grid content-start gap-4 sm:grid-cols-2">
                 <Field label="Họ tên">{p.full_name}</Field>
-                <Field label="Số CCCD"><span className="font-mono">{p.cccd_number}</span></Field>
+                <Field label="Số CCCD"><CccdNumber userId={user.id} masked={p.cccd_number} /></Field>
                 <Field label="Ngày sinh">{p.dob}{p.age != null ? ` (${p.age} tuổi)` : ''}</Field>
                 <Field label="Giới tính">{p.gender}</Field>
                 <Field label="Quốc tịch">{p.nationality}</Field>

@@ -6,6 +6,7 @@ export enum AuditAction {
   LOGIN_FAILED       = 'login_failed',
   PASSWORD_CHANGED   = 'password_changed',
   VIEW_USER          = 'view_user',
+  VIEW_CCCD_NUMBER   = 'view_cccd_number',  // nhân viên bấm "Hiện" để xem đủ 12 số CCCD (mặc định luôn che)
   /** Không còn được tạo (nhân viên xem thẻ VNChain thay thế); giữ lại để các mục nhật ký cũ vẫn đọc được. */
   VIEW_CCCD_IMAGE    = 'view_cccd_image',
   KYC_APPROVED       = 'kyc_approved',

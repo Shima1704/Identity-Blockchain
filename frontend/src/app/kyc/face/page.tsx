@@ -142,6 +142,23 @@ export default function FaceScanPage() {
   const [completing, setCompleting]     = useState(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
   const [warning, setWarning]           = useState<string | null>(null);
+  // Máy chủ báo "tạm khoá đến HH:mm": khoá nút "Thử lại" tới giờ đó.
+  const [clock, setClock] = useState(() => Date.now());
+  const lockUntil = (() => {
+    const m = /tạm khoá đến (\d{1,2}):(\d{2})/.exec(warning ?? "");
+    if (!m) return 0;
+    const d = new Date(clock);
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (d.getTime() < clock - 3_600_000) d.setDate(d.getDate() + 1); // khoá qua nửa đêm
+    return d.getTime();
+  })();
+  const locked = lockUntil > clock;
+  useEffect(() => {
+    if (!lockUntil) return;
+    setClock(Date.now());
+    const t = setInterval(() => setClock(Date.now()), 5_000);
+    return () => clearInterval(t);
+  }, [lockUntil]);
   const [camError, setCamError]         = useState<{ message: string; code: string } | null>(null);
   const [camAttempt, setCamAttempt]     = useState(0);
 
@@ -609,7 +626,8 @@ export default function FaceScanPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <button onClick={() => window.location.href = "/kyc/cccd"} className="h-12 rounded-xl border border-white/10 bg-black text-white/70 text-sm font-medium hover:bg-white/5 transition-all">Quét lại CCCD</button>
-                  <button onClick={handleStart} className="h-12 rounded-xl bg-white text-black text-sm font-semibold hover:bg-white/90 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                  <button onClick={handleStart} disabled={locked}
+                    className="h-12 rounded-xl bg-white text-black text-sm font-semibold hover:bg-white/90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white disabled:active:scale-100">
                     <RefreshCw size={15} /> Thử lại
                   </button>
                 </div>

@@ -439,7 +439,7 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
     if (until) {
       throw new HttpException(
         `Bạn đã xác minh khuôn mặt không thành công ${FACE_MAX_FAILURES} lần liên tiếp. ` +
-        `Vui lòng thử lại sau ${formatTime(until)}.`,
+        `Quét khuôn mặt bị tạm khoá đến ${formatTime(until)} (tạm khoá ${FACE_LOCK_MS / 60_000} phút).`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }

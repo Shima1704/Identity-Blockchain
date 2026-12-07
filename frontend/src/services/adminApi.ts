@@ -327,6 +327,7 @@ export const adminApi = {
   provinces: () => http.get<{ items: ProvinceStat[]; unknown: number | null }>("/provinces"),
   users: (q: Query) => http.get<Paginated<UserRow>>("/users", { params: clean(q) }),
   user: (id: string) => http.get<UserDetail>(`/users/${id}`),
+  revealCccd: (id: string) => http.post<{ cccd_number: string }>(`/users/${id}/reveal-cccd`),
   /** Ảnh chân dung trên thẻ định danh số VNChain của người dùng (nhân viên không bao giờ xem ảnh CCCD thật). */
   cardPhoto: (id: string) => http.get<Blob>(`/users/${id}/card-photo`, { responseType: "blob" }),
   review: (id: string, decision: "approve" | "reject", note?: string) =>
@@ -414,6 +415,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   login_failed: "Đăng nhập thất bại",
   password_changed: "Đổi mật khẩu",
   view_user: "Xem hồ sơ người dùng",
+  view_cccd_number: "Hiện đủ số CCCD",
   view_cccd_image: "Xem ảnh CCCD (cũ)",
   kyc_approved: "Duyệt hồ sơ KYC",
   kyc_rejected: "Từ chối hồ sơ KYC",

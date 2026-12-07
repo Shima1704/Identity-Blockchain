@@ -234,6 +234,14 @@ export class AdminService {
 
   /* ── Một người dùng ──────────────────────────────────────────────────── */
 
+  /** Số CCCD đầy đủ: chỉ trả khi nhân viên bấm "Hiện", và mỗi lần đều ghi nhật ký (NFR-04). */
+  async revealCccdNumber(staff: StaffPrincipal, userId: string, ip: string | null) {
+    const { user, identity } = await this.load(staff, userId);
+    if (identity?.kycStep !== 'completed') throw new NotFoundException('Người dùng chưa có số CCCD');
+    await this.audit.log(staff, AuditAction.VIEW_CCCD_NUMBER, this.target(user), null, ip);
+    return { cccd_number: this.decrypt(identity.cccdNumberEnc) };
+  }
+
   async getUser(staff: StaffPrincipal, userId: string, ip: string | null) {
     const { user, identity } = await this.load(staff, userId);
     await this.audit.log(staff, AuditAction.VIEW_USER, this.target(user), null, ip);
@@ -289,7 +297,7 @@ export class AdminService {
           hometown: dec(identity.hometownEnc),
           address: dec(identity.addressEnc),
           nationality: dec(identity.nationalityEnc),
-          cccd_number: dec(identity.cccdNumberEnc),
+          cccd_number: maskCccd(dec(identity.cccdNumberEnc)),
           cccd_expiry: dec(identity.cccdExpiryEnc),
         } : null,
       } : null,
@@ -604,6 +612,11 @@ export function shorten(value: string): string {
   const prefix = (m[1] ?? '') + (m[2] ?? '');
   const body = m[3];
   return body.length <= 10 ? value : `${prefix}${body.slice(0, 4)}…${body.slice(-4)}`;
+}
+
+/** Che số CCCD, chỉ để lại 4 số cuối, cùng kiểu với trang cá nhân (VNChainIdCard: "••• ••• ••1234"). */
+function maskCccd(v: string | null | undefined): string | null {
+  return v ? `••• ••• ••${v.slice(-4)}` : null;
 }
 
 function calcAge(dob: string): number | null {

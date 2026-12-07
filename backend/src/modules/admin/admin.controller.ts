@@ -133,6 +133,14 @@ export class AdminController {
     return this.admin.getUser(me, id, ip);
   }
 
+  /** Hiện đủ số CCCD (mặc định trang quản trị chỉ trả 4 số cuối); mỗi lần gọi đều ghi nhật ký. */
+  @Post('users/:id/reveal-cccd')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(StaffGuard)
+  revealCccd(@CurrentStaff() me: StaffPrincipal, @Param('id', ParseUUIDPipe) id: string, @Ip() ip: string) {
+    return this.admin.revealCccdNumber(me, id, ip);
+  }
+
   /** Ảnh trên thẻ định danh số VNChain của người dùng (trang quản trị không bao giờ trả ảnh CCCD thật). */
   @Get('users/:id/card-photo')
   @UseGuards(StaffGuard)
