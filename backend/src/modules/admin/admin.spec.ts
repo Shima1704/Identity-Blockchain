@@ -313,6 +313,27 @@ describe('DID and transaction hash visibility', () => {
     expect(r.identity!.txHash).toBe(tx);
   });
 
+  it('masks the CCCD number and only reveals it (with an audit entry) on request', async () => {
+    const { CryptoUtil } = require('../../common/crypto.util');
+    const key = 'k'.repeat(32);
+    const logged = audit();
+    const withNumber = { ...identity, cccdNumberEnc: CryptoUtil.encrypt('048200012345', key) };
+    const svc = new AdminService(
+      { findOne: jest.fn(async () => ({ id: 'u1', email: 'a@b.c' })) } as any,
+      { findOne: jest.fn(async () => ({ ...withNumber })) } as any,
+      { get: () => key } as any, {} as any, logged as any, {} as any, ({} as any), ({} as any), ({} as any),
+    );
+    const detail = await svc.getUser(manager, 'u1', null);
+    expect(detail.identity!.profile).toBeTruthy();
+    expect(JSON.stringify(detail)).not.toContain('048200012345');
+    expect(detail.identity!.profile!.cccd_number).toBe('••• ••• ••2345');
+    expect(logged.log).not.toHaveBeenCalledWith(manager, AuditAction.VIEW_CCCD_NUMBER, expect.anything(), null, null);
+
+    const r = await svc.revealCccdNumber(manager, 'u1', '1.2.3.4');
+    expect(r.cccd_number).toBe('048200012345');
+    expect(logged.log).toHaveBeenCalledWith(manager, AuditAction.VIEW_CCCD_NUMBER, expect.anything(), null, '1.2.3.4');
+  });
+
   it('shortens without breaking short values', () => {
     expect(shorten('did:vnchain:0x12')).toBe('did:vnchain:0x12');
   });

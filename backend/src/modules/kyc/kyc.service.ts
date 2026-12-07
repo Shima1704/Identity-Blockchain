@@ -460,7 +460,7 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
   private async failureMessage(userId: string, reason: string): Promise<string> {
     reason = /[.!?)]$/.test(reason.trim()) ? reason.trim() : `${reason.trim()}.`;
     const until = await this.faceLockedUntil(userId);
-    if (until) return `${reason} Bạn đã thất bại ${FACE_MAX_FAILURES} lần liên tiếp nên tạm khoá xác minh khuôn mặt đến ${formatTime(until)}.`;
+    if (until) return `${reason} Bạn đã thất bại ${FACE_MAX_FAILURES} lần liên tiếp nên tạm khoá quét khuôn mặt đến ${formatTime(until)} (tạm khoá ${FACE_LOCK_MS / 60_000} phút).`;
     const left = await this.faceAttemptsLeft(userId);
     return `${reason} Còn ${left} lần thử.`;
   }
@@ -470,6 +470,14 @@ export class KycService implements OnModuleInit, OnApplicationBootstrap, OnModul
   async scanCCCD(frontFile: Express.Multer.File, userId: string) {
     if (!frontFile?.buffer) throw new BadRequestException('Thiếu ảnh mặt trước CCCD');
     await this.consents.require(userId, ConsentKind.CCCD_IMAGE);
+    // Tài khoản đã định danh không quét lại để "đổi thẻ": muốn định danh bằng thẻ mới thì quản trị viên xoá tài khoản
+    // (thu hồi DID cũ trên chuỗi), người dùng đăng ký lại và làm KYC từ đầu.
+    const existing = await this.identityRepo.findOne({ where: { userId } });
+    if (existing?.kycStep === 'completed') {
+      throw new BadRequestException(
+        'Tài khoản đã hoàn tất định danh. Muốn định danh lại bằng thẻ CCCD mới, hãy gửi yêu cầu xoá tài khoản cho quản trị viên rồi đăng ký lại.',
+      );
+    }
 
     const form = new FormData();
     form.append('file', frontFile.buffer, {

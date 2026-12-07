@@ -67,7 +67,8 @@ VNChain không bán dữ liệu, không dùng dữ liệu cho quảng cáo và k
     title: "6. Quyền của bạn: rút lại đồng ý, sửa, xoá",
     content: `• Rút lại đồng ý: tại trang cá nhân, bấm vào tên tài khoản ở góc trên, chọn "Quyền riêng tư", rồi bấm "Rút lại đồng ý xử lý ảnh CCCD và khuôn mặt". Hệ thống xoá ngay ảnh CCCD, ảnh chân dung và ảnh thẻ. Nếu bạn chưa hoàn tất định danh, quá trình đang làm dở bị huỷ và bản tạm thông tin CCCD bị xoá. Nếu đã hoàn tất, định danh vẫn được giữ nhưng thẻ không còn ảnh.
 • Sửa thông tin: trong menu tên tài khoản, chọn "Chỉnh sửa thông tin". Bạn tự sửa email, số điện thoại (xác nhận qua liên kết gửi về email) và nơi thường trú (mã băm mới được ghi lên Blockchain và trường này được đánh dấu là sửa tay để quản lý đối chiếu). Thông tin in cố định trên CCCD không sửa tay được; hãy chụp lại CCCD nếu bị đọc sai.
-• Xoá tài khoản và toàn bộ dữ liệu: gửi yêu cầu cho quản trị viên qua địa chỉ liên hệ cuối trang. Quản trị viên xoá tài khoản, mọi ảnh và dữ liệu đã mã hoá, đồng thời thu hồi DID trên Blockchain.`,
+• Xoá tài khoản và toàn bộ dữ liệu: bạn gửi email yêu cầu cho quản trị viên (địa chỉ liên hệ ở cuối trang); quản trị viên xoá tài khoản cùng toàn bộ ảnh và dữ liệu đã mã hoá, đồng thời thu hồi DID trên Blockchain. Hệ thống chưa có nút tự xoá tài khoản trên giao diện.
+• Đổi sang thẻ CCCD mới: gửi cùng yêu cầu xoá trên, sau khi tài khoản cũ bị xoá (DID cũ được thu hồi) bạn đăng ký lại và định danh từ đầu bằng thẻ mới.`,
   },
   {
     title: "7. Phạm vi của bản thử nghiệm",

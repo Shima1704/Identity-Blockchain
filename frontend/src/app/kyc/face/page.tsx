@@ -145,7 +145,7 @@ export default function FaceScanPage() {
   // Máy chủ báo "tạm khoá đến HH:mm": khoá nút "Thử lại" tới giờ đó.
   const [clock, setClock] = useState(() => Date.now());
   const lockUntil = (() => {
-    const m = /tạm khoá đến (\d{1,2}):(\d{2})/.exec(warning ?? "");
+    const m = /tạm khoá[^.\d]*đến (\d{1,2}):(\d{2})/.exec(warning ?? "");
     if (!m) return 0;
     const d = new Date(clock);
     d.setHours(Number(m[1]), Number(m[2]), 0, 0);

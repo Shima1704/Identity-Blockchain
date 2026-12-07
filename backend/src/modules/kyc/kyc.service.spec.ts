@@ -122,6 +122,14 @@ describe('KycService confirmCCCD', () => {
   });
 });
 
+describe('KycService scanCCCD khi đã định danh', () => {
+  it('refuses to rescan: a new card needs the account deleted (DID revoked) and a fresh registration', async () => {
+    const { service } = setup({ userId: USER, kycStep: 'completed' });
+    const file = { buffer: Buffer.from('JPEG'), originalname: 'f.jpg', mimetype: 'image/jpeg' } as Express.Multer.File;
+    await expect(service.scanCCCD(file, USER)).rejects.toThrow('xoá tài khoản');
+  });
+});
+
 describe('KycService scanCCCDBack (thẻ Căn cước mẫu 2024)', () => {
   // Mặt trước thẻ mới không có quê quán / nơi cư trú / ngày hết hạn.
   const front = {
