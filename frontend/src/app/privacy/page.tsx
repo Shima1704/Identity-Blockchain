@@ -54,6 +54,7 @@ VNChain không bán dữ liệu, không dùng dữ liệu cho quảng cáo và k
 • Ảnh CCCD được xoá 30 ngày sau khi bạn hoàn tất định danh. Hồ sơ đang chờ quản lý duyệt được giữ ảnh đến khi duyệt xong.
 • Ảnh chân dung (dùng làm ảnh thẻ tạm và ảnh đối chiếu khi đổi ảnh thẻ) và ảnh thẻ được giữ đến khi bạn rút lại đồng ý hoặc tài khoản bị xoá.
 • Thông tin định danh đã mã hoá được giữ đến khi tài khoản bị xoá.
+• Bản thử nghiệm: toàn bộ dữ liệu, kể cả hồ sơ dùng CCCD thật đã được chính chủ đồng ý, sẽ được xoá sau khi đồ án được bảo vệ xong (mục 7).
 • Bằng chứng trên Blockchain không xoá được. Khi tài khoản bị xoá, DID được thu hồi trên Blockchain và chỉ còn mã băm, không còn dữ liệu nào để liên kết ngược về bạn.`,
   },
   {
@@ -73,7 +74,8 @@ VNChain không bán dữ liệu, không dùng dữ liệu cho quảng cáo và k
   {
     title: "7. Phạm vi của bản thử nghiệm",
     content: `• Đây là bản thử nghiệm của một đồ án tốt nghiệp, chạy trên mạng Blockchain thử nghiệm Sepolia. Hệ thống không thay thế định danh điện tử quốc gia (VNeID) và không có giá trị pháp lý.
-• Chỉ dùng thẻ CCCD mẫu (số bắt đầu bằng 999, có dòng chữ "MẪU THỬ NGHIỆM"). Không tải lên CCCD hay ảnh khuôn mặt thật của bạn hoặc của người khác.`,
+• Ưu tiên dùng thẻ CCCD mẫu (số bắt đầu bằng 999, có dòng chữ "MẪU THỬ NGHIỆM"). CCCD và ảnh khuôn mặt thật chỉ được tải lên khi là của chính bạn hoặc của người đã đồng ý rõ ràng; không dùng thông tin của người không đồng ý.
+• Sau khi đồ án được bảo vệ xong, mọi dữ liệu trên bản thử nghiệm, kể cả hồ sơ dùng CCCD thật đã đồng ý, được xoá: tài khoản, ảnh và dữ liệu mã hoá bị xoá, DID được thu hồi trên Blockchain (mã băm trên chuỗi không xoá được nhưng không chứa dữ liệu cá nhân).`,
   },
   {
     title: "8. Thay đổi chính sách",
